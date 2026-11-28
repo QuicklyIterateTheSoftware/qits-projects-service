@@ -548,6 +548,47 @@ public class DeploymentRollbackTest {
     assertNull(rowOf(tag).deploymentFailedAt, "a version that went live did ship");
   }
 
+  /**
+   * qits-githost-service-rr-217, replayed (qits-2790): the first deploy FAILED, a DEPLOY rerun went
+   * ACTIVE, and its {@code DeploymentActive} passed the gate — but the released tree could not be
+   * read, because the git host answered 421. Nothing is wedged: the row is live and ungated, every
+   * catch-up asks again, and the first sweep after the git host answers merges main and finalizes.
+   */
+  @Test
+  public void rr217AFailedDeployRerunToActiveFinalizesOnceTheTreeReadsAgain() {
+    String tag = releaseOf("work-a");
+    String request = firstRequest();
+    deploymentFailed(tag, "FAILED", "database move failed: refusing to move public/qits_githost");
+    assertNotNull(rowOf(tag).deploymentFailedAt, "the premise: the first deploy failed");
+
+    given()
+        .contentType(ContentType.JSON)
+        .post(base() + "/" + request + "/pipeline/DEPLOY/rerun")
+        .then()
+        .statusCode(200);
+    gitHost.failTreeWith(
+        eu.wohlben.qits.projects.control.ReleaseGitHost.Answer.failedRetryable(
+            "qits-githost answered 421: `githost` is served only by the private edge"));
+    deploymentActive(tag);
+
+    ReleasedTagPendingMerge live = rowOf(tag);
+    assertNotNull(live.deploymentActiveAt, "the rerun's DeploymentActive passed the gate");
+    assertNull(live.deploymentFailedAt, "and cleared the first deploy's failure");
+    assertNull(live.mergeRequestedAt, "but what the release declares could not be read");
+    finalization.sweep();
+    finalization.sweep();
+    assertNull(rowOf(tag).mergedAt, "every sweep asks again while the git host cannot answer");
+    assertTrue(merger.foldsOf("refs/heads/main").isEmpty());
+    assertEquals("RELEASED", stateOf(request));
+
+    gitHost.failTreeWith(null);
+    finalization.sweep();
+
+    assertNotNull(rowOf(tag).mergedAt, "the first sweep that reads the tree merges main");
+    assertEquals(1, merger.foldsOf("refs/heads/main").size());
+    awaitState(request, "FINALIZED");
+  }
+
   /** A release whose main declares no variants finalizes on the main's event, as before. */
   @Test
   public void aReleaseDeclaringNoVariantsFinalizesOnTheMainAsBefore() {

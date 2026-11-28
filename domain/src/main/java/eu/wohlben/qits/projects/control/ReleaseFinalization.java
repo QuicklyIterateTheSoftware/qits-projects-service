@@ -126,6 +126,13 @@ public class ReleaseFinalization {
 
   @Inject ReleasedTagPendingMergeRepository pendingTags;
 
+  /**
+   * The rows whose unreadable tree has been warned about in this outage (qits-2790), cleared per
+   * row by the next read that succeeds. In memory on purpose: a restart says it once more.
+   */
+  private final java.util.Set<String> unreadWarned =
+      java.util.concurrent.ConcurrentHashMap.newKeySet();
+
   @Inject RepositoryRepository repositories;
 
   @Inject RepositoryNameRepository names;
@@ -399,7 +406,7 @@ public class ReleaseFinalization {
       LOG.infof(
           "The deployment gate passed for %s of %s: %s", owed.tagName(), owed.repoId(), how);
     }
-    advance(owed, true);
+    advance(owed);
     return first;
   }
 
@@ -824,7 +831,7 @@ public class ReleaseFinalization {
     }
     if (green) {
       LOG.infof("The publish gate passed for %s of %s: %s", version, repoId, said);
-      advance(owed, true);
+      advance(owed);
       return;
     }
     LOG.warnf(
@@ -1008,7 +1015,7 @@ public class ReleaseFinalization {
       LOG.debugf("Nothing to gate for %s of %s on its release", version, repoId);
       return;
     }
-    advance(owed, true);
+    advance(owed);
   }
 
   /**
@@ -1022,13 +1029,18 @@ public class ReleaseFinalization {
    * reason: it is the same bytes the git host would answer with again, and a stored requirement
    * would be a second copy of a fact the tag already carries immutably.
    *
-   * @param loud whether an unanswerable git host is worth a WARN. It is on the arrival paths, where
-   *     it is news; it is not on the catch-up, which re-asks about the same row every sweep and
-   *     would otherwise turn one unreadable tag into a log nobody reads.
+   * <p><b>A tree that cannot be read is said once per outage</b> (qits-2790): the first failed read
+   * of a row is a WARN naming what the git host answered — after the client's own retry on a fresh
+   * connection — and every later one, on any path, is DEBUG until a read of that row succeeds again.
+   * qits-githost-service-rr-217's two hours of 421s were all DEBUG, because the deployment's own
+   * arrival had warned once without the git host's words and the catch-up never spoke; one line
+   * with the answer is what would have named the cause.
    */
-  private void advance(Owed owed, boolean loud) {
+  private void advance(Owed owed) {
     ReleasedTree declared = releasedTree(owed.repoId(), owed.tagName());
-    if (!declared.read()) {
+    if (declared.read()) {
+      unreadWarned.remove(owed.id());
+    } else {
       // The released tag stays visibly unfinished — merge_requested_at null beside a null merged_at
       // — and the catch-up, a verdict, a deployment or a person can still complete it.
       String sentence =
@@ -1037,8 +1049,9 @@ public class ReleaseFinalization {
               + " of "
               + owed.repoId()
               + " declares cannot be established, so its gates cannot be decided; it stays ungated"
-              + " and the catch-up will ask again";
-      if (loud) {
+              + " and the catch-up will ask again"
+              + (declared.detail() == null ? "" : ": " + declared.detail());
+      if (unreadWarned.add(owed.id())) {
         LOG.warn(sentence);
       } else {
         LOG.debug(sentence);
@@ -1272,7 +1285,7 @@ public class ReleaseFinalization {
     List<Owed> ungated =
         QuarkusTransaction.requiringNew()
             .call(() -> pendingTags.listUngated().stream().map(ReleaseFinalization::owedOf).toList());
-    ungated.forEach(row -> advance(row, false));
+    ungated.forEach(this::advance);
   }
 
   // -----------------------------------------------------------------------------------------------
@@ -1488,11 +1501,16 @@ public class ReleaseFinalization {
    *     the reason stated on {@link Readability#UNREADABLE}
    * @param publishes the tree declares a release pipeline, so the publish gate applies
    * @param deploys the tree declares {@link #DEPLOYMENTS_MANIFEST}, so the deployment gate applies
+   * @param detail why it could not be read, in the answering side's words — null when it was read
    */
-  record ReleasedTree(Readability readability, boolean publishes, boolean deploys) {
+  record ReleasedTree(Readability readability, boolean publishes, boolean deploys, String detail) {
 
-    static ReleasedTree unread(Readability readability) {
-      return new ReleasedTree(readability, false, false);
+    ReleasedTree(Readability readability, boolean publishes, boolean deploys) {
+      this(readability, publishes, deploys, null);
+    }
+
+    static ReleasedTree unread(Readability readability, String detail) {
+      return new ReleasedTree(readability, false, false, detail);
     }
 
     boolean read() {
@@ -1550,12 +1568,13 @@ public class ReleaseFinalization {
    * release held one sweep longer costs thirty seconds.
    *
    * <p><b>Its failures are logged at DEBUG</b>, because the catch-up asks about the same row on
-   * every sweep; {@link #advance} is what says something once, on the path where it is news.
+   * every sweep; each carries its words back in {@link ReleasedTree#detail}, and {@link #advance}
+   * says them once per outage.
    */
   private ReleasedTree releasedTree(String repoId, String version) {
     if (!gitHosts.isResolvable()) {
       LOG.debugf("No git host is configured, so what %s declares cannot be read", repoId);
-      return ReleasedTree.unread(Readability.UNKNOWN_FOR_NOW);
+      return ReleasedTree.unread(Readability.UNKNOWN_FOR_NOW, "no git host is configured");
     }
     String rev = "refs/tags/" + version;
     ReleaseGitHost host = gitHosts.get();
@@ -1565,14 +1584,15 @@ public class ReleaseFinalization {
     } catch (RuntimeException e) {
       // The port says it must not throw; a throw is a port bug and must not be read as an answer.
       LOG.debugf(e, "The git host threw reading the tree of %s at %s", repoId, version);
-      return ReleasedTree.unread(Readability.UNKNOWN_FOR_NOW);
+      return ReleasedTree.unread(Readability.UNKNOWN_FOR_NOW, "the git host threw: " + e);
     }
     if (!tree.ok()) {
       LOG.debugf(
           "Could not read the tree of %s at %s (%s): %s",
           repoId, rev, tree.retryable() ? "retryable" : "final", tree.detail());
       return ReleasedTree.unread(
-          tree.retryable() ? Readability.UNKNOWN_FOR_NOW : Readability.UNREADABLE);
+          tree.retryable() ? Readability.UNKNOWN_FOR_NOW : Readability.UNREADABLE,
+          "reading the tree at " + rev + ": " + tree.detail());
     }
     List<String> paths = tree.value();
     boolean deploys = paths.contains(DEPLOYMENTS_MANIFEST);
@@ -1584,7 +1604,8 @@ public class ReleaseFinalization {
           "%s is declared at %s of %s and no qits-ci is configured to say whether it runs a release"
               + " for it",
           RELEASE_SLOT_CONFIG, rev, repoId);
-      return ReleasedTree.unread(Readability.UNKNOWN_FOR_NOW);
+      return ReleasedTree.unread(
+          Readability.UNKNOWN_FOR_NOW, "no qits-ci is configured to say whether it runs a release");
     }
     Optional<Boolean> declared;
     try {
@@ -1592,13 +1613,14 @@ public class ReleaseFinalization {
     } catch (RuntimeException e) {
       // The port says it must not throw; a throw is a port bug and must not be read as an answer.
       LOG.debugf(e, "qits-ci threw being asked about the release phase of %s at %s", repoId, rev);
-      return ReleasedTree.unread(Readability.UNKNOWN_FOR_NOW);
+      return ReleasedTree.unread(Readability.UNKNOWN_FOR_NOW, "qits-ci threw: " + e);
     }
     if (declared == null || declared.isEmpty()) {
       LOG.debugf(
           "qits-ci could not say whether %s of %s has a release run; %s stays ungated",
           rev, repoId, version);
-      return ReleasedTree.unread(Readability.UNKNOWN_FOR_NOW);
+      return ReleasedTree.unread(
+          Readability.UNKNOWN_FOR_NOW, "qits-ci could not say whether " + rev + " has a release run");
     }
     return new ReleasedTree(Readability.READ, declared.get(), deploys);
   }
