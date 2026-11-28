@@ -229,9 +229,11 @@ public class WorkEntityDoors {
       throw new BadRequestException("a create must be a JSON object");
     }
     Archetype archetype = archetypeOf(body.get("archetype"));
-    // Only the desk files an issue (qits-1819): before the placement, so no caller learns more.
-    if (archetype == Archetype.ISSUE && !isDeskCaller(identity)) {
-      throw new ForbiddenException("Only the delivery desk creates an issue.");
+    // Only the desk files an issue (qits-1819), and a platform service (qits-2803: qits-deployments
+    // files one for a held deploy): before the placement, so no caller learns more.
+    if (archetype == Archetype.ISSUE && !isDeskCaller(identity) && !isPlatformService(identity)) {
+      throw new ForbiddenException(
+          "Only the delivery desk or a platform service (qits:system) creates an issue.");
     }
 
     // The placement, resolved before anything is judged: its 404, then the binding's 403.
@@ -818,15 +820,18 @@ public class WorkEntityDoors {
 
   /**
    * Who moves an issue (qits-1819), a 403 for anyone else: a person or the desk resolves it
-   * (qits-1870), and a person or the desk makes it OBSOLETE. The desk gives either move a one-line
-   * reason (a 400), while a person's reason stays optional with RESOLVED. A word that is no legal
-   * move is left to the move's own 409.
+   * (qits-1870), and so does a platform service (qits-2803: qits-deployments resolves the issue it
+   * filed for a held deploy once the deploy goes ahead or is declined); a person or the desk makes
+   * it OBSOLETE. The desk and a platform service give RESOLVED a one-line reason (a 400), as the
+   * desk gives OBSOLETE, while a person's reason stays optional with RESOLVED. A word that is no
+   * legal move is left to the move's own 409.
    */
   private void requireIssueMove(SecurityIdentity identity, String target, String reason) {
     boolean person = movers.of(identity).isPerson();
     if (EntityStatus.RESOLVED.name().equals(target)) {
-      if (!person && !isDeskCaller(identity)) {
-        throw new ForbiddenException("Only the delivery desk or a person resolves an issue.");
+      if (!person && !isDeskCaller(identity) && !isPlatformService(identity)) {
+        throw new ForbiddenException(
+            "Only the delivery desk, a platform service or a person resolves an issue.");
       }
       if (!person && (reason == null || reason.isBlank() || reason.lines().count() > 1)) {
         throw new BadRequestException("Moving an issue to RESOLVED needs a one-line reason.");
@@ -854,6 +859,15 @@ public class WorkEntityDoors {
   /** The project's delivery desk, by either of its roles. */
   private static boolean isDeskCaller(SecurityIdentity identity) {
     return identity.hasRole(AgentAccess.DESK_ROLE) || identity.hasRole(AgentAccess.DESK_ADMIN_ROLE);
+  }
+
+  /**
+   * A platform service client ({@code qits:system}, qits-2803), which files and resolves the issues
+   * the platform raises by itself — qits-deployments' held deploy. It carries no {@code project}
+   * claim, so {@link EntitiesAgentAccess} binds it to none, as on every door that admits it.
+   */
+  private static boolean isPlatformService(SecurityIdentity identity) {
+    return identity.hasRole(AgentAccess.SYSTEM_ROLE);
   }
 
   // --- the block -------------------------------------------------------------------------------

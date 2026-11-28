@@ -1,0 +1,133 @@
+{
+  "request": {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "qualifiedId": "contract-service-rr-1",
+    "repoId": "00000000-0000-4000-8000-000000000002",
+    "repoName": "contract-service",
+    "backingBranch": "release/contract-service-rr-1",
+    "sources": [
+      {
+        "kind": "BRANCH",
+        "name": "ticket/contract-00000001-1",
+        "ref": "refs/heads/ticket/contract-00000001-1",
+        "implicit": false,
+        "priority": "MEDIUM",
+        "addedBy": "contract-seeder",
+        "feature": false,
+        "explicitJoin": false
+      },
+      {
+        "kind": "RELEASED_TAG",
+        "name": "2026.101.100400",
+        "ref": "refs/tags/2026.101.100400",
+        "implicit": true,
+        "priority": null,
+        "addedBy": null,
+        "feature": false,
+        "explicitJoin": false
+      }
+    ],
+    "priority": "MEDIUM",
+    "mergedSha": "5eed5eed5eed5eed5eed5eed5eed5eed5eed0001",
+    "state": "RELEASED",
+    "unattended": false,
+    "gateTicketId": null,
+    "detail": null,
+    "approvalRequired": false,
+    "approvalState": "NOT_REQUIRED",
+    "approvedBy": null,
+    "approvedAt": null,
+    "approvalNote": null,
+    "approvalRequirements": [],
+    "gates": [
+      {
+        "kind": "AUTOMATIONS",
+        "state": "PASSED",
+        "detail": null
+      },
+      {
+        "kind": "CI",
+        "state": "PENDING",
+        "detail": null
+      },
+      {
+        "kind": "PUBLISH",
+        "state": "PASSED",
+        "detail": null
+      }
+    ],
+    "automations": null,
+    "conflict": null,
+    "version": "2026.101.100400",
+    "supersededBy": null,
+    "supersededByQualifiedId": null,
+    "releasedSha": "5eed5eed5eed5eed5eed5eed5eed5eed5eed0104",
+    "mergedToMainAt": null,
+    "retryable": false,
+    "createdAt": "2026-01-01T00:00:00Z",
+    "updatedAt": "2026-01-01T00:00:00Z",
+    "pipeline": null,
+    "qualityGates": [
+      {
+        "kind": "automations",
+        "label": "Automations",
+        "position": "pre-run-qa",
+        "state": "PASSED",
+        "detail": null,
+        "checks": [],
+        "runId": null,
+        "link": null
+      },
+      {
+        "kind": "ci",
+        "label": "CI build",
+        "position": "qa-publish",
+        "state": "PENDING",
+        "detail": "Waiting for a CI verdict for 5eed5eed5e",
+        "checks": [],
+        "runId": null,
+        "link": null
+      },
+      {
+        "kind": "publish",
+        "label": "Publish run",
+        "position": "publish-deploy",
+        "state": "PASSED",
+        "detail": null,
+        "checks": [],
+        "runId": null,
+        "link": null
+      }
+    ],
+    "preRun": {
+      "state": "PASSED"
+    },
+    "queuedBehind": null,
+    "queuedBehindQualifiedId": null,
+    "queuedNext": null,
+    "queuedNextQualifiedId": null,
+    "featureFreeze": {
+      "features": 0,
+      "threshold": 3,
+      "frozen": false,
+      "source": "PLATFORM"
+    },
+    "participants": [
+      "contract-seeder"
+    ],
+    "items": [
+      {
+        "source": "ticket/contract-00000001-1",
+        "label": "contract-00000001-1 Export the invoices as CSV",
+        "workItem": {
+          "qualifiedId": "contract-00000001-1",
+          "title": "Export the invoices as CSV"
+        }
+      }
+    ],
+    "sourceMoves": [],
+    "deployHold": true,
+    "deployHoldBy": "dana.weber",
+    "deployHoldAt": "2026-01-01T00:00:00Z"
+  }
+}

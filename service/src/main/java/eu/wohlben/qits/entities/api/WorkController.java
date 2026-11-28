@@ -321,8 +321,9 @@ public class WorkController {
               nullable = true,
               description =
                   "An issue's move only, written on its thread: required and one line with OBSOLETE,"
-                      + " and with RESOLVED from the desk; optional with RESOLVED from a person (the"
-                      + " answer). Refused on every other archetype.")
+                      + " and with RESOLVED from the desk or a platform service (qits:system);"
+                      + " optional with RESOLVED from a person (the answer). Refused on every other"
+                      + " archetype.")
           String reason) {}
 
   /** {@code reason} is required when blocking and optional when unblocking. */
@@ -396,9 +397,10 @@ public class WorkController {
   @APIResponse(
       responseCode = "403",
       description =
-          "An agent creating in a project other than its own, or a plain agent (qits:agent without"
+          "An agent creating in a project other than its own, a plain agent (qits:agent without"
               + " the desk roles) naming inspiredBy — only the delivery desk and admins link work to"
-              + " an idea; nothing is written")
+              + " an idea — or an issue from anyone but the delivery desk or a platform service"
+              + " (qits:system); nothing is written")
   @APIResponse(
       responseCode = "404",
       description = "The project, the parent or the repository names nothing")

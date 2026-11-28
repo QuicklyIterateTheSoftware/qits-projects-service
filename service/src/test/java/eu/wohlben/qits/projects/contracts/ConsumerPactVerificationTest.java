@@ -694,6 +694,11 @@ class ConsumerPactVerificationTest {
     return states.params(ProviderStates.A_RELEASE_REQUEST_WHOSE_DEPLOY_IS_HELD);
   }
 
+  @State(ProviderStates.A_RELEASED_REQUEST_WHOSE_DEPLOY_IS_HELD_FOR_A_TICKET)
+  Map<String, String> aReleasedRequestWhoseDeployIsHeldForATicket() {
+    return states.params(ProviderStates.A_RELEASED_REQUEST_WHOSE_DEPLOY_IS_HELD_FOR_A_TICKET);
+  }
+
   @State(ProviderStates.A_RELEASE_REQUEST_WITH_AN_AUTOMATION_CHECKED_BY_QA)
   Map<String, String> aReleaseRequestWithAnAutomationCheckedByQa() {
     return states.params(ProviderStates.A_RELEASE_REQUEST_WITH_AN_AUTOMATION_CHECKED_BY_QA);

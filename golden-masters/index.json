@@ -1960,6 +1960,32 @@
             ],
             "listFilteredTo": null
           }
+        },
+        {
+          "operationId": "setWorkStatus",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/status",
+          "body": {
+            "target": "RESOLVED",
+            "reason": "Approved by dana.weber; the deploy is queued."
+          },
+          "status": 200,
+          "file": "a-project-with-an-open-issue/setWorkStatus.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.projectId",
+              "$.slugScope"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.updatedAt"
+            ],
+            "strings": [
+              "$.qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
         }
       ]
     },
@@ -5103,6 +5129,77 @@
             "strings": [
               "$.request.qualityGates[*].detail",
               "$.request.qualityGates[*].checks[*].name"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a released request whose deploy is held for a ticket",
+      "slug": "a-released-request-whose-deploy-is-held-for-a-ticket",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "qualifiedId": "contract-00000001-1",
+        "repositoryId": "00000000-0000-4000-8000-000000000002",
+        "requestId": "00000000-0000-4000-8000-000000000003",
+        "requestQualifiedId": "contract-service-rr-1"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "createWork",
+          "method": "POST",
+          "path": "/projects/api/work",
+          "body": {
+            "archetype": "ISSUE",
+            "project": "{projectId}",
+            "title": "Deploy held: contract-service@2026.101.100400 in dev",
+            "description": "contract-service-rr-1 was held by dana.weber for a person's approval; nothing deploys until then. Approve: qits deployments requests approve --request 00000000-0000-4000-8000-0000000000aa (or decline).",
+            "relatedTo": "{qualifiedId}"
+          },
+          "status": 201,
+          "file": "a-released-request-whose-deploy-is-held-for-a-ticket/createWork.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.projectId",
+              "$.slugScope",
+              "$.relatedTo"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.updatedAt"
+            ],
+            "strings": [
+              "$.qualifiedId",
+              "$.description"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getReleaseRequest",
+          "method": "GET",
+          "path": "/projects/api/repositories/{repositoryId}/release-requests/{requestQualifiedId}",
+          "status": 200,
+          "file": "a-released-request-whose-deploy-is-held-for-a-ticket/getReleaseRequest.json",
+          "frozen": {
+            "ids": [
+              "$.request.id",
+              "$.request.repoId"
+            ],
+            "instants": [
+              "$.request.createdAt",
+              "$.request.updatedAt",
+              "$.request.deployHoldAt"
+            ],
+            "strings": [
+              "$.request.sources[*].name",
+              "$.request.sources[*].ref",
+              "$.request.items[*].source",
+              "$.request.items[*].label",
+              "$.request.items[*].workItem.qualifiedId"
             ],
             "listFilteredTo": null
           }

@@ -252,10 +252,11 @@ no split package, plus `eu.wohlben.qits.entities.*` in `entities/`:
   and sharing no word with it. `title` and `description` are required, the description at most
   `Archetypes.ISSUE_DESCRIPTION_LIMIT` (280) characters on every write, a 400. `relatedTo` is one item
   of its project, `entity.related_to`. The rights are in `WorkEntityDoors`: create is `qits:desk` or
-  `qits:desk-admin` alone (a 403 for everyone else, `qits:admin` included), bound to the desk's
-  project; RESOLVED takes a verified person (`PersonCheck`, so asserted headers and `qits:admin-agent`
-  are a 403), or the desk with a one-line `reason` (qits-1870); OBSOLETE takes the desk or a person,
-  with a one-line `reason`. A `reason` on a move lands
+  `qits:desk-admin`, bound to the desk's project, or a platform service (`qits:system`, any project;
+  qits-2803, qits-deployments filing the issue of a held deploy) — a 403 for everyone else,
+  `qits:admin` included; RESOLVED takes a verified person (`PersonCheck`, so asserted headers and
+  `qits:admin-agent` are a 403), or the desk or a platform service with a one-line `reason`
+  (qits-1870, qits-2803); OBSOLETE takes the desk or a person, with a one-line `reason`. A `reason` on a move lands
   on the thread. `POST /work/transition` refuses an issue either way (409), since a reshape would walk
   round those rules, and no API deletes one. `WorkIssueApiTest` pins all of it.
 

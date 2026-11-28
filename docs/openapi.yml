@@ -4226,8 +4226,9 @@ components:
           - string
           - "null"
           description: "An issue's move only, written on its thread: required and\
-            \ one line with OBSOLETE, and with RESOLVED from the desk; optional with\
-            \ RESOLVED from a person (the answer). Refused on every other archetype."
+            \ one line with OBSOLETE, and with RESOLVED from the desk or a platform\
+            \ service (qits:system); optional with RESOLVED from a person (the answer).\
+            \ Refused on every other archetype."
     WorkTag:
       type: string
       enum:
@@ -9342,9 +9343,11 @@ paths:
             \ a missing required one, a value of the wrong shape, a parent of the\
             \ wrong kind, or a repository outside the project"
         "403":
-          description: "An agent creating in a project other than its own, or a plain\
+          description: "An agent creating in a project other than its own, a plain\
             \ agent (qits:agent without the desk roles) naming inspiredBy — only the\
-            \ delivery desk and admins link work to an idea; nothing is written"
+            \ delivery desk and admins link work to an idea — or an issue from anyone\
+            \ but the delivery desk or a platform service (qits:system); nothing is\
+            \ written"
         "404":
           description: "The project, the parent or the repository names nothing"
         "409":
@@ -10714,4 +10717,4 @@ paths:
         - qits:agent
 info:
   title: qits-projects API
-  version: 2026.1127.150619
+  version: 2026.1128.201128
