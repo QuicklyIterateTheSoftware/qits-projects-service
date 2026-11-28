@@ -40,8 +40,9 @@ import org.junit.jupiter.api.Test;
  * <ul>
  *   <li><b>A client method</b> is a non-private method of a class in this service that reaches a
  *       request leaving the JVM ({@code java.net.http.HttpClient.send}/{@code sendAsync}, Vert.x
- *       {@code HttpClient.request}) itself or through its own class's helpers and lambdas. Read
- *       off the bytecode with ArchUnit. The qits-eventstream library's calls to qits-events are not
+ *       {@code HttpClient.request}) itself or through its own class's helpers and lambdas, or hands
+ *       it to one of the {@link #RELAYS} that send for their caller. Read off the bytecode with
+ *       ArchUnit. The qits-eventstream library's calls to qits-events are not
  *       derived here: {@link EventstreamPactTest} pacts them from the library's own kit, and its
  *       guard holds the listeners in step with the code (qits-1163).
  *   <li><b>A qits-containers client method</b> this service calls: every method of the library's
@@ -126,11 +127,25 @@ class ConsumerCallCoverageTest {
 
   private static final String CONTAINERS_CLIENT = "eu.wohlben.qits.containers.client.ContainersClient";
 
-  /** Where a request leaves the JVM: owner type and method name. */
-  private static final Map<String, Set<String>> SENDS =
-      Map.of(
-          "java.net.http.HttpClient", Set.of("send", "sendAsync"),
-          "io.vertx.core.http.HttpClient", Set.of("request"));
+  /**
+   * A class of this service that sends a request on its caller's behalf, so the caller is the client
+   * method and the relay is not one of its own: {@code FreshConnectionOnMisdirected} resends a 421
+   * on a fresh connection for {@code HttpReleaseGitHost} and {@code HttpBackingBranchMerger}
+   * (qits-2790). Its {@code send} counts as a request leaving the JVM, so each of their methods
+   * still needs its own row.
+   */
+  static final Map<String, Set<String>> RELAYS =
+      Map.of("eu.wohlben.qits.projects.releasehost.FreshConnectionOnMisdirected", Set.of("send"));
+
+  /** Where a request leaves the JVM: owner type and method name, the relays included. */
+  private static final Map<String, Set<String>> SENDS = sends();
+
+  private static Map<String, Set<String>> sends() {
+    Map<String, Set<String>> out = new HashMap<>(RELAYS);
+    out.put("java.net.http.HttpClient", Set.of("send", "sendAsync"));
+    out.put("io.vertx.core.http.HttpClient", Set.of("request"));
+    return Map.copyOf(out);
+  }
 
   private static Set<String> calls;
 
@@ -175,6 +190,9 @@ class ConsumerCallCoverageTest {
     STANDS_IN_FOR.values().forEach(stale::addAll);
     stale.removeAll(calls);
     assertTrue(stale.isEmpty(), "named calls the code no longer makes: " + stale);
+    Set<String> goneRelays = new TreeSet<>(RELAYS.keySet());
+    goneRelays.removeAll(relays);
+    assertTrue(goneRelays.isEmpty(), "RELAYS names classes the code no longer has: " + goneRelays);
     Set<String> descriptions = new HashSet<>();
     ConsumerContracts.all().forEach(row -> descriptions.add(row.description()));
     Set<String> unknown = new TreeSet<>(STANDS_IN_FOR.keySet());
@@ -200,6 +218,9 @@ class ConsumerCallCoverageTest {
 
   // --- the calls, from the code ---------------------------------------------------------------
 
+  /** The {@link #RELAYS} the last derivation found in the code. */
+  private static final Set<String> relays = new TreeSet<>();
+
   static Set<String> derivedCalls() throws IOException {
     JavaClasses classes =
         new ClassFileImporter()
@@ -207,9 +228,14 @@ class ConsumerCallCoverageTest {
             .importPackages(
                 "eu.wohlben.qits.projects", "eu.wohlben.qits.containers.client");
     Set<String> out = new TreeSet<>();
+    relays.clear();
     for (JavaClass type : classes) {
       String name = type.getName();
       if (!name.startsWith("eu.wohlben.qits.projects.")) {
+        continue;
+      }
+      if (RELAYS.containsKey(name)) {
+        relays.add(name);
         continue;
       }
       for (JavaMethod method : type.getMethods()) {
