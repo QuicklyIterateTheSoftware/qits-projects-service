@@ -65,7 +65,9 @@ import org.jboss.logging.Logger;
  * <ul>
  *   <li><b>Retryable</b> — an unconfigured address, no bearer, a timeout, an unreachable host, any
  *       5xx, and the git host's {@code 409 ref-moved} (a concurrent writer moved the backing branch;
- *       the answer to that is to read the tip again, not to stop).
+ *       the answer to that is to read the tip again, not to stop), and a {@code 421 Misdirected
+ *       Request} — about the connection, never the ask — which {@link FreshConnectionOnMisdirected}
+ *       has already retried once on a fresh connection (qits-2790).
  *   <li><b>Not</b> — {@code no-such-repository}, {@code no-such-rev}, {@code no-such-ref}, {@code
  *       no-such-path}, {@code no-such-object}, {@code protected-branch} and every 400. Each is a
  *       fact about the ask that answers the same until the request is re-armed.
@@ -94,7 +96,8 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
   private static final Map<String, String> AUTHOR =
       Map.of("name", "qits-projects", "email", "qits-projects@qits.internal");
 
-  private final HttpClient client;
+  /** Pooled, and replaced whole on a 421 (qits-2790): see {@link FreshConnectionOnMisdirected}. */
+  private final FreshConnectionOnMisdirected client;
 
   @ConfigProperty(name = "qits.projects.release-requests.githost-url")
   Optional<String> githostUrl;
@@ -103,7 +106,11 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
 
   @Inject
   public HttpReleaseGitHost(QitsHttpClients clients) {
-    this.client = clients.wrap(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
+    this.client =
+        new FreshConnectionOnMisdirected(
+            () ->
+                clients.wrap(
+                    HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()));
   }
 
   /** Shuts the client down with the bean: a leaked SelectorManager thread per instance (qits-1149). */
@@ -542,13 +549,15 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
   }
 
   /**
-   * Whether asking again can change the answer. A 5xx is the host's moment. A 409 splits by the git
+   * Whether asking again can change the answer. A 5xx is the host's moment, and so is a 421: the
+   * route to the host was wrong, not the ask (qits-2790). A 409 splits by the git
    * host's own error word: {@code ref-moved} is a concurrent writer and re-reading the tip fixes it;
    * {@code protected-branch} is a rule. Every other 4xx names something about the ask — a repository,
    * a rev, a ref, a path or an object that is not there, or a body the host would not take.
    */
   private static boolean retryable(int status, String body) {
-    if (status >= 500) {
+    // A 421 that outlived the fresh connection is still about the route, not the ask (qits-2790).
+    if (status >= 500 || status == FreshConnectionOnMisdirected.MISDIRECTED) {
       return true;
     }
     if (status != 409) {

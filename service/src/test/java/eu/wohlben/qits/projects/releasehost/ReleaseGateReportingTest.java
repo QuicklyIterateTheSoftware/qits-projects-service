@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import eu.wohlben.qits.eventstream.control.EventFrame;
 import eu.wohlben.qits.projects.bus.BuildStatusListener;
+import eu.wohlben.qits.projects.control.ReleaseGitHost;
 import eu.wohlben.qits.projects.entity.Project;
 import eu.wohlben.qits.projects.entity.ReleaseRequest;
 import eu.wohlben.qits.projects.entity.ReleasedTagPendingMerge;
@@ -51,6 +52,8 @@ public class ReleaseGateReportingTest {
   @Inject FakePublishRuns publishRuns;
 
   @Inject eu.wohlben.qits.projects.control.ReleaseFinalization finalization;
+
+  @Inject eu.wohlben.qits.projects.control.ReleaseRequests releaseRequests;
 
   private String repoId;
   private String projectId;
@@ -259,6 +262,38 @@ public class ReleaseGateReportingTest {
     assertEquals(List.of("PASSED", "UNKNOWN", "UNKNOWN", "UNKNOWN", "UNKNOWN"), states(id));
     assertEquals("PENDING", stateOf(id), "held, and not rejected either: nothing refused it");
     assertEquals(0, executor.calls().size());
+  }
+
+  /**
+   * <b>A gate configuration the git host failed to give is read again on the next pass</b>
+   * (qits-2793). qits-landing-app-rr-315 sat PENDING on "The gate configuration at refs/heads/main
+   * could not be read: qits-githost answered 421" after its build was green. Here the green verdict
+   * lands while main cannot be read, so it releases nothing; once the git host answers, the sweep
+   * alone — the scheduled pass, with no new event — reads main again and releases it.
+   */
+  @Test
+  public void aGateReadTheGitHostFailedIsReadAgainOnTheNextSweep() {
+    // The fake answers a staged main even past failTreeWith, so main is unstaged first: every tree
+    // read, main's gate read included, then gets the git host's 421.
+    gitHost.mainUnreadable();
+    gitHost.failTreeWith(
+        ReleaseGitHost.Answer.failedRetryable(
+            "qits-githost answered 421: `githost` is served only by the private edge"));
+    String id = create("work");
+    verdict("BuildSuccessful", mergedShaOf(id), "");
+    for (int pass = 0; pass < 2; pass++) {
+      releaseRequests.sweep();
+      assertEquals("PENDING", stateOf(id), "an unread configuration releases nothing");
+      assertEquals(List.of("PASSED", "UNKNOWN"), states(id).subList(0, 2));
+      assertEquals(0, executor.calls().size());
+    }
+
+    gitHost.failTreeWith(null);
+    gitHost.tree("refs/heads/main", RecordingReleaseGitHost.GATED_MAIN);
+    releaseRequests.sweep();
+
+    awaitState(id, "RELEASED");
+    assertEquals(List.of("PASSED", "PASSED"), states(id));
   }
 
   // -----------------------------------------------------------------------------------------------

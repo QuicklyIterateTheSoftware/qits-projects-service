@@ -68,7 +68,8 @@ public class HttpBackingBranchMerger implements BackingBranchMerger {
   /** A fold is JGit in-core over a bare — bounded, but a large repository is not instant. */
   private static final Duration CALL_TIMEOUT = Duration.ofSeconds(60);
 
-  private final HttpClient client;
+  /** Pooled, and replaced whole on a 421 (qits-2790): see {@link FreshConnectionOnMisdirected}. */
+  private final FreshConnectionOnMisdirected client;
 
   @ConfigProperty(name = "qits.projects.release-requests.githost-url")
   Optional<String> githostUrl;
@@ -77,7 +78,11 @@ public class HttpBackingBranchMerger implements BackingBranchMerger {
 
   @Inject
   public HttpBackingBranchMerger(QitsHttpClients clients) {
-    this.client = clients.wrap(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
+    this.client =
+        new FreshConnectionOnMisdirected(
+            () ->
+                clients.wrap(
+                    HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()));
   }
 
   /** Shuts the client down with the bean: a leaked SelectorManager thread per instance (qits-1149). */
