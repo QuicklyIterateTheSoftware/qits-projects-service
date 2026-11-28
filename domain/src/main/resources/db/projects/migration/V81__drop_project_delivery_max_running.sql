@@ -1,0 +1,14 @@
+-- THE DELIVERY DESK'S SLOTS ARE NOT CONFIGURED (qits-2728).
+--
+-- V48 added `delivery_max_running` with the rest of `front_desk.delivery`: how many items the
+-- delivery desk kept running at once. qits-2573 made the desk's slots the workspace leases the
+-- targets can grant, derived on demand from qits-system's allocator, and nothing read the column
+-- after that. qits-2728's first release (2026.1128.140334) stopped parsing the `max_running` key,
+-- answering it on the wire and mapping the column; this release drops it.
+--
+-- One release later rather than in that one, because a rolling deploy drains the old instance
+-- against the new schema: see "Expand/contract" under "Schema changes" in AGENTS.md. Every instance
+-- that can still be running here is 2026.1128.140334 or newer, and none of them maps the column, so
+-- a rollback to that release reads and writes nothing it lost. Nothing to preserve: every value was a
+-- limit nobody reads. V48 is untouched, as an applied migration always is.
+alter table Project drop column delivery_max_running;
