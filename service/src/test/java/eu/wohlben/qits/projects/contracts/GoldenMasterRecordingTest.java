@@ -1736,6 +1736,38 @@ class GoldenMasterRecordingTest {
             ProviderStates.A_PROJECT_WITH_AN_OPEN_ISSUE,
             "getWork",
             "/projects/api/work/{qualifiedId}"));
+    // A held deploy's issue (qits-2803), as qits-deployments files and resolves it with its own
+    // qits:system bearer: the released request it reads for the holder and the ticket, the issue
+    // it files related to that ticket, and the one-line resolve once the deploy went ahead.
+    all.add(
+        read(
+            ProviderStates.A_RELEASED_REQUEST_WHOSE_DEPLOY_IS_HELD_FOR_A_TICKET,
+            "getReleaseRequest",
+            "/projects/api/repositories/{repositoryId}/release-requests/{requestQualifiedId}"));
+    all.add(
+        new Interaction(
+            ProviderStates.A_RELEASED_REQUEST_WHOSE_DEPLOY_IS_HELD_FOR_A_TICKET,
+            "createWork",
+            "POST",
+            "/projects/api/work",
+            201,
+            null,
+            null,
+            "{\"archetype\":\"ISSUE\",\"project\":\"{projectId}\","
+                + "\"title\":\"Deploy held: contract-service@2026.101.100400 in dev\","
+                + "\"description\":\"contract-service-rr-1 was held by dana.weber for a"
+                + " person's approval; nothing deploys until then. Approve: qits deployments"
+                + " requests approve --request 00000000-0000-4000-8000-0000000000aa (or"
+                + " decline).\","
+                + "\"relatedTo\":\"{qualifiedId}\"}"));
+    all.add(
+        write(
+            ProviderStates.A_PROJECT_WITH_AN_OPEN_ISSUE,
+            "setWorkStatus",
+            "POST",
+            "/projects/api/work/{qualifiedId}/status",
+            "{\"target\":\"RESOLVED\","
+                + "\"reason\":\"Approved by dana.weber; the deploy is queued.\"}"));
     // A ticket made from an error issue (qits-2538): the issue page files one, reads it, and lists
     // the project's tickets made from the issue.
     all.add(

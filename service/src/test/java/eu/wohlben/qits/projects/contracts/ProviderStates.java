@@ -117,6 +117,15 @@ public class ProviderStates {
   public static final String A_RELEASE_REQUEST_WHOSE_DEPLOY_IS_HELD =
       "a release request whose deploy is held";
   /**
+   * qits-2803: a RELEASED request of contract-service whose deploy a person held, carrying one
+   * ticket's branch — what qits-deployments reads when the held deploy reaches it, to name the
+   * holder and relate the issue it files to the ticket. Params {@code projectId}, {@code
+   * repositoryId}, {@code requestId}, {@code requestQualifiedId} and {@code qualifiedId} (the
+   * ticket).
+   */
+  public static final String A_RELEASED_REQUEST_WHOSE_DEPLOY_IS_HELD_FOR_A_TICKET =
+      "a released request whose deploy is held for a ticket";
+  /**
    * Gate 3 (epic qits-897): contract-suite-app's request is held before QA while contract-service's
    * request, upstream of it, has a QA run going — what a person's upstream override lifts (qits-914).
    */
@@ -835,6 +844,9 @@ public class ProviderStates {
     states.put(
         A_RELEASE_REQUEST_WHOSE_DEPLOY_IS_HELD,
         () -> releaseRequestInDetail(A_RELEASE_REQUEST_WHOSE_DEPLOY_IS_HELD));
+    states.put(
+        A_RELEASED_REQUEST_WHOSE_DEPLOY_IS_HELD_FOR_A_TICKET,
+        this::aReleasedRequestWhoseDeployIsHeldForATicket);
     states.put(
         A_RELEASE_REQUEST_HELD_BY_AN_UPSTREAM_RELEASE, this::aReleaseRequestHeldByAnUpstreamRelease);
     states.put(
@@ -4403,6 +4415,42 @@ public class ProviderStates {
             "repositoryId", repoId,
             "requestId", obsolete,
             "requestQualifiedId", obsoleteQualifiedId),
+        List.of(token));
+  }
+
+  /** See {@link #A_RELEASED_REQUEST_WHOSE_DEPLOY_IS_HELD_FOR_A_TICKET}. */
+  private Setup aReleasedRequestWhoseDeployIsHeldForATicket() {
+    String token = token();
+    Project project = project(token, A_RELEASED_REQUEST_WHOSE_DEPLOY_IS_HELD_FOR_A_TICKET);
+    String repoId =
+        projectService
+            .createRepository(project.id, null, "contract-service", RepositoryArchetype.SERVICE)
+            .repository()
+            .id;
+    seededRepos.add(repoId);
+    String ticket = qualified(project, ticket(project, "Export the invoices as CSV"));
+    String released =
+        releaseRow(
+            project, repoId, "contract-service", "Release the CSV export", State.RELEASED, 4,
+            SCRIPTED_FOLD,
+            row -> {
+              row.version = "2026.101.100400";
+              row.deployHold = true;
+              row.deployHoldBy = PERSON;
+              row.deployHoldAt = SEEDED_AT.plusSeconds(60L * 3);
+            });
+    source(released, "ticket/" + ticket, eu.wohlben.qits.projects.entity.ReleasePriority.MEDIUM, 2);
+    liveTag(repoId, released, "2026.101.100400", "5eed5eed5eed5eed5eed5eed5eed5eed5eed0104", null, 5);
+    String releasedQualifiedId =
+        QuarkusTransaction.requiringNew()
+            .call(() -> ReleaseRequest.<ReleaseRequest>findById(released).qualifiedId);
+    return new Setup(
+        params(
+            "projectId", project.id,
+            "repositoryId", repoId,
+            "requestId", released,
+            "requestQualifiedId", releasedQualifiedId,
+            "qualifiedId", ticket),
         List.of(token));
   }
 

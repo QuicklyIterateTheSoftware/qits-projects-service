@@ -80,6 +80,20 @@ class WorkIssueApiTest {
             .mint());
   }
 
+  /**
+   * A platform service client (qits-2803): {@code qits:system} and its {@code clients/<id>} group,
+   * no {@code project} claim — what qits-deployments' {@code qits} client bearer is.
+   */
+  private static RequestSpecification service() {
+    return bearer(
+        MockIdp.attach()
+            .token()
+            .subject("qits-deployments")
+            .audience("qits-platform")
+            .groups("qits:system", "clients/qits-deployments")
+            .mint());
+  }
+
   private static String project(String name) {
     return person()
         .body(new ProjectController.CreateProjectRequest(name, null, null, null, ProjectRequests.DNS))
@@ -170,8 +184,7 @@ class WorkIssueApiTest {
             adminHeaders(),
             machine(projectId, "qits:admin"),
             machine(projectId, "qits:agent", "qits:admin-agent"),
-            machine(projectId, "qits:agent"),
-            machine(projectId, "qits:system"));
+            machine(projectId, "qits:agent"));
     for (RequestSpecification caller : refused) {
       caller
           .body(body)
@@ -179,10 +192,30 @@ class WorkIssueApiTest {
           .post("/projects/api/work")
           .then()
           .statusCode(403)
-          .body(containsString("Only the delivery desk creates an issue"));
+          .body(containsString("Only the delivery desk or a platform service (qits:system) creates an issue"));
     }
     // The same callers may file a ticket, so the 403 above is the issue rule and not the role list.
     ticket(projectId);
+  }
+
+  @Test
+  void aPlatformServiceFilesAnIssueInAnyProjectRelatedToAnItem() {
+    String projectId = project("issue-service");
+    String ticket = ticket(projectId);
+    String qualified =
+        person().when().get("/projects/api/work/" + ticket).then().extract().path("qualifiedId");
+    Map<String, Object> body = issueBody(projectId, "Held for approval. Approve: qits deployments requests approve --request r-1");
+    body.put("relatedTo", qualified);
+    service()
+        .body(body)
+        .when()
+        .post("/projects/api/work")
+        .then()
+        .statusCode(201)
+        .body("archetype", equalTo("ISSUE"))
+        .body("status", equalTo("OPEN"))
+        .body("relatedTo", equalTo(ticket))
+        .body("createdBy", equalTo("qits-deployments"));
   }
 
   @Test
@@ -322,8 +355,7 @@ class WorkIssueApiTest {
         List.of(
             adminHeaders(),
             machine(projectId, "qits:agent"),
-            machine(projectId, "qits:agent", "qits:admin-agent"),
-            machine(projectId, "qits:system"))) {
+            machine(projectId, "qits:agent", "qits:admin-agent"))) {
       move(refused, id, Map.of("target", "RESOLVED", "reason", "Answered.")).statusCode(403);
     }
     String other = project("issue-resolve-other");
@@ -355,6 +387,32 @@ class WorkIssueApiTest {
     move(desk(projectId), another, Map.of("target", "RESOLVED", "reason", "Made redundant."))
         .statusCode(200)
         .body("status", equalTo("RESOLVED"));
+  }
+
+  @Test
+  void aPlatformServiceResolvesWithOneLineButNeverMakesAnIssueObsolete() {
+    String projectId = project("issue-resolve-service");
+    String id = issue(projectId);
+    move(service(), id, Map.of("target", "RESOLVED")).statusCode(400);
+    move(service(), id, Map.of("target", "RESOLVED", "reason", "one\ntwo")).statusCode(400);
+    move(service(), id, Map.of("target", "OBSOLETE", "reason", "gone")).statusCode(403);
+    person().when().get("/projects/api/work/" + id).then().body("status", equalTo("OPEN"));
+    service()
+        .contentType("application/merge-patch+json")
+        .body(Map.of("title", "Renamed"))
+        .when()
+        .patch("/projects/api/work/" + id)
+        .then()
+        .statusCode(403);
+
+    move(service(), id, Map.of("target", "RESOLVED", "reason", "Approved by ada; deployment d-1 queued."))
+        .statusCode(200)
+        .body("status", equalTo("RESOLVED"));
+    person()
+        .when()
+        .get("/projects/api/work/" + id + "/comments")
+        .then()
+        .body("entries.comment.body", hasItem("Approved by ada; deployment d-1 queued."));
   }
 
   @Test
