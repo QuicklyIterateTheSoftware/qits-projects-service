@@ -127,6 +127,15 @@ class ShippedProdDefaultsTest {
     }
   }
 
+  /** node.<domain> is the public edge's own record, where the deployer pushes its table (qits-2821). */
+  @Test
+  void theNodeNameIsReserved() {
+    ReservedSlugs reserved =
+        ReservedSlugs.forEnvironments(
+            deployed("dev").getOptionalValues("qits.projects.reserved-slugs", String.class).orElseThrow());
+    assertTrue(reserved.isReserved("node"), "node is not reserved");
+  }
+
   @Test
   void thePeerAddressesCarryNoEnvironment() {
     // The platform project has no environment label, so QITS_ENVIRONMENT leaves every peer address
