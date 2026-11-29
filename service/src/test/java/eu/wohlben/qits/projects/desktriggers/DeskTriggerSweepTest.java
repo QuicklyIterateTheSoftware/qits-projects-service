@@ -911,7 +911,7 @@ class DeskTriggerSweepTest {
     assertEquals(DeskTriggerWindowState.UNDELIVERED, undelivered.state);
     assertEquals(1, asked("submit").size(), "only one");
     assertNotNull(undelivered.issue, undelivered.lastDetail);
-    WorkEntity issue = issueRow(undelivered.issue);
+    WorkEntity issue = issueRow(projectId, undelivered.issue);
     assertEquals("ISSUE", issue.archetype.name());
     assertEquals("OPEN", issue.status);
     assertEquals(projectId, issue.projectId);
@@ -928,7 +928,7 @@ class DeskTriggerSweepTest {
     DeskTriggerWindow settled = DeskTriggerFixtures.window(first);
     assertEquals(DeskTriggerWindowState.UNDELIVERED, settled.state, "it was never taken");
     assertEquals(now.plusSeconds(180), settled.issueResolvedAt);
-    assertEquals("RESOLVED", issueRow(settled.issue).status);
+    assertEquals("RESOLVED", issueRow(projectId, settled.issue).status);
 
     sweep.sweep(now.plusSeconds(181));
     assertEquals(2, prompts().size(), "the next window goes once a turn landed");
@@ -955,7 +955,7 @@ class DeskTriggerSweepTest {
     assertEquals(DeskTriggerWindowState.DELIVERED, late.state);
     assertEquals(now.plusSeconds(130), late.confirmedAt);
     assertNotNull(late.issueResolvedAt);
-    assertEquals("RESOLVED", issueRow(late.issue).status);
+    assertEquals("RESOLVED", issueRow(projectId, late.issue).status);
   }
 
   @Test
@@ -994,19 +994,17 @@ class DeskTriggerSweepTest {
     assertTrue(window.lastDetail.contains("not confirmed"), window.lastDetail);
   }
 
-  private static WorkEntity issueRow(String qualifiedId) {
+  private static WorkEntity issueRow(String projectId, String qualifiedId) {
     long number = Long.parseLong(qualifiedId.substring(qualifiedId.lastIndexOf('-') + 1));
     return QuarkusTransaction.requiringNew()
         .call(
             () ->
                 WorkEntity.<WorkEntity>find(
-                        "number = ?1 and archetype = ?2",
+                        "projectId = ?1 and number = ?2 and archetype = ?3",
+                        projectId,
                         number,
                         eu.wohlben.qits.entities.entity.Archetype.ISSUE)
-                    .list()
-                    .stream()
-                    .filter(row -> qualifiedId.startsWith(DeskTriggerFixtures.slugOf(row.projectId) + "-"))
-                    .findFirst()
-                    .orElseThrow());
+                    .firstResult());
   }
+
 }

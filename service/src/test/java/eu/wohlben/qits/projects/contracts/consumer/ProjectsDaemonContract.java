@@ -178,7 +178,7 @@ final class ProjectsDaemonContract {
               Map.of(),
               ConsumerRow.json(
                   "{\"marker\":\"desk trigger 00000000-0000-4000-8000-00000000fd03\"}"),
-              List.of("$.commandId", "$.queued"),
+              List.of("$.commandId", "$.keptCommandId", "$.takenAt", "$.queued", "$.lastPromptAt"),
               200,
               Trigger.schedule(CONFIRM_TRIGGER),
               (base, p) -> {
@@ -201,7 +201,7 @@ final class ProjectsDaemonContract {
                 assertEquals(200, response.statusCode());
                 JsonNode turn = new ObjectMapper().readTree(response.body());
                 assertNotNull(turn.get("commandId"));
-                assertFalse(turn.path("takenAt").isMissingNode());
+                assertNotNull(turn.get("takenAt"));
               },
               "POST {base}/front-desk/turn {marker} answering 200 with commandId, keptCommandId,"
                   + " takenAt, queued and lastPromptAt")
