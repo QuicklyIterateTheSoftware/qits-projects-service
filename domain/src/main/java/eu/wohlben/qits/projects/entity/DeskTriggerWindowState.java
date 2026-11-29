@@ -9,10 +9,31 @@ public enum DeskTriggerWindowState {
   OPEN,
   /** Closed and rendered, not yet taken by the desk: the sweep tries it again. */
   OWED,
-  /** The desk's daemon handed the message to the desk session at once. */
+  /**
+   * The desk's daemon typed it into the desk session (qits-2839), and the transcript has not shown
+   * the turn yet. Confirmed within {@code qits.projects.desk-triggers.confirm-within} it is
+   * DELIVERED; else it gets one lone Enter, and after another bound it is UNDELIVERED. While a
+   * project has a SENT window no other window is typed.
+   */
+  SENT,
+  /**
+   * The desk's transcript shows a user turn carrying the window's marker ({@code confirmed_at}).
+   * Before qits-2839, and for a daemon too old to be asked, it meant only that the daemon typed it.
+   */
   DELIVERED,
-  /** The desk's daemon took it behind a running turn. As final as DELIVERED for this service. */
+  /**
+   * The desk's daemon took it behind a running turn and has not typed it yet. Since qits-2839 not
+   * final: once the daemon types it, it is SENT, or DELIVERED if the turn is already in the
+   * transcript.
+   */
   QUEUED,
+  /**
+   * Typed, given one lone Enter, and still not in the transcript (qits-2839): the desk never took
+   * it. An issue is filed ({@code issue}); until it is resolved — a later turn lands, the desk's
+   * session is replaced, or somebody closes it — no other window of the project is typed. Final
+   * for the window unless its marker turns up after all, which makes it DELIVERED late.
+   */
+  UNDELIVERED,
   /** Never to be delivered: the daemon called the message malformed, or it was owed too long. */
   FAILED,
   /**

@@ -54,6 +54,10 @@ public class ProjectDeskTriggersTest {
           "lastDetail",
           "commandId",
           "queuePosition",
+          "sentAt",
+          "nudgedAt",
+          "confirmedAt",
+          "issue",
           "message",
           "events");
 
@@ -150,6 +154,8 @@ public class ProjectDeskTriggersTest {
               window.lastStatus = 200;
               window.acceptedAt = T0.plusSeconds(906);
               window.commandId = "desk-command-1";
+              window.sentAt = T0.plusSeconds(906);
+              window.confirmedAt = T0.plusSeconds(908);
               var event = new DeskTriggerEvent();
               event.id = UUID.randomUUID();
               event.windowId = id;
@@ -182,6 +188,10 @@ public class ProjectDeskTriggersTest {
             .body("messages[0].lastDetail", nullValue())
             .body("messages[0].commandId", equalTo("desk-command-1"))
             .body("messages[0].queuePosition", nullValue())
+            .body("messages[0].sentAt", equalTo("2026-03-01T10:15:06Z"))
+            .body("messages[0].nudgedAt", nullValue())
+            .body("messages[0].confirmedAt", equalTo("2026-03-01T10:15:08Z"))
+            .body("messages[0].issue", nullValue())
             .body("messages[0].message", equalTo("You are the delivery desk of project p. (window " + id + ")"))
             .body("messages[0].events", hasSize(1))
             .body("messages[0].events[0].source", equalTo("work-verified"))

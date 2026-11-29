@@ -98,32 +98,48 @@ class ConsumerCallCoverageTest {
    * its contract's comment.
    */
   static final Map<String, Set<String>> STANDS_IN_FOR =
-      Map.of(
+      Map.ofEntries(
           // The daemon's three rows stand in for the one tunnel client they share (qits-1572):
           // AgentCapabilityRelay and ProjectFrontDeskController both ask through DaemonApiClient,
           // and so does the desk trigger sweep's prompt (FrontDeskPrompter.prompt, epic qits-1604),
           // the same POST the promptFrontDesk row makes.
-          "AgentCapabilityRelay.relay (on the daemon's Hello): listAvailableAgents",
-          Set.of("eu.wohlben.qits.projects.agenthost.DaemonApiClient#get"),
-          "promptFrontDesk: promptFrontDesk",
-          Set.of("eu.wohlben.qits.projects.agenthost.DaemonApiClient#post"),
-          "getFrontDeskLastAnswer: getFrontDeskLastAnswer",
-          Set.of("eu.wohlben.qits.projects.agenthost.DaemonApiClient#get"),
+          Map.entry(
+              "AgentCapabilityRelay.relay (on the daemon's Hello): listAvailableAgents",
+              Set.of("eu.wohlben.qits.projects.agenthost.DaemonApiClient#get")),
+          Map.entry(
+              "promptFrontDesk: promptFrontDesk",
+              Set.of("eu.wohlben.qits.projects.agenthost.DaemonApiClient#post")),
+          Map.entry(
+              "getFrontDeskLastAnswer: getFrontDeskLastAnswer",
+              Set.of("eu.wohlben.qits.projects.agenthost.DaemonApiClient#get")),
+          // The desk trigger sweep's confirmation (qits-2839): FrontDeskPrompter.turn and .submit.
+          Map.entry(
+              ProjectsDaemonContract.CONFIRM_TRIGGER + ": getFrontDeskTurn",
+              Set.of("eu.wohlben.qits.projects.agenthost.DaemonApiClient#post")),
+          Map.entry(
+              ProjectsDaemonContract.CONFIRM_TRIGGER + ": submitFrontDesk",
+              Set.of("eu.wohlben.qits.projects.agenthost.DaemonApiClient#post")),
           // The named agents' three (qits-2154): NamedAgentHost and ProjectAgentsController ask
           // through the same tunnel client.
-          "listAgents: listNamedAgents",
-          Set.of("eu.wohlben.qits.projects.agenthost.DaemonApiClient#get"),
-          "promptAgent: promptNamedAgent",
-          Set.of("eu.wohlben.qits.projects.agenthost.DaemonApiClient#post"),
-          "getAgentLastAnswer: getNamedAgentLastAnswer",
-          Set.of("eu.wohlben.qits.projects.agenthost.DaemonApiClient#get"),
-          IdpContract.TOKEN_MINT_TRIGGER + ": issueToken",
-          Set.of("quarkus-oidc-client:qits"),
+          Map.entry(
+              "listAgents: listNamedAgents",
+              Set.of("eu.wohlben.qits.projects.agenthost.DaemonApiClient#get")),
+          Map.entry(
+              "promptAgent: promptNamedAgent",
+              Set.of("eu.wohlben.qits.projects.agenthost.DaemonApiClient#post")),
+          Map.entry(
+              "getAgentLastAnswer: getNamedAgentLastAnswer",
+              Set.of("eu.wohlben.qits.projects.agenthost.DaemonApiClient#get")),
+          Map.entry(
+              IdpContract.TOKEN_MINT_TRIGGER + ": issueToken",
+              Set.of("quarkus-oidc-client:qits")),
           // The tenant's two reads (qits-708): quarkus-oidc makes them, the rows stand in.
-          IdpContract.DISCOVERY_TRIGGER + ": getOpenIdConfiguration",
-          Set.of(OIDC_TENANT_DISCOVERY),
-          IdpContract.JWKS_TRIGGER + ": getJwks",
-          Set.of(OIDC_TENANT_JWKS));
+          Map.entry(
+              IdpContract.DISCOVERY_TRIGGER + ": getOpenIdConfiguration",
+              Set.of(OIDC_TENANT_DISCOVERY)),
+          Map.entry(
+              IdpContract.JWKS_TRIGGER + ": getJwks",
+              Set.of(OIDC_TENANT_JWKS)));
 
   private static final String CONTAINERS_CLIENT = "eu.wohlben.qits.containers.client.ContainersClient";
 

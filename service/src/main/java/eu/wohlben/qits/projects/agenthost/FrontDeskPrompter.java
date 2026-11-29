@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
@@ -38,6 +41,12 @@ public class FrontDeskPrompter {
 
   /** The daemon's prompt route, under its proxied base path (see {@code ContainerProxyPath}). */
   public static final String PROMPT_ROUTE = "front-desk/prompt";
+
+  /** Whether a turn carrying a marker reached the desk's transcript (qits-2839). */
+  public static final String TURN_ROUTE = "front-desk/turn";
+
+  /** One lone Enter into the desk (qits-2839). */
+  public static final String SUBMIT_ROUTE = "front-desk/submit";
 
   @Inject DaemonApiClient daemon;
 
@@ -82,6 +91,110 @@ public class FrontDeskPrompter {
 
     /** The daemon called the prompt itself malformed (400): asking again will not help. */
     record Invalid(String reason) implements Outcome {}
+  }
+
+  /**
+   * What the desk's transcript says of a typed turn (qits-2839), for the desk trigger sweep.
+   */
+  public sealed interface TurnReading {
+
+    /**
+     * The daemon answered.
+     *
+     * @param takenAt when the transcript shows the user turn carrying the marker, null if it does
+     *     not
+     * @param queued whether a turn carrying it still waits untyped in the daemon's inbox
+     * @param lastPromptAt the kept command's latest user turn, null if none
+     * @param keptCommandId the desk's command now, null when none runs
+     */
+    record Answered(Instant takenAt, boolean queued, Instant lastPromptAt, String keptCommandId)
+        implements TurnReading {}
+
+    /** The daemon predates the route (a 404 with no reason): it cannot say. */
+    record TooOld() implements TurnReading {}
+
+    /** No answer worth acting on: unreachable, a refusal or a body outside the contract. */
+    record Unknown(String detail) implements TurnReading {}
+  }
+
+  /**
+   * Asks the desk's daemon whether a turn carrying {@code marker} reached {@code commandId}'s
+   * transcript (the kept command's when null). Never throws.
+   */
+  public TurnReading turn(String projectId, String marker, String commandId) {
+    Map<String, String> request = new LinkedHashMap<>();
+    request.put("marker", marker);
+    if (commandId != null) {
+      request.put("commandId", commandId);
+    }
+    DaemonApiClient.Answer answer;
+    try {
+      answer = daemon.post(projectId, TURN_ROUTE, json.writeValueAsString(request), timeoutMs);
+    } catch (DaemonApiClient.Unreachable e) {
+      return new TurnReading.Unknown(unreachable(projectId, e).reason());
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return new TurnReading.Unknown("Interrupted while asking the project's front desk.");
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
+    String body = answer.body();
+    if (answer.status() == 404 && !hasReason(body)) {
+      return new TurnReading.TooOld();
+    }
+    JsonNode node = readTree(body);
+    if (answer.status() == 404 && node != null) {
+      // No command named and none kept: nothing is in any transcript, and no desk runs.
+      return new TurnReading.Answered(null, false, null, null);
+    }
+    if (answer.status() != 200 || node == null || !node.isObject()) {
+      return new TurnReading.Unknown(
+          "The project's front desk answered " + answer.status() + " to " + TURN_ROUTE + ".");
+    }
+    return new TurnReading.Answered(
+        instant(node.path("takenAt")),
+        node.path("queued").asBoolean(false),
+        instant(node.path("lastPromptAt")),
+        node.path("keptCommandId").isTextual() ? node.path("keptCommandId").asText() : null);
+  }
+
+  /**
+   * Sends the desk one lone Enter (qits-2839). Answers null when it was written, else why not.
+   * Never throws.
+   */
+  public String submit(String projectId) {
+    DaemonApiClient.Answer answer;
+    try {
+      answer = daemon.post(projectId, SUBMIT_ROUTE, "{}", timeoutMs);
+    } catch (DaemonApiClient.Unreachable e) {
+      return unreachable(projectId, e).reason();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return "Interrupted while asking the project's front desk.";
+    }
+    JsonNode node = readTree(answer.body());
+    if (answer.status() == 200 && node != null && node.path("submitted").asBoolean(false)) {
+      return null;
+    }
+    if (answer.status() == 404 && !hasReason(answer.body())) {
+      return "The project's front desk runs a daemon too old to serve " + SUBMIT_ROUTE + ".";
+    }
+    return "The project's front desk answered "
+        + answer.status()
+        + " to "
+        + SUBMIT_ROUTE
+        + (node == null ? "" : ": " + reasonOf(node, answer.body()));
+  }
+
+  private static Instant instant(JsonNode value) {
+    if (value == null || !value.isTextual()) {
+      return null;
+    }
+    try {
+      return Instant.parse(value.asText());
+    } catch (DateTimeParseException e) {
+      return null;
+    }
   }
 
   /**

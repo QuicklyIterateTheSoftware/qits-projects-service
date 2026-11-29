@@ -3343,8 +3343,11 @@ is the whole of it:
          (requestedByDesk: also bring closes_at forward to now, so the next sweep delivers it)
     DeskTriggerSweep (every sweep-interval, NORMAL mode only)
        OPEN past closes_at -> render DeskTriggerMessage, store message + closed_at, OWED
-       oldest OWED per project -> FrontDeskPrompter.prompt (POST <base>front-desk/prompt)
-          -> DELIVERED | QUEUED | still OWED (attempts, last_status, last_detail) | FAILED
+       SENT / QUEUED / UNDELIVERED (issue open) -> FrontDeskPrompter.turn (POST <base>front-desk/turn)
+          -> DELIVERED (confirmed_at) | SENT | lone Enter (POST <base>front-desk/submit) | UNDELIVERED + issue
+       oldest OWED per project, none while one is SENT/QUEUED/UNDELIVERED-with-open-issue
+          -> FrontDeskPrompter.prompt (POST <base>front-desk/prompt)
+          -> SENT | QUEUED | still OWED (attempts, last_status, last_detail) | FAILED
 
 - **Storage** (V57): `desk_trigger_window` (one OPEN row per project, a partial unique index;
   `closes_at` set by the trigger that opened it and never extended, so a busy project is prompted
@@ -3395,6 +3398,23 @@ is the whole of it:
   `command_id`; 409 (no kept command, or a daemon too old), 429, 503 and no tunnel stay OWED with
   `attempts`, `last_status` and `last_detail`; 400 is FAILED (our bug, never retried); a window
   still OWED `give-up` after its close is FAILED before it is tried again.
+- **Typed is not taken** (qits-2839, V82). On 2026-11-29 eight windows read DELIVERED while their
+  text sat unsubmitted in the desk's input line for hours: the daemon's `delivered` only means the
+  keystrokes were written. So `delivered` makes a window **SENT** (`sent_at`), and the sweep's
+  confirm step — every pass, and once right after an accepted attempt — asks the daemon `POST
+  front-desk/turn {marker: "desk trigger <window id>", commandId}` whether the desk's transcript
+  shows a real user turn carrying it. `takenAt` → **DELIVERED** with `confirmed_at`; QUEUED and no
+  longer `queued` → SENT from now; SENT past `confirm-within` (PT60S) → one `POST front-desk/submit`
+  (a lone Enter, `nudged_at`); another bound after it → **UNDELIVERED**, and `DeskTriggerIssues`
+  files an ISSUE in the project through `WorkEntityDoors` with an in-process `qits:system`
+  identity (qits-2803's rules: description ≤ 280, a one-line reason on RESOLVED), stored in
+  `issue`. The issue resolves (`issue_resolved_at`) when the marker turns up after all (the window
+  becomes DELIVERED late), when a later user turn lands (`lastPromptAt` > `sent_at`), when the desk
+  runs another command than the one it was typed into, or when somebody closed it. **While a project
+  has a window SENT or QUEUED, or UNDELIVERED with its issue open, no other window of it is
+  delivered**: it would be typed onto the unsubmitted text. A daemon too old for the route (404 with
+  no `reason`) makes the window DELIVERED as before, `confirmed_at` null and `last_detail` saying so;
+  an unreachable one changes nothing until the next pass.
 - **A line that no longer holds is dropped, never deleted** (qits-2501, V80). Each sweep pass
   re-checks the live lines of every OPEN window, and of an OWED window before each attempt:
   `DeskTriggerSource.holds(line, now)` (default true; batch `resolved(projectId, lines, now)` for a

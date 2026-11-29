@@ -124,10 +124,51 @@ class DeskTriggerSweepTest {
             root.getHost(),
             root.getPort(),
             projectId,
-            seen ->
-                seen.uri().endsWith("/front-desk/prompt")
-                    ? reply.get()
-                    : new FakeProjectDaemon.Reply(404, "{\"message\":\"No such endpoint\"}"));
+            seen -> {
+              if (seen.uri().endsWith("/front-desk/prompt")) {
+                return reply.get();
+              }
+              if (seen.uri().endsWith("/front-desk/turn") && turn.get() != null) {
+                return turn.get();
+              }
+              if (seen.uri().endsWith("/front-desk/submit") && turn.get() != null) {
+                return new FakeProjectDaemon.Reply(
+                    200, "{\"commandId\":\"cmd-1\",\"submitted\":true}");
+              }
+              // A daemon that predates qits-2839's routes.
+              return new FakeProjectDaemon.Reply(404, "{\"message\":\"No such endpoint\"}");
+            });
+  }
+
+  /** What the daemon was prompted with, in order: the turn and submit asks left out. */
+  private List<FakeProjectDaemon.Seen> prompts() {
+    return daemon.seen().stream().filter(seen -> seen.uri().endsWith("/front-desk/prompt")).toList();
+  }
+
+  private List<FakeProjectDaemon.Seen> asked(String route) {
+    return daemon.seen().stream().filter(seen -> seen.uri().endsWith("/front-desk/" + route)).toList();
+  }
+
+  /** The turn route's answer (qits-2839); null answers as a daemon too old for it. */
+  private final AtomicReference<FakeProjectDaemon.Reply> turn = new AtomicReference<>();
+
+  private static FakeProjectDaemon.Reply turnAnswer(
+      String takenAt, boolean queued, String lastPromptAt, String kept) {
+    return new FakeProjectDaemon.Reply(
+        200,
+        "{\"commandId\":\"cmd-1\",\"keptCommandId\":"
+            + quoted(kept)
+            + ",\"takenAt\":"
+            + quoted(takenAt)
+            + ",\"queued\":"
+            + queued
+            + ",\"lastPromptAt\":"
+            + quoted(lastPromptAt)
+            + "}");
+  }
+
+  private static String quoted(String value) {
+    return value == null ? "null" : "\"" + value + "\"";
   }
 
   private UUID verified(String projectId, String ref, String title, Instant at) {
@@ -174,8 +215,8 @@ class DeskTriggerSweepTest {
     assertNotNull(window.acceptedAt);
     assertEquals(1, window.attempts);
     assertEquals(200, window.lastStatus);
-    assertEquals(1, daemon.seen().size(), "one POST for the whole window");
-    FakeProjectDaemon.Seen seen = daemon.seen().get(0);
+    assertEquals(1, prompts().size(), "one POST for the whole window");
+    FakeProjectDaemon.Seen seen = prompts().get(0);
     assertEquals("POST", seen.method());
     assertEquals(ContainerProxyPath.base(projectId) + "front-desk/prompt", seen.uri());
     String expected =
@@ -217,7 +258,7 @@ class DeskTriggerSweepTest {
     DeskTriggerWindow window = DeskTriggerFixtures.window(windowId);
     assertEquals(DeskTriggerWindowState.OPEN, window.state);
     assertNull(window.message);
-    assertTrue(daemon.seen().isEmpty());
+    assertTrue(prompts().isEmpty());
   }
 
   @Test
@@ -263,7 +304,7 @@ class DeskTriggerSweepTest {
     assertEquals(DeskTriggerWindowState.DELIVERED, delivered.state, recorded);
     assertTrue(delivered.attempts >= 2, recorded);
     assertEquals(refused.closedAt, delivered.closedAt, "closed once");
-    List<FakeProjectDaemon.Seen> seen = daemon.seen();
+    List<FakeProjectDaemon.Seen> seen = prompts();
     assertTrue(seen.size() >= 2, "the refusal and the delivery reached the daemon: " + seen.size());
     String first = textOf(seen.get(0));
     for (FakeProjectDaemon.Seen each : seen) {
@@ -298,6 +339,7 @@ class DeskTriggerSweepTest {
     String projectId = project();
     UUID windowId = verified(projectId, "p-1", "one", Instant.now().minus(Duration.ofMinutes(20)));
     reply.set(new FakeProjectDaemon.Reply(200, QUEUED));
+    turn.set(turnAnswer(null, true, null, "cmd-2"));
     connectDaemon(projectId);
 
     sweep.sweep();
@@ -322,7 +364,7 @@ class DeskTriggerSweepTest {
     DeskTriggerWindow window = DeskTriggerFixtures.window(windowId);
     assertEquals(DeskTriggerWindowState.FAILED, window.state);
     assertEquals(400, window.lastStatus);
-    assertEquals(1, daemon.seen().size());
+    assertEquals(1, prompts().size());
   }
 
   @Test
@@ -353,13 +395,13 @@ class DeskTriggerSweepTest {
 
     assertEquals(DeskTriggerWindowState.DELIVERED, DeskTriggerFixtures.window(older).state);
     assertEquals(DeskTriggerWindowState.OWED, DeskTriggerFixtures.window(newer).state);
-    assertTrue(textOf(daemon.seen().get(0)).contains("p-1 (older)"));
+    assertTrue(textOf(prompts().get(0)).contains("p-1 (older)"));
 
     sweep.sweep();
 
     assertEquals(DeskTriggerWindowState.DELIVERED, DeskTriggerFixtures.window(newer).state);
-    assertEquals(2, daemon.seen().size());
-    assertTrue(textOf(daemon.seen().get(1)).contains("p-2 (newer)"));
+    assertEquals(2, prompts().size());
+    assertTrue(textOf(prompts().get(1)).contains("p-2 (newer)"));
   }
 
   /**
@@ -523,7 +565,7 @@ class DeskTriggerSweepTest {
 
     DeskTriggerWindow window = DeskTriggerFixtures.window(windowId);
     assertEquals(DeskTriggerWindowState.DELIVERED, window.state);
-    String sent = textOf(daemon.seen().get(0));
+    String sent = textOf(prompts().get(0));
     assertEquals(window.message, sent);
     assertTrue(sent.contains("\n\nMoved to VERIFIED:\n- p-1 (informational)"), sent);
     assertTrue(sent.contains("- rr-waiting (Still; waits on manual-review"), sent);
@@ -714,7 +756,7 @@ class DeskTriggerSweepTest {
     assertNotNull(window.closedAt);
     assertNull(window.message, "nothing was rendered");
     assertEquals(0, window.attempts);
-    assertTrue(daemon.seen().isEmpty(), "the desk is not prompted");
+    assertTrue(prompts().isEmpty(), "the desk is not prompted");
     assertDropped(windowId, "rr-done", DeskTriggerEvent.RESOLVED);
 
     UUID next = verified(projectId, "p-2", "next", Instant.now());
@@ -758,7 +800,7 @@ class DeskTriggerSweepTest {
     DeskTriggerWindow refused = DeskTriggerFixtures.window(windowId);
     assertEquals(DeskTriggerWindowState.OWED, refused.state);
     assertTrue(refused.message.contains("- rr-7 (Ship it"), refused.message);
-    assertTrue(textOf(daemon.seen().get(0)).contains("- rr-7 (Ship it"));
+    assertTrue(textOf(prompts().get(0)).contains("- rr-7 (Ship it"));
 
     changeRequest(requestId, row -> row.state = ReleaseRequest.State.FINALIZED);
     reply.set(new FakeProjectDaemon.Reply(200, DELIVERED));
@@ -774,7 +816,7 @@ class DeskTriggerSweepTest {
     }
 
     assertEquals(DeskTriggerWindowState.DELIVERED, delivered.state, delivered.lastDetail);
-    List<FakeProjectDaemon.Seen> seen = daemon.seen();
+    List<FakeProjectDaemon.Seen> seen = prompts();
     String last = textOf(seen.get(seen.size() - 1));
     assertEquals(delivered.message, last, "the re-rendered text is stored and sent");
     assertFalse(last.contains("rr-7"), last);
@@ -804,5 +846,167 @@ class DeskTriggerSweepTest {
     assertEquals(DeskTriggerWindowState.REDUNDANT, redundant.state);
     assertEquals(1, redundant.attempts, "not tried again");
     assertEquals(owed.closedAt, redundant.closedAt);
+  }
+
+  // --- qits-2839: delivered only when the desk's transcript shows the turn ---------------------
+
+  @Test
+  void aTypedWindowIsSentUntilTheTranscriptShowsItsTurn() throws Exception {
+    String projectId = project();
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    UUID windowId = verified(projectId, "p-1", "one", now.minus(Duration.ofMinutes(20)));
+    reply.set(new FakeProjectDaemon.Reply(200, DELIVERED));
+    turn.set(turnAnswer(null, false, null, "cmd-1"));
+    connectDaemon(projectId);
+
+    sweep.sweep(now);
+
+    DeskTriggerWindow sent = DeskTriggerFixtures.window(windowId);
+    assertEquals(DeskTriggerWindowState.SENT, sent.state);
+    assertEquals(now, sent.sentAt);
+    assertNull(sent.confirmedAt);
+    FakeProjectDaemon.Seen asked = asked("turn").get(0);
+    assertEquals("desk trigger " + windowId, JSON.readTree(asked.body()).path("marker").asText());
+    assertEquals("cmd-1", JSON.readTree(asked.body()).path("commandId").asText());
+
+    turn.set(turnAnswer("2026-11-29T15:31:12.345Z", false, "2026-11-29T15:31:12.345Z", "cmd-1"));
+    sweep.sweep(now.plusSeconds(30));
+
+    DeskTriggerWindow delivered = DeskTriggerFixtures.window(windowId);
+    assertEquals(DeskTriggerWindowState.DELIVERED, delivered.state);
+    assertEquals(Instant.parse("2026-11-29T15:31:12.345Z"), delivered.confirmedAt);
+    assertNull(delivered.nudgedAt);
+    assertTrue(asked("submit").isEmpty(), "no Enter was needed");
+    assertEquals(1, prompts().size());
+  }
+
+  @Test
+  void aTurnNeverTakenIsNudgedOnceThenUndeliveredWithAnIssueThatALaterTurnResolves()
+      throws Exception {
+    String projectId = project();
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    UUID first = verified(projectId, "p-1", "one", now.minus(Duration.ofMinutes(40)));
+    sweep.sweep(now.minus(Duration.ofMinutes(24)));
+    UUID second = verified(projectId, "p-2", "two", now.minus(Duration.ofMinutes(20)));
+    reply.set(new FakeProjectDaemon.Reply(200, DELIVERED));
+    turn.set(turnAnswer(null, false, null, "cmd-1"));
+    connectDaemon(projectId);
+
+    sweep.sweep(now);
+    assertEquals(DeskTriggerWindowState.SENT, DeskTriggerFixtures.window(first).state);
+    assertEquals(DeskTriggerWindowState.OWED, DeskTriggerFixtures.window(second).state);
+
+    sweep.sweep(now.plusSeconds(30));
+    assertTrue(asked("submit").isEmpty(), "within the bound nothing is pressed");
+    assertEquals(1, prompts().size(), "the next window is not typed onto an unconfirmed one");
+
+    sweep.sweep(now.plusSeconds(61));
+    DeskTriggerWindow nudged = DeskTriggerFixtures.window(first);
+    assertEquals(DeskTriggerWindowState.SENT, nudged.state);
+    assertEquals(now.plusSeconds(61), nudged.nudgedAt);
+    assertEquals(1, asked("submit").size(), "one lone Enter");
+
+    sweep.sweep(now.plusSeconds(122));
+    DeskTriggerWindow undelivered = DeskTriggerFixtures.window(first);
+    assertEquals(DeskTriggerWindowState.UNDELIVERED, undelivered.state);
+    assertEquals(1, asked("submit").size(), "only one");
+    assertNotNull(undelivered.issue, undelivered.lastDetail);
+    WorkEntity issue = issueRow(undelivered.issue);
+    assertEquals("ISSUE", issue.archetype.name());
+    assertEquals("OPEN", issue.status);
+    assertEquals(projectId, issue.projectId);
+    assertTrue(issue.description.contains("desk trigger " + first) || issue.description.contains(first.toString()), issue.description);
+    assertTrue(issue.description.length() <= DeskTriggerIssues.DESCRIPTION_LIMIT);
+
+    sweep.sweep(now.plusSeconds(150));
+    assertEquals(1, prompts().size(), "nothing is typed while the issue is open");
+    assertEquals(DeskTriggerWindowState.OWED, DeskTriggerFixtures.window(second).state);
+
+    turn.set(turnAnswer(null, false, now.plusSeconds(160).toString(), "cmd-1"));
+    sweep.sweep(now.plusSeconds(180));
+
+    DeskTriggerWindow settled = DeskTriggerFixtures.window(first);
+    assertEquals(DeskTriggerWindowState.UNDELIVERED, settled.state, "it was never taken");
+    assertEquals(now.plusSeconds(180), settled.issueResolvedAt);
+    assertEquals("RESOLVED", issueRow(settled.issue).status);
+
+    sweep.sweep(now.plusSeconds(181));
+    assertEquals(2, prompts().size(), "the next window goes once a turn landed");
+    assertTrue(textOf(prompts().get(1)).contains("p-2 (two)"));
+  }
+
+  @Test
+  void anUndeliveredWindowWhoseMarkerTurnsUpIsDeliveredLateAndItsIssueResolved() {
+    String projectId = project();
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    UUID windowId = verified(projectId, "p-1", "one", now.minus(Duration.ofMinutes(20)));
+    reply.set(new FakeProjectDaemon.Reply(200, DELIVERED));
+    turn.set(turnAnswer(null, false, null, "cmd-1"));
+    connectDaemon(projectId);
+    sweep.sweep(now);
+    sweep.sweep(now.plusSeconds(61));
+    sweep.sweep(now.plusSeconds(122));
+    assertEquals(DeskTriggerWindowState.UNDELIVERED, DeskTriggerFixtures.window(windowId).state);
+
+    turn.set(turnAnswer(now.plusSeconds(130).toString(), false, now.plusSeconds(130).toString(), "cmd-1"));
+    sweep.sweep(now.plusSeconds(140));
+
+    DeskTriggerWindow late = DeskTriggerFixtures.window(windowId);
+    assertEquals(DeskTriggerWindowState.DELIVERED, late.state);
+    assertEquals(now.plusSeconds(130), late.confirmedAt);
+    assertNotNull(late.issueResolvedAt);
+    assertEquals("RESOLVED", issueRow(late.issue).status);
+  }
+
+  @Test
+  void aQueuedWindowIsSentOnceTheDaemonTypedIt() {
+    String projectId = project();
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    UUID windowId = verified(projectId, "p-1", "one", now.minus(Duration.ofMinutes(20)));
+    reply.set(new FakeProjectDaemon.Reply(200, QUEUED));
+    turn.set(turnAnswer(null, true, null, "cmd-2"));
+    connectDaemon(projectId);
+
+    sweep.sweep(now);
+    sweep.sweep(now.plusSeconds(300));
+    assertEquals(DeskTriggerWindowState.QUEUED, DeskTriggerFixtures.window(windowId).state);
+    assertTrue(asked("submit").isEmpty(), "a queued turn is not pressed");
+
+    turn.set(turnAnswer(null, false, null, "cmd-2"));
+    sweep.sweep(now.plusSeconds(330));
+    DeskTriggerWindow sent = DeskTriggerFixtures.window(windowId);
+    assertEquals(DeskTriggerWindowState.SENT, sent.state);
+    assertEquals(now.plusSeconds(330), sent.sentAt);
+  }
+
+  @Test
+  void aDaemonTooOldToConfirmCountsTheWindowDeliveredUnconfirmed() {
+    String projectId = project();
+    UUID windowId = verified(projectId, "p-1", "one", Instant.now().minus(Duration.ofMinutes(20)));
+    reply.set(new FakeProjectDaemon.Reply(200, DELIVERED));
+    connectDaemon(projectId);
+
+    sweep.sweep();
+
+    DeskTriggerWindow window = DeskTriggerFixtures.window(windowId);
+    assertEquals(DeskTriggerWindowState.DELIVERED, window.state);
+    assertNull(window.confirmedAt);
+    assertTrue(window.lastDetail.contains("not confirmed"), window.lastDetail);
+  }
+
+  private static WorkEntity issueRow(String qualifiedId) {
+    long number = Long.parseLong(qualifiedId.substring(qualifiedId.lastIndexOf('-') + 1));
+    return QuarkusTransaction.requiringNew()
+        .call(
+            () ->
+                WorkEntity.<WorkEntity>find(
+                        "number = ?1 and archetype = ?2",
+                        number,
+                        eu.wohlben.qits.entities.entity.Archetype.ISSUE)
+                    .list()
+                    .stream()
+                    .filter(row -> qualifiedId.startsWith(DeskTriggerFixtures.slugOf(row.projectId) + "-"))
+                    .findFirst()
+                    .orElseThrow());
   }
 }

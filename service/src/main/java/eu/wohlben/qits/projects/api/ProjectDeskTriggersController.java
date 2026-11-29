@@ -23,9 +23,11 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
  * qits-1612): the desk trigger windows of one project, newest first, each with the message it
  * became and the lines it collected. The audit of the trigger engine ({@code desktriggers/}): an
  * OPEN window is what is collecting now, an OWED one says in {@code attempts}, {@code lastStatus}
- * and {@code lastDetail} why the desk has not taken it yet, DELIVERED or QUEUED name the desk
- * command that took it, FAILED says it never will, and REDUNDANT that none of its lines still held
- * when it was due to be sent (qits-2501). Every line is answered, the dropped ones too, with when
+ * and {@code lastDetail} why the desk has not taken it yet, SENT and QUEUED name the desk command it
+ * was typed into or queued for, DELIVERED that the desk's transcript shows its turn ({@code
+ * confirmedAt}, qits-2839), UNDELIVERED that it never did and which {@code issue} says so, FAILED
+ * says it never will be sent, and REDUNDANT that none of its lines still held when it was due to be
+ * sent (qits-2501). Every line is answered, the dropped ones too, with when
  * and why the sweep dropped it from the message ({@code droppedAt}, {@code droppedReason}).
  *
  * <p>The roles match {@link ProjectReleaseRequestsController}'s: a person, an admin agent, a
@@ -74,8 +76,11 @@ public class ProjectDeskTriggersController {
       UUID id,
       @Schema(
               description =
-                  "OPEN, OWED, DELIVERED, QUEUED, FAILED or REDUNDANT (closed without a prompt:"
-                      + " none of its lines still held at the close or before a delivery attempt)")
+                  "OPEN, OWED, SENT (typed, its turn not yet in the desk's transcript), QUEUED"
+                      + " (behind a running turn, not typed yet), DELIVERED (the transcript shows"
+                      + " its turn, at confirmedAt), UNDELIVERED (typed and given a lone Enter, never"
+                      + " taken; see issue), FAILED or REDUNDANT (closed without a prompt: none of"
+                      + " its lines still held at the close or before a delivery attempt)")
           String state,
       @Schema(description = "When the first trigger opened the window") Instant openedAt,
       @Schema(description = "When it stops admitting; set at the open and never moved")
@@ -99,6 +104,30 @@ public class ProjectDeskTriggersController {
       @Schema(description = "Its place in the desk's prompt queue when QUEUED, else null",
           nullable = true)
           Integer queuePosition,
+      @Schema(
+              description =
+                  "When the desk's daemon typed it, from which the confirmation bound runs; null"
+                      + " until it did",
+              nullable = true)
+          Instant sentAt,
+      @Schema(
+              description =
+                  "When the one lone Enter was sent because the turn was not taken in time; null"
+                      + " if it was not needed",
+              nullable = true)
+          Instant nudgedAt,
+      @Schema(
+              description =
+                  "When the desk's transcript shows the user turn carrying this window; null"
+                      + " until it does, and for a window counted delivered by a daemon too old to"
+                      + " confirm it",
+              nullable = true)
+          Instant confirmedAt,
+      @Schema(
+              description =
+                  "The qualified id of the issue filed when it went UNDELIVERED, else null",
+              nullable = true)
+          String issue,
       @Schema(
               description =
                   "The exact text last sent, or about to be sent, to the desk: re-rendered from"
@@ -125,6 +154,10 @@ public class ProjectDeskTriggersController {
           window.lastDetail,
           window.commandId,
           window.queuePosition,
+          window.sentAt,
+          window.nudgedAt,
+          window.confirmedAt,
+          window.issue,
           window.message,
           entry.events().stream().map(Event::of).toList());
     }
@@ -191,8 +224,10 @@ public class ProjectDeskTriggersController {
       summary = "The messages the project's delivery desk was sent by its desk triggers",
       description =
           "Newest first by openedAt, every state: OPEN (collecting), OWED (closed, not yet taken —"
-              + " attempts, lastStatus and lastDetail say why), DELIVERED or QUEUED (taken, with"
-              + " acceptedAt and commandId), FAILED (never to be delivered) and REDUNDANT (closed"
+              + " attempts, lastStatus and lastDetail say why), SENT or QUEUED (typed or queued,"
+              + " with acceptedAt and commandId), DELIVERED (the desk's transcript shows its turn,"
+              + " at confirmedAt), UNDELIVERED (never taken, with the issue filed for it), FAILED"
+              + " (never to be delivered) and REDUNDANT (closed"
               + " without a prompt: no line still held). Each carries the lines it collected, by"
               + " admittedAt then itemRef, the dropped ones included with droppedAt and"
               + " droppedReason. limit defaults to 20 and may be 1 to 100. An unknown project is"

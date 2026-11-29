@@ -31,6 +31,12 @@ import java.util.UUID;
  *       those still live, with a fresh Slots reading, before it is sent; each counts in {@link
  *       #attempts} and leaves {@link #lastStatus}/{@link #lastDetail}; an accepted one stamps {@link
  *       #acceptedAt} and {@link #commandId} (and {@link #queuePosition} when it was queued).
+ *   <li><b>Confirming</b> (qits-2839) — typed is not taken: an accepted window is {@link
+ *       DeskTriggerWindowState#SENT SENT} (or {@link DeskTriggerWindowState#QUEUED QUEUED} until the
+ *       daemon types it) and becomes {@link DeskTriggerWindowState#DELIVERED DELIVERED} with {@link
+ *       #confirmedAt} only once the desk's transcript shows a user turn carrying its marker. Not
+ *       taken in time, it is given one lone Enter ({@link #nudgedAt}); still not taken, it is {@link
+ *       DeskTriggerWindowState#UNDELIVERED UNDELIVERED} and an {@link #issue} is filed.
  * </ul>
  *
  * <p>{@link Uncaused}: written by a bus consumer and a sweep, where no causation scope stands —
@@ -89,4 +95,23 @@ public class DeskTriggerWindow extends PanacheEntityBase {
   /** Its place in the desk's prompt queue, when it was queued. */
   @Column(name = "queue_position")
   public Integer queuePosition;
+
+  /** When the daemon typed it (qits-2839): the bound on confirming the turn runs from here. */
+  @Column(name = "sent_at")
+  public Instant sentAt;
+
+  /** When the sweep sent its one lone Enter because the turn was not taken in time. */
+  @Column(name = "nudged_at")
+  public Instant nudgedAt;
+
+  /** The transcript's timestamp of the user turn carrying this window's marker. */
+  @Column(name = "confirmed_at")
+  public Instant confirmedAt;
+
+  /** The qualified id of the issue filed when it went UNDELIVERED. */
+  @Column public String issue;
+
+  /** When that issue was resolved. */
+  @Column(name = "issue_resolved_at")
+  public Instant issueResolvedAt;
 }

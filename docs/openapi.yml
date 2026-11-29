@@ -913,9 +913,12 @@ components:
           $ref: "#/components/schemas/UUID"
         state:
           type: string
-          description: "OPEN, OWED, DELIVERED, QUEUED, FAILED or REDUNDANT (closed\
-            \ without a prompt: none of its lines still held at the close or before\
-            \ a delivery attempt)"
+          description: "OPEN, OWED, SENT (typed, its turn not yet in the desk's transcript),\
+            \ QUEUED (behind a running turn, not typed yet), DELIVERED (the transcript\
+            \ shows its turn, at confirmedAt), UNDELIVERED (typed and given a lone\
+            \ Enter, never taken; see issue), FAILED or REDUNDANT (closed without\
+            \ a prompt: none of its lines still held at the close or before a delivery\
+            \ attempt)"
         openedAt:
           $ref: "#/components/schemas/Instant"
           description: When the first trigger opened the window
@@ -967,6 +970,40 @@ components:
           - "null"
           format: int32
           description: "Its place in the desk's prompt queue when QUEUED, else null"
+        sentAt:
+          description: "When the desk's daemon typed it, from which the confirmation\
+            \ bound runs; null until it did"
+          type:
+          - string
+          - "null"
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        nudgedAt:
+          description: When the one lone Enter was sent because the turn was not taken
+            in time; null if it was not needed
+          type:
+          - string
+          - "null"
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        confirmedAt:
+          description: "When the desk's transcript shows the user turn carrying this\
+            \ window; null until it does, and for a window counted delivered by a\
+            \ daemon too old to confirm it"
+          type:
+          - string
+          - "null"
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        issue:
+          type:
+          - string
+          - "null"
+          description: "The qualified id of the issue filed when it went UNDELIVERED,\
+            \ else null"
         message:
           type:
           - string
@@ -5912,12 +5949,14 @@ paths:
     get:
       summary: The messages the project's delivery desk was sent by its desk triggers
       description: "Newest first by openedAt, every state: OPEN (collecting), OWED\
-        \ (closed, not yet taken — attempts, lastStatus and lastDetail say why), DELIVERED\
-        \ or QUEUED (taken, with acceptedAt and commandId), FAILED (never to be delivered)\
-        \ and REDUNDANT (closed without a prompt: no line still held). Each carries\
-        \ the lines it collected, by admittedAt then itemRef, the dropped ones included\
-        \ with droppedAt and droppedReason. limit defaults to 20 and may be 1 to 100.\
-        \ An unknown project is a 404."
+        \ (closed, not yet taken — attempts, lastStatus and lastDetail say why), SENT\
+        \ or QUEUED (typed or queued, with acceptedAt and commandId), DELIVERED (the\
+        \ desk's transcript shows its turn, at confirmedAt), UNDELIVERED (never taken,\
+        \ with the issue filed for it), FAILED (never to be delivered) and REDUNDANT\
+        \ (closed without a prompt: no line still held). Each carries the lines it\
+        \ collected, by admittedAt then itemRef, the dropped ones included with droppedAt\
+        \ and droppedReason. limit defaults to 20 and may be 1 to 100. An unknown\
+        \ project is a 404."
       operationId: listDeskTriggerMessages
       parameters:
       - name: projectId
@@ -10717,4 +10756,4 @@ paths:
         - qits:agent
 info:
   title: qits-projects API
-  version: 2026.1128.201128
+  version: 2026.1129.164003

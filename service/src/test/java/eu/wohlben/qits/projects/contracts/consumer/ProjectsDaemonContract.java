@@ -31,6 +31,10 @@ import java.util.Map;
  * 2026.1113.34426 (capability 4) on. The listing's paths are {@code $.agents[*].…}: {@code
  * NamedAgentHost} reads every entry, and the row machinery reads {@code [*]} only, never an index.
  *
+ * <p>Since qits-2839 two more under the same state, {@code POST front-desk/turn} and {@code POST
+ * front-desk/submit}, which the desk trigger sweep asks to confirm a typed window reached the desk's
+ * transcript and to press its one lone Enter; pending until the daemon records them.
+ *
  * <p>The two front-desk rows are pending until qits-projects-daemon records the state {@value
  * #FRONT_DESK_RUNNING} for {@code promptFrontDesk} and {@code getFrontDeskLastAnswer}. Their bodies
  * pass through this service verbatim, so what they consume is what this service's own OpenAPI
@@ -48,6 +52,12 @@ final class ProjectsDaemonContract {
 
   /** The daemon's state for the front desk's two routes (qits-1572), pending its recording. */
   static final String FRONT_DESK_RUNNING = "a daemon whose front desk is running";
+
+  /**
+   * What makes the two confirmation calls (qits-2839): the desk trigger sweep's confirm step, which
+   * asks whether a typed window reached the desk's transcript and sends its one lone Enter.
+   */
+  static final String CONFIRM_TRIGGER = "DeskTriggerSweep.confirm (each sweep pass)";
 
   /** The daemon's state for the named agents' three routes (qits-2154). */
   static final String NAMED_AGENT_RUNNING = "a daemon whose named agent is running";
@@ -157,6 +167,75 @@ final class ProjectsDaemonContract {
               },
               "GET {base}/front-desk/last-answer answering 200 with commandId, sessionId, state,"
                   + " text and at")
+              .withHeaders(Map.of("Authorization", "Bearer {apiToken}")),
+          new ConsumerRow(
+              PROVIDER,
+              APP,
+              "getFrontDeskTurn",
+              FRONT_DESK_RUNNING,
+              "POST",
+              ContainerProxyPath.PREFIX + "{projectId}/front-desk/turn",
+              Map.of(),
+              ConsumerRow.json(
+                  "{\"marker\":\"desk trigger 00000000-0000-4000-8000-00000000fd03\"}"),
+              List.of("$.commandId", "$.queued"),
+              200,
+              Trigger.schedule(CONFIRM_TRIGGER),
+              (base, p) -> {
+                HttpResponse<String> response =
+                    RowClients.HTTP
+                        .send(
+                            HttpRequest.newBuilder(
+                                    URI.create(
+                                        base
+                                            + ContainerProxyPath.base(p.get("projectId"))
+                                            + "front-desk/turn"))
+                                .header("Authorization", "Bearer " + p.get("apiToken"))
+                                .header("Content-Type", "application/json")
+                                .POST(
+                                    HttpRequest.BodyPublishers.ofString(
+                                        "{\"marker\":\"desk trigger"
+                                            + " 00000000-0000-4000-8000-00000000fd03\"}"))
+                                .build(),
+                            HttpResponse.BodyHandlers.ofString());
+                assertEquals(200, response.statusCode());
+                JsonNode turn = new ObjectMapper().readTree(response.body());
+                assertNotNull(turn.get("commandId"));
+                assertFalse(turn.path("takenAt").isMissingNode());
+              },
+              "POST {base}/front-desk/turn {marker} answering 200 with commandId, keptCommandId,"
+                  + " takenAt, queued and lastPromptAt")
+              .withHeaders(Map.of("Authorization", "Bearer {apiToken}")),
+          new ConsumerRow(
+              PROVIDER,
+              APP,
+              "submitFrontDesk",
+              FRONT_DESK_RUNNING,
+              "POST",
+              ContainerProxyPath.PREFIX + "{projectId}/front-desk/submit",
+              Map.of(),
+              ConsumerRow.json("{}"),
+              List.of("$.submitted"),
+              200,
+              Trigger.schedule(CONFIRM_TRIGGER),
+              (base, p) -> {
+                HttpResponse<String> response =
+                    RowClients.HTTP
+                        .send(
+                            HttpRequest.newBuilder(
+                                    URI.create(
+                                        base
+                                            + ContainerProxyPath.base(p.get("projectId"))
+                                            + "front-desk/submit"))
+                                .header("Authorization", "Bearer " + p.get("apiToken"))
+                                .header("Content-Type", "application/json")
+                                .POST(HttpRequest.BodyPublishers.ofString("{}"))
+                                .build(),
+                            HttpResponse.BodyHandlers.ofString());
+                assertEquals(200, response.statusCode());
+                assertNotNull(new ObjectMapper().readTree(response.body()).get("submitted"));
+              },
+              "POST {base}/front-desk/submit answering 200 with commandId and submitted")
               .withHeaders(Map.of("Authorization", "Bearer {apiToken}")),
           new ConsumerRow(
               PROVIDER,

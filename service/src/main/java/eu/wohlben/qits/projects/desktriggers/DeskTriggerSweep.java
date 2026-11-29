@@ -75,6 +75,24 @@ import org.jboss.logging.Logger;
  *       </ul>
  *       A window still OWED {@code qits.projects.desk-triggers.give-up} after it closed is FAILED
  *       before it is tried again: what it says is stale by then.
+ *   <li><b>Confirm</b> (qits-2839), before deliver and right after an accepted attempt. Written
+ *       keystrokes are not a taken turn: on 2026-11-29 eight windows read DELIVERED while their text
+ *       sat unsubmitted in the desk's input line for hours. So the daemon's {@code delivered} makes
+ *       a window SENT, and every pass asks the daemon ({@link FrontDeskPrompter#turn}, {@code POST
+ *       front-desk/turn}) whether the desk's transcript shows a user turn carrying {@link #marker}:
+ *       <ul>
+ *         <li>it does → DELIVERED, {@code confirmed_at} the transcript's time of that turn;
+ *         <li>QUEUED and no longer in the daemon's queue → SENT from now;
+ *         <li>SENT for {@code qits.projects.desk-triggers.confirm-within} → one lone Enter ({@link
+ *             FrontDeskPrompter#submit}), {@code nudged_at}; another bound after that →
+ *             UNDELIVERED, and {@link DeskTriggerIssues} files an issue in the project;
+ *         <li>UNDELIVERED: its issue resolves once a later turn lands, once the desk runs another
+ *             session than the one it was typed into, or once somebody closed it;
+ *         <li>a daemon too old for the route → DELIVERED as before, unconfirmed, saying so in
+ *             {@code last_detail}; an unreachable one changes nothing until the next pass.
+ *       </ul>
+ *       While a project has a window SENT or QUEUED, or UNDELIVERED with its issue unresolved, no
+ *       other window of it is delivered: it would be typed onto the unsubmitted text.
  * </ol>
  *
  * <p>Delivery is not gated on {@code delivery_enabled}: admission is. A window that opened while the
@@ -108,6 +126,15 @@ public class DeskTriggerSweep {
   @Inject DevelopmentGuideService guide;
 
   @Inject VerifiedSlotHolders slotHolders;
+
+  @Inject DeskTriggerIssues issues;
+
+  /**
+   * How long a typed window may go without its turn in the desk's transcript before it is given one
+   * lone Enter, and again after that Enter before it is UNDELIVERED (qits-2839).
+   */
+  @ConfigProperty(name = "qits.projects.desk-triggers.confirm-within", defaultValue = "PT60S")
+  Duration confirmWithin;
 
   /** How long a closed window may stay owed before it is given up on. */
   @ConfigProperty(name = "qits.projects.desk-triggers.give-up", defaultValue = "PT4H")
@@ -157,6 +184,13 @@ public class DeskTriggerSweep {
         LOG.warnf(e, "Desk trigger window %s could not be closed; tried again next pass", id);
       }
     }
+    for (UUID id : unconfirmed()) {
+      try {
+        confirm(id, at);
+      } catch (RuntimeException e) {
+        LOG.warnf(e, "Desk trigger window %s could not be confirmed; tried again next pass", id);
+      }
+    }
     for (UUID id : owedHeads()) {
       try {
         deliver(id, at);
@@ -200,19 +234,48 @@ public class DeskTriggerSweep {
                     .toList());
   }
 
-  /** The oldest OWED window of each project, oldest project first. */
+  /**
+   * The oldest OWED window of each project, oldest project first — but none of a project whose
+   * desk has not taken the last window yet (qits-2839): one SENT or QUEUED, or UNDELIVERED with its
+   * issue unresolved. The next window would be typed onto that one's unsubmitted text.
+   */
   private List<UUID> owedHeads() {
     return QuarkusTransaction.requiringNew()
         .call(
             () -> {
+              Set<String> waiting = new HashSet<>();
+              for (DeskTriggerWindow window :
+                  DeskTriggerWindow.<DeskTriggerWindow>list(
+                      "state in ?1 or (state = ?2 and issueResolvedAt is null)",
+                      List.of(DeskTriggerWindowState.SENT, DeskTriggerWindowState.QUEUED),
+                      DeskTriggerWindowState.UNDELIVERED)) {
+                waiting.add(window.projectId);
+              }
               Map<String, UUID> heads = new LinkedHashMap<>();
               for (DeskTriggerWindow window :
                   DeskTriggerWindow.<DeskTriggerWindow>list(
                       "state = ?1 order by closedAt, openedAt", DeskTriggerWindowState.OWED)) {
-                heads.putIfAbsent(window.projectId, window.id);
+                if (!waiting.contains(window.projectId)) {
+                  heads.putIfAbsent(window.projectId, window.id);
+                }
               }
               return new ArrayList<>(heads.values());
             });
+  }
+
+  /** Every window whose turn is still to be confirmed, or whose issue is still to be settled. */
+  private List<UUID> unconfirmed() {
+    return QuarkusTransaction.requiringNew()
+        .call(
+            () ->
+                DeskTriggerWindow.<DeskTriggerWindow>list(
+                        "state in ?1 or (state = ?2 and issueResolvedAt is null)"
+                            + " order by closedAt, openedAt",
+                        List.of(DeskTriggerWindowState.SENT, DeskTriggerWindowState.QUEUED),
+                        DeskTriggerWindowState.UNDELIVERED)
+                    .stream()
+                    .map(window -> window.id)
+                    .toList());
   }
 
   /**
@@ -500,6 +563,10 @@ public class DeskTriggerSweep {
     }
     Outcome outcome = prompter.prompt(owed.projectId(), owed.message());
     QuarkusTransaction.requiringNew().run(() -> record(id, now, outcome));
+    if (outcome instanceof Outcome.Delivered || outcome instanceof Outcome.Queued) {
+      // qits-2839: typed is not taken. Asked at once, so a daemon too old to say is answered now.
+      confirm(id, now);
+    }
   }
 
   /** The window to send, or null: no longer owed, or owed past the give-up and FAILED here. */
@@ -555,10 +622,12 @@ public class DeskTriggerSweep {
     window.lastAttemptAt = now;
     switch (outcome) {
       case Outcome.Delivered delivered -> {
-        window.state = DeskTriggerWindowState.DELIVERED;
+        // qits-2839: the keystrokes are written; DELIVERED waits for the transcript.
+        window.state = DeskTriggerWindowState.SENT;
         window.lastStatus = 200;
         window.lastDetail = null;
         window.acceptedAt = now;
+        window.sentAt = now;
         window.commandId = delivered.commandId();
       }
       case Outcome.Queued queued -> {
@@ -601,8 +670,331 @@ public class DeskTriggerSweep {
           "Desk trigger window %s of project %s %s (command %s)",
           window.id,
           window.projectId,
-          window.state == DeskTriggerWindowState.QUEUED ? "queued" : "delivered",
+          window.state == DeskTriggerWindowState.QUEUED
+              ? "queued"
+              : "typed; waiting for its turn in the transcript",
           window.commandId);
     }
+  }
+
+  // --- qits-2839: a window is delivered when the desk's transcript shows its turn ---------------
+
+  /** The text every window's message carries and the desk's transcript is searched for. */
+  static String marker(UUID windowId) {
+    return "desk trigger " + windowId;
+  }
+
+  /** A window to confirm, read in a transaction and asked about outside it. */
+  private record Pending(
+      String projectId, String commandId, DeskTriggerWindowState state, String issue) {}
+
+  /** What the sweep does outside the transaction once the reading is recorded. */
+  private enum Follow {
+    NOTHING,
+    NUDGE,
+    FILE,
+    RESOLVE
+  }
+
+  /** The decision, with the reason a resolve gives. */
+  private record Decision(Follow follow, String reason) {
+    static final Decision NOTHING = new Decision(Follow.NOTHING, null);
+  }
+
+  /**
+   * One pass over a window that is SENT, QUEUED, or UNDELIVERED with its issue unresolved: asks the
+   * desk's daemon whether the transcript shows the turn ({@link FrontDeskPrompter#turn}, outside
+   * any transaction), records what it says under the row lock, and then does what that calls for —
+   * the one lone Enter, the issue, or its resolution — outside it again.
+   */
+  void confirm(UUID id, Instant now) {
+    Pending pending =
+        QuarkusTransaction.requiringNew()
+            .call(
+                () -> {
+                  DeskTriggerWindow window = DeskTriggerWindow.findById(id);
+                  if (window == null || !awaitsConfirmation(window)) {
+                    return null;
+                  }
+                  return new Pending(
+                      window.projectId, window.commandId, window.state, window.issue);
+                });
+    if (pending == null) {
+      return;
+    }
+    if (pending.state() == DeskTriggerWindowState.UNDELIVERED
+        && pending.issue() != null
+        && !issueOpen(pending.issue())) {
+      QuarkusTransaction.requiringNew().run(() -> issueSettled(id, now, "closed by somebody"));
+      return;
+    }
+    FrontDeskPrompter.TurnReading reading =
+        prompter.turn(pending.projectId(), marker(id), pending.commandId());
+    Decision decision =
+        QuarkusTransaction.requiringNew().call(() -> recordReading(id, now, reading));
+    switch (decision.follow()) {
+      case NUDGE -> {
+        String refused = prompter.submit(pending.projectId());
+        QuarkusTransaction.requiringNew().run(() -> nudged(id, now, refused));
+      }
+      case FILE -> file(id, now);
+      case RESOLVE -> resolve(id, now, decision.reason());
+      case NOTHING -> {}
+    }
+  }
+
+  private static boolean awaitsConfirmation(DeskTriggerWindow window) {
+    return window.state == DeskTriggerWindowState.SENT
+        || window.state == DeskTriggerWindowState.QUEUED
+        || (window.state == DeskTriggerWindowState.UNDELIVERED && window.issueResolvedAt == null);
+  }
+
+  /** Records one reading under the row lock and says what follows it. */
+  private Decision recordReading(UUID id, Instant now, FrontDeskPrompter.TurnReading reading) {
+    DeskTriggerWindow window = DeskTriggerWindow.findById(id, LockModeType.PESSIMISTIC_WRITE);
+    if (window == null || !awaitsConfirmation(window)) {
+      return Decision.NOTHING;
+    }
+    switch (reading) {
+      case FrontDeskPrompter.TurnReading.Unknown unknown -> {
+        LOG.debugf(
+            "Desk trigger window %s of project %s: the desk's transcript could not be read (%s);"
+                + " asked again next pass",
+            window.id, window.projectId, unknown.detail());
+        return Decision.NOTHING;
+      }
+      case FrontDeskPrompter.TurnReading.TooOld tooOld -> {
+        if (window.state == DeskTriggerWindowState.UNDELIVERED) {
+          return Decision.NOTHING;
+        }
+        DeskTriggerWindowState was = window.state;
+        window.state = DeskTriggerWindowState.DELIVERED;
+        window.lastDetail =
+            (was == DeskTriggerWindowState.QUEUED ? "Queued" : "Typed")
+                + "; not confirmed: the desk's daemon predates "
+                + FrontDeskPrompter.TURN_ROUTE
+                + " (qits-2839) and cannot say whether the turn was taken.";
+        LOG.infof(
+            "Desk trigger window %s of project %s counted delivered unconfirmed: the desk's daemon"
+                + " predates %s",
+            window.id, window.projectId, FrontDeskPrompter.TURN_ROUTE);
+        return Decision.NOTHING;
+      }
+      case FrontDeskPrompter.TurnReading.Answered answered -> {
+        return answered(window, now, answered);
+      }
+    }
+  }
+
+  private Decision answered(
+      DeskTriggerWindow window, Instant now, FrontDeskPrompter.TurnReading.Answered answered) {
+    if (answered.takenAt() != null) {
+      DeskTriggerWindowState was = window.state;
+      window.state = DeskTriggerWindowState.DELIVERED;
+      window.confirmedAt = answered.takenAt().truncatedTo(ChronoUnit.MICROS);
+      if (window.sentAt == null) {
+        window.sentAt = now;
+      }
+      window.lastDetail = null;
+      LOG.infof(
+          "Desk trigger window %s of project %s delivered: the desk's transcript shows its turn at"
+              + " %s",
+          window.id, window.projectId, window.confirmedAt);
+      return was == DeskTriggerWindowState.UNDELIVERED && window.issue != null
+          ? new Decision(Follow.RESOLVE, "The turn landed at " + window.confirmedAt + ".")
+          : Decision.NOTHING;
+    }
+    switch (window.state) {
+      case QUEUED -> {
+        if (!answered.queued()) {
+          window.state = DeskTriggerWindowState.SENT;
+          window.sentAt = now;
+          LOG.infof(
+              "Desk trigger window %s of project %s left the desk's queue; waiting for its turn",
+              window.id, window.projectId);
+        }
+        return Decision.NOTHING;
+      }
+      case SENT -> {
+        Instant sent = window.sentAt != null ? window.sentAt : window.acceptedAt;
+        if (sent == null) {
+          window.sentAt = now;
+          return Decision.NOTHING;
+        }
+        if (window.nudgedAt == null) {
+          return now.isBefore(sent.plus(confirmWithin))
+              ? Decision.NOTHING
+              : new Decision(Follow.NUDGE, null);
+        }
+        if (now.isBefore(window.nudgedAt.plus(confirmWithin))) {
+          return Decision.NOTHING;
+        }
+        window.state = DeskTriggerWindowState.UNDELIVERED;
+        window.lastDetail =
+            "Typed at "
+                + sent
+                + " and given a lone Enter at "
+                + window.nudgedAt
+                + ", but no turn carrying it reached the desk's transcript.";
+        LOG.warnf(
+            "Desk trigger window %s of project %s undelivered: typed at %s, a lone Enter at %s,"
+                + " and the desk's transcript shows no turn carrying it",
+            window.id, window.projectId, sent, window.nudgedAt);
+        return new Decision(Follow.FILE, null);
+      }
+      case UNDELIVERED -> {
+        if (window.issue == null) {
+          return new Decision(Follow.FILE, null);
+        }
+        Instant sent = window.sentAt != null ? window.sentAt : window.acceptedAt;
+        if (answered.lastPromptAt() != null && sent != null && answered.lastPromptAt().isAfter(sent)) {
+          return new Decision(
+              Follow.RESOLVE, "A later turn landed at " + answered.lastPromptAt() + ".");
+        }
+        if (answered.keptCommandId() != null
+            && window.commandId != null
+            && !answered.keptCommandId().equals(window.commandId)) {
+          return new Decision(
+              Follow.RESOLVE,
+              "The desk session it was typed into was replaced by "
+                  + answered.keptCommandId()
+                  + ".");
+        }
+        return Decision.NOTHING;
+      }
+      default -> {
+        return Decision.NOTHING;
+      }
+    }
+  }
+
+  private static void nudged(UUID id, Instant now, String refused) {
+    DeskTriggerWindow window = DeskTriggerWindow.findById(id, LockModeType.PESSIMISTIC_WRITE);
+    if (window == null || window.state != DeskTriggerWindowState.SENT || window.nudgedAt != null) {
+      return;
+    }
+    window.nudgedAt = now;
+    window.lastDetail =
+        refused == null
+            ? "Not taken within the bound; a lone Enter was sent."
+            : "Not taken within the bound; the lone Enter could not be sent: " + refused;
+    LOG.infof(
+        "Desk trigger window %s of project %s not taken in time; %s",
+        window.id,
+        window.projectId,
+        refused == null ? "a lone Enter was sent" : "the lone Enter could not be sent: " + refused);
+  }
+
+  /** Files the window's issue, outside any transaction, and records it. */
+  private void file(UUID id, Instant now) {
+    record Filing(String projectId, String slug, Instant sentAt) {}
+    Filing filing =
+        QuarkusTransaction.requiringNew()
+            .call(
+                () -> {
+                  DeskTriggerWindow window = DeskTriggerWindow.findById(id);
+                  if (window == null
+                      || window.state != DeskTriggerWindowState.UNDELIVERED
+                      || window.issue != null) {
+                    return null;
+                  }
+                  Project project = Project.findById(window.projectId);
+                  String slug =
+                      project == null || project.slug == null ? window.projectId : project.slug;
+                  return new Filing(
+                      window.projectId,
+                      slug,
+                      window.sentAt != null ? window.sentAt : window.acceptedAt);
+                });
+    if (filing == null) {
+      return;
+    }
+    String issue;
+    try {
+      issue =
+          issues.open(
+              filing.projectId(),
+              issueTitle(filing.slug(), id),
+              issueDescription(filing.slug(), id, filing.sentAt()));
+    } catch (RuntimeException e) {
+      LOG.warnf(
+          e,
+          "Could not file the issue of undelivered desk trigger window %s; tried again next pass",
+          id);
+      return;
+    }
+    QuarkusTransaction.requiringNew()
+        .run(
+            () -> {
+              DeskTriggerWindow window =
+                  DeskTriggerWindow.findById(id, LockModeType.PESSIMISTIC_WRITE);
+              if (window != null && window.issue == null) {
+                window.issue = issue;
+              }
+            });
+    LOG.warnf("Desk trigger window %s is undelivered; filed issue %s", id, issue);
+  }
+
+  static String issueTitle(String slug, UUID windowId) {
+    return "Desk trigger " + windowId.toString().substring(0, 8) + " typed into the " + slug
+        + " desk but never taken";
+  }
+
+  static String issueDescription(String slug, UUID windowId, Instant sentAt) {
+    return DeskTriggerIssues.clip(
+        "Desk trigger "
+            + windowId
+            + " was typed at "
+            + (sentAt == null ? "?" : sentAt.truncatedTo(ChronoUnit.SECONDS))
+            + "; even after a lone Enter no turn carrying it reached the transcript. Later"
+            + " windows wait until a turn lands. `qits projects desk triggers --project "
+            + slug
+            + "`");
+  }
+
+  /** Resolves the window's issue, outside any transaction, and records it. */
+  private void resolve(UUID id, Instant now, String reason) {
+    String issue =
+        QuarkusTransaction.requiringNew()
+            .call(
+                () -> {
+                  DeskTriggerWindow window = DeskTriggerWindow.findById(id);
+                  return window == null || window.issueResolvedAt != null ? null : window.issue;
+                });
+    if (issue == null) {
+      return;
+    }
+    try {
+      if (issueOpen(issue)) {
+        issues.resolve(issue, reason);
+      }
+    } catch (RuntimeException e) {
+      LOG.warnf(e, "Could not resolve issue %s of desk trigger window %s; tried again next pass",
+          issue, id);
+      return;
+    }
+    QuarkusTransaction.requiringNew().run(() -> issueSettled(id, now, reason));
+  }
+
+  private boolean issueOpen(String issue) {
+    try {
+      return issues.isOpen(issue);
+    } catch (RuntimeException e) {
+      // Not readable (deleted, or a transient failure): treated as open, so nothing is settled
+      // on a guess; a deleted issue is settled by the resolve's own refusal never coming.
+      LOG.debugf("Could not read issue %s (%s); treated as open", issue, e.toString());
+      return true;
+    }
+  }
+
+  private static void issueSettled(UUID id, Instant now, String reason) {
+    DeskTriggerWindow window = DeskTriggerWindow.findById(id, LockModeType.PESSIMISTIC_WRITE);
+    if (window == null || window.issueResolvedAt != null) {
+      return;
+    }
+    window.issueResolvedAt = now;
+    LOG.infof(
+        "The issue %s of desk trigger window %s of project %s is resolved: %s",
+        window.issue, window.id, window.projectId, reason);
   }
 }
