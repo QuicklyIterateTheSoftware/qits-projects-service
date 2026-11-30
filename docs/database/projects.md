@@ -197,13 +197,18 @@ erDiagram
     instant closed_at
     instant closes_at "not null"
     string command_id
+    instant confirmed_at
+    string issue
+    instant issue_resolved_at
     instant last_attempt_at
     string last_detail
     int last_status
     string message
+    instant nudged_at
     instant opened_at "not null"
     string project_id "not null"
     int queue_position
+    instant sent_at
     enum state "not null"
   }
   %% front_desk: eu.wohlben.qits.projects.entity.FrontDesk (domain)
@@ -373,6 +378,7 @@ erDiagram
     boolean deploy_hold "not null"
     instant deploy_hold_at
     string deploy_hold_by
+    string deploy_hold_reason
     string detail
     instant gate_ticket_closed_at
     string gate_ticket_id
