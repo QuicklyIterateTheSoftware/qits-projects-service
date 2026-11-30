@@ -7,6 +7,7 @@ import eu.wohlben.qits.entities.error.BadRequestException;
 import eu.wohlben.qits.entities.error.NotFoundException;
 import eu.wohlben.qits.entities.persistence.IdeaRepository;
 import eu.wohlben.qits.entities.persistence.WorkEntityRepository;
+import eu.wohlben.qits.id.Ids;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Instant;
@@ -15,7 +16,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -161,7 +161,7 @@ public class IdeaService {
             () -> {
               changes.clear();
               Idea idea = new Idea();
-              idea.id = UUID.randomUUID().toString();
+              idea.id = Ids.newId().toString();
               idea.projectId = projectId;
               idea.title = title;
               idea.description = body;

@@ -1,6 +1,7 @@
 package eu.wohlben.qits.projects.bus;
 
 import eu.wohlben.qits.eventstream.QitsEvent;
+import eu.wohlben.qits.id.Ids;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -37,7 +38,7 @@ public record NamedAgentStateChanged(
 
   public NamedAgentStateChanged {
     if (eventId == null) {
-      eventId = UUID.randomUUID();
+      eventId = Ids.newId();
     }
   }
 

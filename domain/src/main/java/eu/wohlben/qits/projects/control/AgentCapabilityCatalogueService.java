@@ -1,5 +1,6 @@
 package eu.wohlben.qits.projects.control;
 
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.projects.dto.AgentCapabilityCatalogueDto;
 import eu.wohlben.qits.projects.dto.AgentCapabilityImageVersionDto;
 import eu.wohlben.qits.projects.dto.AgentHarnessCapabilityDto;
@@ -16,7 +17,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * Recording what containers report their harnesses can do, and serving the editor the catalogue
@@ -120,7 +120,7 @@ public class AgentCapabilityCatalogueService {
           capabilities.find(harness.name(), image).orElseGet(AgentHarnessCapability::new);
       boolean fresh = row.id == null;
       if (fresh) {
-        row.id = UUID.randomUUID().toString();
+        row.id = Ids.newId().toString();
         row.harness = harness.name();
         row.imageVersion = image;
       }

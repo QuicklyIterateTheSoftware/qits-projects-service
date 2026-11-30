@@ -1,5 +1,6 @@
 package eu.wohlben.qits.projects.control;
 
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.projects.control.PitchAnnouncer.Change;
 import eu.wohlben.qits.projects.control.PitchAnnouncer.PitchChange;
 import eu.wohlben.qits.projects.entity.Pitch;
@@ -170,7 +171,7 @@ public class Pitches {
     int bytes = measure(request.html());
     Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
     Pitch row = new Pitch();
-    row.id = UUID.randomUUID();
+    row.id = Ids.newId();
     row.projectId = request.projectId();
     row.agentName = request.agentName();
     row.repositoryId = request.repositoryId();

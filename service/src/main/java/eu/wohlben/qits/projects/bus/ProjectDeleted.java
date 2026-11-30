@@ -1,6 +1,7 @@
 package eu.wohlben.qits.projects.bus;
 
 import eu.wohlben.qits.eventstream.QitsEvent;
+import eu.wohlben.qits.id.Ids;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -32,7 +33,7 @@ public record ProjectDeleted(UUID eventId, String projectId, String slug, Instan
 
   public ProjectDeleted {
     if (eventId == null) {
-      eventId = UUID.randomUUID();
+      eventId = Ids.newId();
     }
   }
 

@@ -1,5 +1,6 @@
 package eu.wohlben.qits.projects.refinementhost;
 
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.projects.entity.RefinementPromptAttachment;
 import eu.wohlben.qits.projects.error.DomainException;
 import eu.wohlben.qits.projects.error.NotFoundException;
@@ -10,7 +11,6 @@ import jakarta.inject.Inject;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
-import java.util.UUID;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
@@ -47,7 +47,7 @@ public class RefinementPromptAttachments {
     byte[] bytes = decode(dataBase64);
     String mimeType = sniff(bytes);
     RefinementPromptAttachment row = new RefinementPromptAttachment();
-    row.id = UUID.randomUUID().toString();
+    row.id = Ids.newId().toString();
     row.refinementId = refinementId;
     row.mimeType = mimeType;
     row.label = label;

@@ -5,6 +5,7 @@ import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.junit.ArchTests;
 import eu.wohlben.qits.archrules.CausationRowRules;
+import eu.wohlben.qits.archrules.IdRules;
 
 /**
  * The platform's shared ArchUnit rules over this module's classes — the twin of {@code domain}'s,
@@ -23,4 +24,10 @@ import eu.wohlben.qits.archrules.CausationRowRules;
 class ArchRulesTest {
 
   @ArchTest static final ArchTests CAUSATION = ArchTests.in(CausationRowRules.class);
+
+  /**
+   * New ids are UUIDv7 from {@code Ids.newId()}; {@code UUID.randomUUID()} only in a method that
+   * declares {@code @RandomUuid(reason = "...")} for a secret, nonce or kept prefix (qits-2910).
+   */
+  @ArchTest static final ArchTests IDS = ArchTests.in(IdRules.class);
 }

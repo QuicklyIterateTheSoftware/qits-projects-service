@@ -1,5 +1,6 @@
 package eu.wohlben.qits.projects.desktriggers;
 
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.projects.entity.DeskTriggerWindow;
 import eu.wohlben.qits.projects.entity.DeskTriggerWindowState;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -85,7 +86,7 @@ public class DeskTriggerWindows {
               "insert into desk_trigger_window (id, project_id, opened_at, closes_at, state,"
                   + " attempts) values (:id, :project, :opened, :closes, :state, 0)"
                   + " on conflict (project_id) where state = 'OPEN' do nothing")
-          .setParameter("id", UUID.randomUUID())
+          .setParameter("id", Ids.newId())
           .setParameter("project", projectId)
           .setParameter("opened", at)
           .setParameter("closes", at.plus(window))
@@ -105,7 +106,7 @@ public class DeskTriggerWindows {
                 + " :source, :ref, :itemId, :label, :cause, :commentId, :event, :occurred,"
                 + " :admitted)"
                 + " on conflict do nothing")
-        .setParameter("id", UUID.randomUUID())
+        .setParameter("id", Ids.newId())
         .setParameter("window", windowId)
         .setParameter("source", source)
         .setParameter("ref", trigger.itemRef())

@@ -1,6 +1,7 @@
 package eu.wohlben.qits.projects.control;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.projects.control.approval.ApprovalRequirement;
 import eu.wohlben.qits.projects.control.approval.ApprovalRole;
 import eu.wohlben.qits.projects.control.approval.ApprovalRoles;
@@ -88,7 +89,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
@@ -1264,7 +1264,7 @@ public class ReleaseRequests {
       boolean mainFeature,
       ReleaseRequest queuedBehind) {
     ReleaseRequest fresh = new ReleaseRequest();
-    fresh.id = UUID.randomUUID().toString();
+    fresh.id = Ids.newId().toString();
     fresh.repoId = repoId;
     fresh.projectId = projectId;
     fresh.repoName = repoName;
@@ -2383,7 +2383,7 @@ public class ReleaseRequests {
                               .orElse(null);
                   if (already == null) {
                     ReleaseRequestSource carried = new ReleaseRequestSource();
-                    carried.id = UUID.randomUUID().toString();
+                    carried.id = Ids.newId().toString();
                     carried.requestId = queued.id;
                     carried.kind = ReleaseRequestSource.Kind.BRANCH;
                     carried.name = source.name;
@@ -2413,7 +2413,7 @@ public class ReleaseRequests {
                   queued.updatedAt = now;
                   deliveries.moved(row.id, row.qualifiedId, queued, named);
                   ReleaseRequestSourceMove record = new ReleaseRequestSourceMove();
-                  record.id = UUID.randomUUID().toString();
+                  record.id = Ids.newId().toString();
                   record.repositoryId = repoId;
                   record.fromRequestId = row.id;
                   record.toRequestId = queued.id;
@@ -3020,7 +3020,7 @@ public class ReleaseRequests {
                 deskApprovals.refuseDecline(held, concerned, names, authors);
               }
               ReleaseRequestApproval approval = new ReleaseRequestApproval();
-              approval.id = UUID.randomUUID().toString();
+              approval.id = Ids.newId().toString();
               approval.requestId = row.id;
               approval.mergedSha = row.mergedSha;
               approval.decision = decision;
@@ -3215,7 +3215,7 @@ public class ReleaseRequests {
                         + "; re-read it and waive the fold you are looking at.");
               }
               ReleaseRequestAutomationWaiver waiver = new ReleaseRequestAutomationWaiver();
-              waiver.id = UUID.randomUUID().toString();
+              waiver.id = Ids.newId().toString();
               waiver.requestId = row.id;
               waiver.mergedSha = row.mergedSha;
               waiver.actor = actor == null || actor.isBlank() ? "an operator" : actor.trim();
@@ -8281,7 +8281,7 @@ public class ReleaseRequests {
                 return;
               }
               ReleasedTagPendingMerge row = new ReleasedTagPendingMerge();
-              row.id = UUID.randomUUID().toString();
+              row.id = Ids.newId().toString();
               row.repoId = repoId;
               row.tagName = version;
               row.releasedSha = releasedSha;
@@ -9681,7 +9681,7 @@ public class ReleaseRequests {
       boolean feature,
       boolean explicitJoin) {
     ReleaseRequestSource source = new ReleaseRequestSource();
-    source.id = UUID.randomUUID().toString();
+    source.id = Ids.newId().toString();
     source.requestId = requestId;
     source.kind = ReleaseRequestSource.Kind.BRANCH;
     source.name = branch;

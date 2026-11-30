@@ -1,6 +1,7 @@
 package eu.wohlben.qits.projects.bus;
 
 import eu.wohlben.qits.eventstream.QitsEvent;
+import eu.wohlben.qits.id.Ids;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -87,7 +88,7 @@ public record BranchDeliveryChanged(
 
   public BranchDeliveryChanged {
     if (eventId == null) {
-      eventId = UUID.randomUUID();
+      eventId = Ids.newId();
     }
   }
 

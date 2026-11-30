@@ -52,6 +52,9 @@ there and that nothing else substitutes for:
 `eu.wohlben.qits.projects.*` across `domain/` and `service/`, with disjoint sub-packages so there is
 no split package, plus `eu.wohlben.qits.entities.*` in `entities/`:
 
+- New ids are UUIDv7: mint them with `eu.wohlben.qits.id.Ids.newId()`; a SQL backfill that mints
+  ids uses `uuidv7()`. `UUID.randomUUID()` only for secrets, nonces or kept prefixes, under
+  `@RandomUuid` (qits-2910).
 - `domain/` — `entity`, `persistence`, `dto`, `mapper`, `control`, `error`, `validation`.
   Framework-free in the sense that matters: no JAX-RS, no websockets. Entities are Panache
   active-record with public fields; mappers are MapStruct `@Mapper(componentModel = "jakarta")`.

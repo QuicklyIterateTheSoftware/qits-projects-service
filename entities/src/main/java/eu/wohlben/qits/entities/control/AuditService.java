@@ -7,11 +7,11 @@ import eu.wohlben.qits.entities.entity.AuditEntry;
 import eu.wohlben.qits.entities.entity.AuditOperation;
 import eu.wohlben.qits.entities.error.EntitiesException;
 import eu.wohlben.qits.entities.persistence.AuditRepository;
+import eu.wohlben.qits.id.Ids;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * Writes and reads the append-only audit log — the git replacement. {@link #record} is called from
@@ -44,7 +44,7 @@ public class AuditService {
     // updated_at. Shares the epics persistence unit with the domain entities, so this flushes them.
     auditRepository.getEntityManager().flush();
     AuditEntry entry = new AuditEntry();
-    entry.id = UUID.randomUUID().toString();
+    entry.id = Ids.newId().toString();
     entry.entityType = entityType;
     entry.entityId = entityId;
     entry.epicId = epicId;

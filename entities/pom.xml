@@ -78,6 +78,11 @@
             <artifactId>qits-db-core</artifactId>
         </dependency>
         <dependency>
+            <!-- Ids.newId(): new ids are UUIDv7 (qits-2910). -->
+            <groupId>${project.groupId}</groupId>
+            <artifactId>qits-id-core</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
         </dependency>

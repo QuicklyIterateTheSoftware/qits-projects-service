@@ -1,5 +1,6 @@
 package eu.wohlben.qits.projects.refinementhost;
 
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.projects.entity.RefinementDesign;
 import eu.wohlben.qits.projects.error.DomainException;
 import eu.wohlben.qits.projects.error.NotFoundException;
@@ -11,7 +12,6 @@ import jakarta.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
@@ -142,7 +142,7 @@ public class RefinementDesigns {
     int bytes = measure(html);
     Instant now = Instant.now();
     RefinementDesign row = new RefinementDesign();
-    row.id = UUID.randomUUID().toString();
+    row.id = Ids.newId().toString();
     row.refinementId = refinementId;
     row.title = title;
     row.html = html;

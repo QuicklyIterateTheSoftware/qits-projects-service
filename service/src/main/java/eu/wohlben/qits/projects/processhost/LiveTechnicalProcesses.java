@@ -1,5 +1,6 @@
 package eu.wohlben.qits.projects.processhost;
 
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.projects.control.RepoProcessLease;
 import eu.wohlben.qits.projects.control.RepoReservation;
 import eu.wohlben.qits.projects.control.TechnicalProcess;
@@ -9,7 +10,6 @@ import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -68,7 +68,7 @@ public class LiveTechnicalProcesses implements TechnicalProcessRegistry {
    */
   @Override
   public TechnicalProcess begin(String kind) {
-    String id = UUID.randomUUID().toString();
+    String id = Ids.newId().toString();
     LiveTechnicalProcess process = new LiveTechnicalProcess(id, () -> scheduleEviction(id));
     byId.put(id, process);
     scheduleIdleReap(id);
@@ -85,7 +85,7 @@ public class LiveTechnicalProcesses implements TechnicalProcessRegistry {
         }
         return new RepoProcessLease.Conflict(hold.kind());
       }
-      String id = UUID.randomUUID().toString();
+      String id = Ids.newId().toString();
       LiveTechnicalProcess process =
           new LiveTechnicalProcess(
               id,
@@ -107,7 +107,7 @@ public class LiveTechnicalProcesses implements TechnicalProcessRegistry {
       if (hold != null) {
         return new RepoReservation.Conflict(hold.kind());
       }
-      String token = UUID.randomUUID().toString();
+      String token = Ids.newId().toString();
       repoHolds.put(repoId, new Hold(kind, null, token));
       return new RepoReservation.Acquired(token);
     }

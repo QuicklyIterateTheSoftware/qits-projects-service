@@ -6,10 +6,10 @@ import eu.wohlben.qits.entities.entity.EntityComment;
 import eu.wohlben.qits.entities.entity.WorkEntity;
 import eu.wohlben.qits.entities.error.NotFoundException;
 import eu.wohlben.qits.entities.persistence.EntityCommentRepository;
+import eu.wohlben.qits.id.Ids;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * <b>An entity's thread</b>, of any archetype: its comments, oldest first, each write audited under
@@ -88,7 +88,7 @@ public class EntityCommentService {
         () -> {
           WorkEntity entity = entities.find(entityId);
           EntityComment comment = new EntityComment();
-          comment.id = UUID.randomUUID().toString();
+          comment.id = Ids.newId().toString();
           comment.entityId = entity.id;
           comment.author = author;
           comment.authorWorkId = authorWorkId;

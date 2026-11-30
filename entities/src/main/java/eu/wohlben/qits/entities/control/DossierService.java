@@ -12,12 +12,12 @@ import eu.wohlben.qits.entities.error.NotFoundException;
 import eu.wohlben.qits.entities.error.StaleWriteException;
 import eu.wohlben.qits.entities.persistence.DossierPageRepository;
 import eu.wohlben.qits.entities.persistence.WorkEntityRepository;
+import eu.wohlben.qits.id.Ids;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * The only class that writes a dossier page; both doors — the SPA's REST controllers and the
@@ -142,7 +142,7 @@ public class DossierService {
           Validations.requireText(title, "title");
           requireWritable(owner);
           DossierPage page = new DossierPage();
-          page.id = UUID.randomUUID().toString();
+          page.id = Ids.newId().toString();
           owner.writeOnto(page);
           page.title = title;
           page.slug =

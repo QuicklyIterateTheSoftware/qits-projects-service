@@ -16,6 +16,7 @@ import eu.wohlben.qits.entities.error.NotFoundException;
 import eu.wohlben.qits.entities.persistence.EntityMembershipRepository;
 import eu.wohlben.qits.entities.persistence.EntityCommentRepository;
 import eu.wohlben.qits.entities.persistence.WorkEntityRepository;
+import eu.wohlben.qits.id.Ids;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
@@ -31,7 +32,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
@@ -499,7 +499,7 @@ public class WorkEntityService {
       TicketType type,
       String changedBy) {
     WorkEntity row = new WorkEntity();
-    row.id = UUID.randomUUID().toString();
+    row.id = Ids.newId().toString();
     row.archetype = kind.archetype();
     row.projectId = projectId;
     row.number = numbers.next(projectId);
@@ -1631,7 +1631,7 @@ public class WorkEntityService {
    */
   private WorkEntity copyUnder(WorkEntity source, String parentId, int position, long number) {
     WorkEntity copy = new WorkEntity();
-    copy.id = UUID.randomUUID().toString();
+    copy.id = Ids.newId().toString();
     copy.archetype = source.archetype;
     copy.projectId = source.projectId;
     copy.number = number;

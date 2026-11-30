@@ -2,6 +2,7 @@ package eu.wohlben.qits.projects.control;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto;
 import eu.wohlben.qits.projects.dto.AgentDocumentSurfaceDto;
 import eu.wohlben.qits.projects.dto.AgentMcpAttachmentDto;
@@ -30,7 +31,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Reading and editing what each session surface is configured to launch as.
@@ -225,7 +225,7 @@ public class AgentSurfaceConfigurationService {
     int position = 0;
     for (AgentMcpAttachmentDto attachment : wanted.mcpServers()) {
       AgentSurfaceMcpAttachment entity = new AgentSurfaceMcpAttachment();
-      entity.id = UUID.randomUUID().toString();
+      entity.id = Ids.newId().toString();
       entity.surfaceKey = key;
       entity.serverKey = attachment.server();
       entity.position = position++;
@@ -250,7 +250,7 @@ public class AgentSurfaceConfigurationService {
     int externalPosition = 0;
     for (AgentMcpCatalogEntryDto entry : wanted.externalMcpServers()) {
       AgentSurfaceExternalMcpAttachment entity = new AgentSurfaceExternalMcpAttachment();
-      entity.id = UUID.randomUUID().toString();
+      entity.id = Ids.newId().toString();
       entity.surfaceKey = key;
       entity.catalogKey = entry.key();
       entity.position = externalPosition++;
@@ -260,7 +260,7 @@ public class AgentSurfaceConfigurationService {
 
     AgentSurfaceConfigurationDto saved = toDto(row, written, catalog.attachedTo(key));
     AgentSurfaceConfigurationRevision revision = new AgentSurfaceConfigurationRevision();
-    revision.id = UUID.randomUUID().toString();
+    revision.id = Ids.newId().toString();
     revision.surfaceKey = key;
     revision.changedBy = changedBy;
     revision.changedAt = now;

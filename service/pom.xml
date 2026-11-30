@@ -141,6 +141,11 @@
             <artifactId>qits-db-core</artifactId>
         </dependency>
         <dependency>
+            <!-- Ids.newId(): new ids are UUIDv7 (qits-2910). -->
+            <groupId>${project.groupId}</groupId>
+            <artifactId>qits-id-core</artifactId>
+        </dependency>
+        <dependency>
             <!-- domain's test-support only (see its jar plugin config): the port implementations
                  this module's @QuarkusTests need on the classpath, not a second copy of them. -->
             <groupId>${project.groupId}</groupId>

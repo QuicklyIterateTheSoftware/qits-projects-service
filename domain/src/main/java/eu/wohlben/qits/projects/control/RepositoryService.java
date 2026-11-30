@@ -10,6 +10,7 @@ import eu.wohlben.qits.projects.entity.BackupResetKind;
 import eu.wohlben.qits.projects.entity.RepositoryBackupReset;
 import eu.wohlben.qits.projects.dto.RepositoryBackupResetDto;
 import eu.wohlben.qits.projects.entity.Project;
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.projects.dto.BranchDto;
 import eu.wohlben.qits.projects.dto.RepositoryCoordinatesDto;
 import eu.wohlben.qits.projects.dto.SyncStatusDto;
@@ -241,7 +242,7 @@ public class RepositoryService {
     Repository repo = new Repository();
     // An opaque minted key, shared with qits-githost as the storage id. The public coordinate is
     // (project, name) and lives in the alias table below.
-    repo.id = UUID.randomUUID().toString();
+    repo.id = Ids.newId().toString();
     repo.url = trimmedUrl;
     // The stated kind, or none: a null archetype is "nobody has stated one yet", never defaulted
     // and never read off the name (owner ruling 2026-11-03).
@@ -443,7 +444,7 @@ public class RepositoryService {
     backupTwinCheck.requireExists(twin, name);
 
     Repository repo = new Repository();
-    repo.id = UUID.randomUUID().toString();
+    repo.id = Ids.newId().toString();
     repo.url = twin;
     repo.archetype = archetype;
     repo.project = project;
@@ -495,7 +496,7 @@ public class RepositoryService {
     requireCreatableName(project, AGENT_CONFIG_NAME);
 
     Repository repo = new Repository();
-    repo.id = UUID.randomUUID().toString();
+    repo.id = Ids.newId().toString();
     repo.archetype = RepositoryArchetype.AGENT_CONFIG;
     repo.project = project;
     repo.mainBranch = WRAPPER_DEFAULT_BRANCH;
@@ -722,7 +723,7 @@ public class RepositoryService {
     }
 
     recordBackupOutcome(repoId, BackupOutcome.SUCCEEDED, null);
-    String id = UUID.randomUUID().toString();
+    String id = Ids.newId().toString();
     java.time.Instant decidedAt = java.time.Instant.now();
     String said = reason.strip();
     BackupResetKind pushed = kind;
@@ -1146,7 +1147,7 @@ public class RepositoryService {
     requireCreatableName(project, name);
 
     Repository repo = new Repository();
-    repo.id = UUID.randomUUID().toString();
+    repo.id = Ids.newId().toString();
     repo.url = null;
     repo.archetype = RepositoryArchetype.PROJECT;
     repo.project = project;

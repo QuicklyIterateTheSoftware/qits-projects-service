@@ -7,6 +7,7 @@ import eu.wohlben.qits.projects.error.NotFoundException;
 import eu.wohlben.qits.projects.entity.Project;
 import eu.wohlben.qits.projects.entity.ProjectDnsRecord;
 import eu.wohlben.qits.projects.persistence.ProjectRepository;
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.projects.control.RepositoryService;
 import eu.wohlben.qits.projects.entity.Repository;
 import eu.wohlben.qits.projects.entity.RepositoryArchetype;
@@ -229,7 +230,7 @@ public class ProjectService {
   private Project persistProject(
       String name, String slug, String description, String wrapperUrl, ProjectDnsRecord dns) {
     Project project = new Project();
-    project.id = UUID.randomUUID().toString();
+    project.id = Ids.newId().toString();
     project.name = name;
     project.slug = resolveSlug(name, slug, project.id);
     project.description = description;
