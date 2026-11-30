@@ -191,7 +191,7 @@
              and published no db-core. -->
         <qits.db-core.version>2026.1107.191249</qits.db-core.version>
         <!-- qits-id-core: the v7 id generator, qits-2910. -->
-        <qits.id-core.version>2026.1130.202517</qits.id-core.version>
+        <qits.id-core.version>2026.1130.221817</qits.id-core.version>
 
         <!-- qits-http-core (libs/qits-integrations-quarkus): QitsHttpClients.wrap turns a raw
              java.net.http.HttpClient into one that opens a CLIENT span, injects traceparent and
