@@ -3420,8 +3420,14 @@ is the whole of it:
   `issue`. The issue resolves (`issue_resolved_at`) when the marker turns up after all (the window
   becomes DELIVERED late), when a later user turn lands (`lastPromptAt` > `sent_at`), when the desk
   runs another command than the one it was typed into, or when somebody closed it. **While a project
-  has a window SENT or QUEUED, or UNDELIVERED with its issue open, no other window of it is
-  delivered**: it would be typed onto the unsubmitted text. A daemon too old for the route (404 with
+  has a window SENT or QUEUED, no other window of it is delivered**: it would be typed onto the
+  unsubmitted text. An UNDELIVERED window does not hold the next one back. An idle desk takes no
+  turn unless something is typed, so waiting for "a later turn" deadlocks it (seen live on
+  2026-11-30). The daemon types the next window only when the desk is IDLE with nothing queued and no
+  draft, else it queues it, and that turn landing resolves the issue. A QUEUED window is SENT once
+  it leaves the daemon's queue after being seen there (`queue_seen_at`, V84). One never seen there
+  and no longer held is OWED again and typed afresh: the daemon lost it, as a roll onto a fresh inbox
+  does. A daemon too old for the route (404 with
   no `reason`) makes the window DELIVERED as before, `confirmed_at` null and `last_detail` saying so;
   an unreachable one changes nothing until the next pass.
   **One Enter and one issue per project**: within a pass only the first window of a project due its

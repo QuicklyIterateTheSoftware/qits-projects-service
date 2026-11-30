@@ -82,7 +82,9 @@ import org.jboss.logging.Logger;
  *       front-desk/turn}) whether the desk's transcript shows a user turn carrying {@link #marker}:
  *       <ul>
  *         <li>it does → DELIVERED, {@code confirmed_at} the transcript's time of that turn;
- *         <li>QUEUED and no longer in the daemon's queue → SENT from now;
+ *         <li>QUEUED, seen in the daemon's queue ({@code queue_seen_at}) and gone from it → SENT
+ *             from now; never seen there and not held now → OWED again, typed afresh (the
+ *             daemon lost it, V84);
  *         <li>SENT for {@code qits.projects.desk-triggers.confirm-within} → one lone Enter ({@link
  *             FrontDeskPrompter#submit}), {@code nudged_at}; another bound after that →
  *             UNDELIVERED, and {@link DeskTriggerIssues} files an issue in the project;
@@ -91,8 +93,10 @@ import org.jboss.logging.Logger;
  *         <li>a daemon too old for the route → DELIVERED as before, unconfirmed, saying so in
  *             {@code last_detail}; an unreachable one changes nothing until the next pass.
  *       </ul>
- *       While a project has a window SENT or QUEUED, or UNDELIVERED with its issue unresolved, no
- *       other window of it is delivered: it would be typed onto the unsubmitted text.
+ *       While a project has a window SENT or QUEUED no other window of it is delivered: it would be
+ *       typed onto the unsubmitted text. An UNDELIVERED one does not hold the next back (that
+ *       deadlocks an idle desk): the daemon types the next only when the desk is IDLE with nothing
+ *       queued and no draft, and its turn landing resolves the issue.
  * </ol>
  *
  * <p>Delivery is not gated on {@code delivery_enabled}: admission is. A window that opened while the
@@ -237,8 +241,14 @@ public class DeskTriggerSweep {
 
   /**
    * The oldest OWED window of each project, oldest project first — but none of a project whose
-   * desk has not taken the last window yet (qits-2839): one SENT or QUEUED, or UNDELIVERED with its
-   * issue unresolved. The next window would be typed onto that one's unsubmitted text.
+   * desk has not taken the last window yet (qits-2839): one SENT or QUEUED, whose text may still sit
+   * unsubmitted in the input line.
+   *
+   * <p>An UNDELIVERED window does not hold the next one back. Its lone Enter is spent, and an idle
+   * desk takes no turn unless something is typed, so holding the next window until "a later turn
+   * lands" deadlocks the desk (seen live on 2026-11-30). The next window is posted, and the daemon
+   * types it only when the desk is IDLE with nothing queued and no draft in its input line, else it
+   * queues it. That turn landing is the later turn that resolves the issue.
    */
   private List<UUID> owedHeads() {
     return QuarkusTransaction.requiringNew()
@@ -247,9 +257,8 @@ public class DeskTriggerSweep {
               Set<String> waiting = new HashSet<>();
               for (DeskTriggerWindow window :
                   DeskTriggerWindow.<DeskTriggerWindow>list(
-                      "state in ?1 or (state = ?2 and issueResolvedAt is null)",
-                      List.of(DeskTriggerWindowState.SENT, DeskTriggerWindowState.QUEUED),
-                      DeskTriggerWindowState.UNDELIVERED)) {
+                      "state in ?1",
+                      List.of(DeskTriggerWindowState.SENT, DeskTriggerWindowState.QUEUED))) {
                 waiting.add(window.projectId);
               }
               Map<String, UUID> heads = new LinkedHashMap<>();
@@ -824,13 +833,40 @@ public class DeskTriggerSweep {
     }
     switch (window.state) {
       case QUEUED -> {
-        if (!answered.queued()) {
+        if (answered.queued()) {
+          if (window.queueSeenAt == null) {
+            window.queueSeenAt = now;
+          }
+          return Decision.NOTHING;
+        }
+        if (window.queueSeenAt != null) {
           window.state = DeskTriggerWindowState.SENT;
           window.sentAt = now;
           LOG.infof(
               "Desk trigger window %s of project %s left the desk's queue; waiting for its turn",
               window.id, window.projectId);
+          return Decision.NOTHING;
         }
+        Instant accepted = window.acceptedAt != null ? window.acceptedAt : now;
+        if (now.isBefore(accepted.plus(confirmWithin))) {
+          return Decision.NOTHING;
+        }
+        // Never seen in the daemon's queue and not held there now, nor in the transcript: the
+        // daemon lost it (a roll onto a fresh inbox, 2026-11-30) and never typed it. Owed again,
+        // so the deliver step types it afresh, re-rendered from the lines still live.
+        window.state = DeskTriggerWindowState.OWED;
+        window.lastDetail =
+            "Queued at "
+                + window.acceptedAt
+                + ", but the desk's daemon no longer holds it and its transcript does not show"
+                + " it; owed again, to be typed afresh.";
+        window.acceptedAt = null;
+        window.commandId = null;
+        window.queuePosition = null;
+        LOG.infof(
+            "Desk trigger window %s of project %s was queued but the desk's daemon no longer holds"
+                + " it; owed again",
+            window.id, window.projectId);
         return Decision.NOTHING;
       }
       case SENT -> {

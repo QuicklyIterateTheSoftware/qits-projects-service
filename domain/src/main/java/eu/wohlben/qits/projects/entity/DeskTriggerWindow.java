@@ -100,6 +100,13 @@ public class DeskTriggerWindow extends PanacheEntityBase {
   @Column(name = "sent_at")
   public Instant sentAt;
 
+  /**
+   * When the daemon first answered the window still in its queue (V84): a QUEUED window that leaves
+   * the queue after that was typed by the daemon; one never seen there is typed again.
+   */
+  @Column(name = "queue_seen_at")
+  public Instant queueSeenAt;
+
   /** When the sweep sent its one lone Enter because the turn was not taken in time. */
   @Column(name = "nudged_at")
   public Instant nudgedAt;
