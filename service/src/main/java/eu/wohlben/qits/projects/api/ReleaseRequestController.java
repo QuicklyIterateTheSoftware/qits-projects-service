@@ -476,8 +476,18 @@ public class ReleaseRequestController {
    * @param hold whether the request's deploy waits for a person at qits-deployments: {@code true}
    *     holds it, {@code false} releases the hold. Required — an absent one is a 400, never read
    *     as either.
+   * @param reason why, in one line of at most 120 characters (qits-2806), or absent for none.
+   *     qits-deployments quotes it in the issue of the held deploy.
    */
-  public static record SetReleaseRequestDeployHold(Boolean hold) {
+  public static record SetReleaseRequestDeployHold(
+      Boolean hold,
+      @Schema(
+              description =
+                  "Why, in one line of at most 120 characters; absent or blank for none. It is"
+                      + " stored with who switched the hold and quoted in the issue qits-deployments"
+                      + " files for the held deploy.",
+              maxLength = 120)
+          String reason) {
     @Schema(name = "SetReleaseRequestDeployHoldResponse")
     public record Response(ReleaseRequestDto request) {}
   }
@@ -516,8 +526,11 @@ public class ReleaseRequestController {
               + " READY, REJECTED or CONFLICTED, and any other state is a 409. Asking for the value"
               + " the request already has changes nothing. Nothing is re-folded and no state"
               + " moves. deployHoldBy and deployHoldAt on the answer name who last switched it and"
-              + " when, off as well as on. A missing hold is a 400, an unknown request a 404. Every"
-              + " person and every agent may switch it, in any project.")
+              + " when, off as well as on, and deployHoldReason the reason that switch gave (null"
+              + " for none). The same hold with a different reason records the new reason. A"
+              + " missing hold, or a reason that spans lines or holds more than 120 characters, is"
+              + " a 400, an unknown request a 404. Every person and every agent may switch it, in"
+              + " any project.")
   public SetReleaseRequestDeployHold.Response setDeployHold(
       @PathParam("repoId") String repoId,
       @PathParam("requestId") String requestId,
@@ -525,9 +538,10 @@ public class ReleaseRequestController {
     if (body == null || body.hold() == null) {
       throw new DomainException(400, "hold is required: true holds the deploy, false releases it.");
     }
+    String reason = ReleaseRequests.deployHoldReason(body.reason());
     requestId = releaseRequests.resolveId(repoId, requestId);
     return new SetReleaseRequestDeployHold.Response(
-        releaseRequests.setDeployHold(requestId, body.hold(), caller()));
+        releaseRequests.setDeployHold(requestId, body.hold(), reason, caller()));
   }
 
   /**

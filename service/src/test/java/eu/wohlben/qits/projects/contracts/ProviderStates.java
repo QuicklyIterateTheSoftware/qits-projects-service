@@ -110,16 +110,16 @@ public class ProviderStates {
       "a release request with an automation checked by QA";
   /**
    * The request awaiting approval, with its deploy held for a person (qits-2268): {@code
-   * deployHold} true, switched by the person at a fixed minute. What the deploy-hold door's release
-   * of the hold is recorded on, for the qits CLI's {@code release-request hold-deploy} and the
-   * projects frontend.
+   * deployHold} true, switched by the person at a fixed minute with a reason (qits-2806). What the
+   * deploy-hold door's release of the hold is recorded on, for the qits CLI's {@code
+   * release-request hold-deploy} and the projects frontend.
    */
   public static final String A_RELEASE_REQUEST_WHOSE_DEPLOY_IS_HELD =
       "a release request whose deploy is held";
   /**
-   * qits-2803: a RELEASED request of contract-service whose deploy a person held, carrying one
-   * ticket's branch — what qits-deployments reads when the held deploy reaches it, to name the
-   * holder and relate the issue it files to the ticket. Params {@code projectId}, {@code
+   * qits-2803: a RELEASED request of contract-service whose deploy a person held, with a reason
+   * (qits-2806), carrying one ticket's branch — what qits-deployments reads when the held deploy
+   * reaches it, to name the holder, quote the reason and relate the issue it files to the ticket. Params {@code projectId}, {@code
    * repositoryId}, {@code requestId}, {@code requestQualifiedId} and {@code qualifiedId} (the
    * ticket).
    */
@@ -3321,6 +3321,7 @@ public class ProviderStates {
                   row.deployHold = true;
                   row.deployHoldBy = PERSON;
                   row.deployHoldAt = SEEDED_AT.plusSeconds(60L * 13);
+                  row.deployHoldReason = "The export waits for the owner to try it first.";
                 });
         estateSources(id);
         verdict(project, estate, "contract-suite-app", id, fold, "SUCCESS", 12);
@@ -4438,6 +4439,7 @@ public class ProviderStates {
               row.deployHold = true;
               row.deployHoldBy = PERSON;
               row.deployHoldAt = SEEDED_AT.plusSeconds(60L * 3);
+              row.deployHoldReason = "Waiting for the owner to try it first.";
             });
     source(released, "ticket/" + ticket, eu.wohlben.qits.projects.entity.ReleasePriority.MEDIUM, 2);
     liveTag(repoId, released, "2026.101.100400", "5eed5eed5eed5eed5eed5eed5eed5eed5eed0104", null, 5);

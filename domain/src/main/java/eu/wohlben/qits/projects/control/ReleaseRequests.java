@@ -2149,9 +2149,17 @@ public class ReleaseRequests {
    * and the instant in {@code deployHoldBy}/{@code deployHoldAt}, off as well as on, so the request
    * always shows who decided last.
    *
+   * <p><b>A switch may say why</b> (qits-2806): {@code reason} is written with by/at into {@code
+   * deployHoldReason}, null when the switch gave none, so it always belongs to the last switch.
+   * Asking for the hold the request already has with no reason still changes nothing; with a
+   * different reason it records that reason, and who gave it when, so a reason can be added to a
+   * hold already set. {@link #deployHoldReason} has already checked it.
+   *
    * @param actor the caller's principal, or null for an anonymous one
+   * @param reason the one-line reason, or null for none
    */
-  public ReleaseRequestDto setDeployHold(String requestId, boolean hold, String actor) {
+  public ReleaseRequestDto setDeployHold(
+      String requestId, boolean hold, String reason, String actor) {
     QuarkusTransaction.requiringNew()
         .run(
             () -> {
@@ -2169,18 +2177,55 @@ public class ReleaseRequests {
                         + row.state
                         + ": a deploy hold must be set before the request releases.");
               }
-              if (row.deployHold == hold) {
+              if (row.deployHold == hold
+                  && (reason == null || reason.equals(row.deployHoldReason))) {
                 return;
               }
               LOG.infof(
-                  "Release request %s: deploy hold %s, by %s",
-                  row.qualifiedId, hold ? "on" : "off", actor == null ? "an operator" : actor);
+                  "Release request %s: deploy hold %s, by %s%s",
+                  row.qualifiedId,
+                  hold ? "on" : "off",
+                  actor == null ? "an operator" : actor,
+                  reason == null ? "" : ": " + reason);
               row.deployHold = hold;
               row.deployHoldBy = actor;
               row.deployHoldAt = Instant.now();
+              row.deployHoldReason = reason;
               row.updatedAt = row.deployHoldAt;
             });
     return get(requestId);
+  }
+
+  /** {@link #setDeployHold(String, boolean, String, String)} with no reason. */
+  public ReleaseRequestDto setDeployHold(String requestId, boolean hold, String actor) {
+    return setDeployHold(requestId, hold, null, actor);
+  }
+
+  /** The most characters a deploy hold's reason may hold (qits-2806). */
+  public static final int DEPLOY_HOLD_REASON_LIMIT = 120;
+
+  /**
+   * A deploy hold's reason as it is stored (qits-2806): stripped, null when absent or blank, and a
+   * 400 when it spans more than one line or holds more than {@link #DEPLOY_HOLD_REASON_LIMIT}
+   * characters, because the issue that quotes it has 280 characters for everything.
+   */
+  public static String deployHoldReason(String reason) {
+    if (reason == null || reason.isBlank()) {
+      return null;
+    }
+    String stripped = reason.strip();
+    if (stripped.chars().anyMatch(Character::isISOControl)) {
+      throw new DomainException(
+          400, "A deploy hold's reason is one line: it holds a line break or a control character.");
+    }
+    if (stripped.codePointCount(0, stripped.length()) > DEPLOY_HOLD_REASON_LIMIT) {
+      throw new DomainException(
+          400,
+          "A deploy hold's reason holds at most "
+              + DEPLOY_HOLD_REASON_LIMIT
+              + " characters. Put the rest on the work item.");
+    }
+    return stripped;
   }
 
   /**
@@ -9569,7 +9614,8 @@ public class ReleaseRequests {
         List.copyOf(moves),
         row.deployHold,
         row.deployHoldBy,
-        row.deployHoldAt);
+        row.deployHoldAt,
+        row.deployHoldReason);
   }
 
   /**

@@ -226,6 +226,7 @@
     "sourceMoves": [],
     "deployHold": true,
     "deployHoldBy": "dev",
-    "deployHoldAt": "2026-01-01T00:00:00Z"
+    "deployHoldAt": "2026-01-01T00:00:00Z",
+    "deployHoldReason": "Waiting for a person to try the export first."
   }
 }

@@ -229,7 +229,8 @@
       "sourceMoves": [],
       "deployHold": false,
       "deployHoldBy": null,
-      "deployHoldAt": null
+      "deployHoldAt": null,
+      "deployHoldReason": null
     },
     {
       "id": "00000000-0000-4000-8000-000000000008",
@@ -322,7 +323,8 @@
       "sourceMoves": [],
       "deployHold": false,
       "deployHoldBy": null,
-      "deployHoldAt": null
+      "deployHoldAt": null,
+      "deployHoldReason": null
     },
     {
       "id": "00000000-0000-4000-8000-00000000000b",
@@ -415,7 +417,8 @@
       "sourceMoves": [],
       "deployHold": false,
       "deployHoldBy": null,
-      "deployHoldAt": null
+      "deployHoldAt": null,
+      "deployHoldReason": null
     },
     {
       "id": "00000000-0000-4000-8000-00000000000d",
@@ -541,7 +544,8 @@
       "sourceMoves": [],
       "deployHold": false,
       "deployHoldBy": null,
-      "deployHoldAt": null
+      "deployHoldAt": null,
+      "deployHoldReason": null
     },
     {
       "id": "00000000-0000-4000-8000-00000000000f",
@@ -660,7 +664,8 @@
       "sourceMoves": [],
       "deployHold": false,
       "deployHoldBy": null,
-      "deployHoldAt": null
+      "deployHoldAt": null,
+      "deployHoldReason": null
     },
     {
       "id": "00000000-0000-4000-8000-000000000011",
@@ -839,7 +844,8 @@
       "sourceMoves": [],
       "deployHold": false,
       "deployHoldBy": null,
-      "deployHoldAt": null
+      "deployHoldAt": null,
+      "deployHoldReason": null
     },
     {
       "id": "00000000-0000-4000-8000-000000000015",
@@ -932,7 +938,8 @@
       "sourceMoves": [],
       "deployHold": false,
       "deployHoldBy": null,
-      "deployHoldAt": null
+      "deployHoldAt": null,
+      "deployHoldReason": null
     }
   ]
 }

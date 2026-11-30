@@ -1405,8 +1405,17 @@ requests approve --request <id>`).
   `gateSettledAt` null — `DeploymentRequestView.held`) as PENDING, `Deploy of <version> held for
   approval: qits deployments requests approve --request <id>`, until it goes live.
   `RequestStalledSource` raises no RELEASED stall for a held request published and not live.
+- **Reason** (qits-2806, V82): the body may carry `reason`, one line of at most 120 characters
+  (`ReleaseRequests.deployHoldReason`: stripped, blank is none, a line break or control character or
+  a longer one is a 400). It is written into `deploy_hold_reason` with by/at on every switch, off
+  included, so it is always the last switch's (null when that gave none); `deployHoldReason` on the
+  DTO. The same hold with no reason is still the no-op; the same hold with a different reason records
+  it, with by/at. It does not ride `SCMRelease`: its one reader is qits-deployments' hold issue
+  (qits-2803), which reads the request when it files the issue and quotes the reason there.
 - **Contracts**: state `a release request whose deploy is held` records `getReleaseRequest` and the
-  PUT with `{"hold":false}`; `a release request awaiting approval` records it with `{"hold":true}`.
+  PUT with `{"hold":false}`; `a release request awaiting approval` records it with `{"hold":true}`
+  and a reason. `a release request whose deploy is held` and `a released request whose deploy is
+  held for a ticket` both carry a reason.
 
 ## Declining a held deploy (qits-2271)
 
