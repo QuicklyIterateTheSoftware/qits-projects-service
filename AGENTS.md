@@ -3424,6 +3424,10 @@ is the whole of it:
   delivered**: it would be typed onto the unsubmitted text. A daemon too old for the route (404 with
   no `reason`) makes the window DELIVERED as before, `confirmed_at` null and `last_detail` saying so;
   an unreachable one changes nothing until the next pass.
+  **One Enter and one issue per project**: within a pass only the first window of a project due its
+  Enter presses it, the rest are recorded as covered by it; a window that goes UNDELIVERED while
+  another of its project holds an open issue shares that issue. Seen live on 2026-11-30: seventeen
+  windows left QUEUED by the jam went SENT at once and drew seventeen Enters and seventeen issues.
 - **A line that no longer holds is dropped, never deleted** (qits-2501, V80). Each sweep pass
   re-checks the live lines of every OPEN window, and of an OWED window before each attempt:
   `DeskTriggerSource.holds(line, now)` (default true; batch `resolved(projectId, lines, now)` for a
