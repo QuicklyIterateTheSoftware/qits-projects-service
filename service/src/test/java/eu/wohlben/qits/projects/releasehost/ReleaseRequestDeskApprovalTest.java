@@ -1065,6 +1065,101 @@ public class ReleaseRequestDeskApprovalTest {
     }
   }
 
+  // ---- external branches (qits-2827) -----------------------------------------------------------
+
+  /**
+   * qits-2827: an {@code external/<qualified id>} branch — an outside contributor's push — now
+   * names the work item under {@code member-ci-green} too, read with {@code releaseItemOf} rather
+   * than {@code workItemOf}.
+   */
+  @Test
+  void theDeskApprovesAMemberRequestOfAnExternalBranchWithGreenCi() {
+    automationKinds.answer(KINDS);
+    approves("automation");
+    status(ticket, "IMPLEMENTING");
+    String externalBranch = "external/" + projectId + "-" + ticket.number + "-workstation";
+    String id = create(memberRepoId, externalBranch);
+    String fold = mergedShaOf(memberRepoId, id);
+    verdict(memberRepoId, fold);
+
+    desk(projectId)
+        .body("{\"mergedSha\":\"" + fold + "\",\"note\":\"an outside contribution\"}")
+        .post(base(memberRepoId) + "/" + id + "/approve")
+        .then()
+        .statusCode(200)
+        .body("request.approvalRequirements[0].satisfied", equalTo(true));
+    person("ada")
+        .get(base(memberRepoId) + "/" + id + "/approvals")
+        .then()
+        .statusCode(200)
+        .body("approvals[0].roles", equalTo(List.of("desk")))
+        .body(
+            "approvals[0].note",
+            equalTo("delivery desk, rule member-ci-green: an outside contribution"));
+  }
+
+  /** An {@code external/} branch naming no work item is refused exactly like any other. */
+  @Test
+  void anExternalBranchNamingNoWorkItemIsRefused() {
+    automationKinds.answer(KINDS);
+    approves("automation");
+    status(ticket, "IMPLEMENTING");
+    String id = create(memberRepoId, "external/no-item-here");
+    String fold = mergedShaOf(memberRepoId, id);
+    verdict(memberRepoId, fold);
+
+    desk(projectId)
+        .body("{\"mergedSha\":\"" + fold + "\"}")
+        .post(base(memberRepoId) + "/" + id + "/approve")
+        .then()
+        .statusCode(403)
+        .body("message", containsString("rule member-ci-green"))
+        .body("message", containsString("names no work item"));
+  }
+
+  /** An external branch of a ticket not yet started is not work in flight either. */
+  @Test
+  void anExternalBranchOfAnItemNotYetStartedIsRefused() {
+    automationKinds.answer(KINDS);
+    approves("automation");
+    status(ticket, "REFINED");
+    String externalBranch = "external/" + projectId + "-" + ticket.number + "-workstation";
+    String id = create(memberRepoId, externalBranch);
+    String fold = mergedShaOf(memberRepoId, id);
+    verdict(memberRepoId, fold);
+
+    desk(projectId)
+        .body("{\"mergedSha\":\"" + fold + "\"}")
+        .post(base(memberRepoId) + "/" + id + "/approve")
+        .then()
+        .statusCode(403)
+        .body("message", containsString("rule member-ci-green"))
+        .body("message", containsString("is REFINED, not IMPLEMENTING"));
+  }
+
+  /**
+   * qits-2827: the wrapper's {@code manual-review} rule keeps reading {@code workItemOf} alone, so
+   * an {@code external/<qualified id>} branch still names no work item there, even for a VERIFIED
+   * ticket.
+   */
+  @Test
+  void aWrapperManualReviewExternalBranchIsStillRefused() {
+    approves("manual-review");
+    status(ticket, "VERIFIED");
+    String externalBranch = "external/" + projectId + "-" + ticket.number + "-workstation";
+    String id = create(wrapperRepoId, externalBranch);
+    String fold = mergedShaOf(wrapperRepoId, id);
+    verdict(wrapperRepoId, fold);
+
+    desk(projectId)
+        .body("{\"mergedSha\":\"" + fold + "\"}")
+        .post(base(wrapperRepoId) + "/" + id + "/approve")
+        .then()
+        .statusCode(403)
+        .body("message", containsString("rule manual-review-verified"))
+        .body("message", containsString("names no work item"));
+  }
+
   // ---- fixtures ----------------------------------------------------------------------------------
 
   private static Project project(String id) {

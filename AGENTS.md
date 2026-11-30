@@ -1724,7 +1724,10 @@ approval's roles. The display path stores the content requirements as JSON objec
   (`member-ci-green`, qits-1517) or
   `config-directory` (qits-1560; on the wrapper `manual-review` is always present and wins) the
   repository is not the wrapper (`PROJECT` archetype) and every such branch's item is IMPLEMENTING,
-  IMPLEMENTED, VERIFYING, VERIFIED or DONE. The note is recorded as `delivery desk, rule <rule>: <note or ->`. A desk's decline is a
+  IMPLEMENTED, VERIFYING, VERIFIED or DONE — read, since qits-2827, with
+  `BranchWorkItems.releaseItemOf` rather than `workItemOf`, so an `external/<qualified id>` branch
+  (an outside contributor's push) may name the item under `member-ci-green` too; `manual-review`
+  keeps reading `workItemOf` alone and still refuses one. The note is recorded as `delivery desk, rule <rule>: <note or ->`. A desk's decline is a
   403 "The delivery desk does not decline; it files an issue for the owner." Holding no
   `agent` role, the desk cannot approve or decline an unlisted `artifact-declarations` as an agent.
 - **Wire**: `ReleaseRequestDto.approvalRequirements` (`{id, reason, admits, excludesAuthors,
