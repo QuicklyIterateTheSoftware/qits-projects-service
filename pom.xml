@@ -165,7 +165,7 @@
              qits-platform-maintenance moves it on `maintenance/dependencies` like any other internal
              pin, and it is gated here. Do not hand-edit it to chase a release you just cut — the
              next bump overwrites the edit, and in between it asserts a pairing nobody proved. -->
-        <qits.workspace-daemon-protocol.version>2026.1130.64830</qits.workspace-daemon-protocol.version>
+        <qits.workspace-daemon-protocol.version>2026.1130.175825</qits.workspace-daemon-protocol.version>
 
         <!-- qits-integrations-quarkus ships two jars this repo consumes, released together, so they
              carry ONE version property rather than drifting apart:
@@ -245,7 +245,7 @@
         <qits.workspaces-service-pacts-qits-projects-service.version>2026.1124.202359</qits.workspaces-service-pacts-qits-projects-service.version>
         <qits.landing-app-pacts-qits-projects-service.version>2026.1130.141840</qits.landing-app-pacts-qits-projects-service.version>
         <qits.projects-frontend-pacts-qits-projects-service.version>2026.1129.1941</qits.projects-frontend-pacts-qits-projects-service.version>
-        <qits.platform-access-monorepo-pacts-qits-projects-service.version>2026.1127.205740</qits.platform-access-monorepo-pacts-qits-projects-service.version>
+        <qits.platform-access-monorepo-pacts-qits-projects-service.version>2026.1130.173024</qits.platform-access-monorepo-pacts-qits-projects-service.version>
         <qits.maintenance-service-pacts-qits-projects-service.version>2026.1111.173803</qits.maintenance-service-pacts-qits-projects-service.version>
         <qits.githost-service-pacts-qits-projects-service.version>2026.1018.160706</qits.githost-service-pacts-qits-projects-service.version>
         <qits.artifacts-service-pacts-qits-projects-service.version>2026.1018.153037</qits.artifacts-service-pacts-qits-projects-service.version>
