@@ -226,6 +226,7 @@
     "sourceMoves": [],
     "deployHold": true,
     "deployHoldBy": "dana.weber",
-    "deployHoldAt": "2026-01-01T00:00:00Z"
+    "deployHoldAt": "2026-01-01T00:00:00Z",
+    "deployHoldReason": "The export waits for the owner to try it first."
   }
 }

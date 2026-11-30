@@ -144,7 +144,8 @@
     ],
     "deployHold": false,
     "deployHoldBy": null,
-    "deployHoldAt": null
+    "deployHoldAt": null,
+    "deployHoldReason": null
   },
   "to": {
     "id": "00000000-0000-4000-8000-000000000002",
@@ -281,6 +282,7 @@
     ],
     "deployHold": false,
     "deployHoldBy": null,
-    "deployHoldAt": null
+    "deployHoldAt": null,
+    "deployHoldReason": null
   }
 }

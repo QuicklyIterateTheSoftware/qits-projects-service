@@ -148,6 +148,60 @@ public class ReleaseRequestDeployHoldTest {
     assertEquals(first.deployHoldAt, second.deployHoldAt);
   }
 
+  /**
+   * A switch may say why (qits-2806): the reason is stored stripped with who gave it, a re-hold with
+   * a new reason records the new one, and a switch without one clears it.
+   */
+  @Test
+  void aHoldCarriesItsReason() {
+    String id = request("ticket/hold-reason");
+    put(id, "{\"hold\":true,\"reason\":\"  Verifying the issue text live.  \"}", "agent-7", "qits:agent")
+        .statusCode(200)
+        .body("request.deployHoldReason", org.hamcrest.Matchers.equalTo("Verifying the issue text live."));
+    assertEquals("Verifying the issue text live.", row(id).deployHoldReason);
+
+    // The same hold with no reason is the old idempotent ask: the reason stays.
+    put(id, "{\"hold\":true}", "agent-8", "qits:agent").statusCode(200);
+    assertEquals("agent-7", row(id).deployHoldBy);
+    assertEquals("Verifying the issue text live.", row(id).deployHoldReason);
+
+    // The same hold with a new reason records it, and who gave it.
+    put(id, "{\"hold\":true,\"reason\":\"Waiting for the owner.\"}", "ada", "qits:admin")
+        .statusCode(200)
+        .body("request.deployHoldBy", org.hamcrest.Matchers.equalTo("ada"))
+        .body("request.deployHoldReason", org.hamcrest.Matchers.equalTo("Waiting for the owner."));
+
+    // Switching it off without a reason leaves none.
+    put(id, "{\"hold\":false,\"reason\":\"  \"}", "ada", "qits:admin")
+        .statusCode(200)
+        .body("request.deployHoldReason", org.hamcrest.Matchers.nullValue());
+    assertNull(row(id).deployHoldReason);
+  }
+
+  /** A hold without a reason reads as none, exactly as before the reason existed. */
+  @Test
+  void aHoldWithoutAReasonHasNone() {
+    String id = request("ticket/hold-no-reason");
+    put(id, "{\"hold\":true}", "ada", "qits:admin")
+        .statusCode(200)
+        .body("request.deployHold", org.hamcrest.Matchers.equalTo(true))
+        .body("request.deployHoldReason", org.hamcrest.Matchers.nullValue());
+  }
+
+  @Test
+  void aReasonOnSeveralLinesOrOverTheLimitIs400() {
+    String id = request("ticket/hold-bad-reason");
+    put(id, "{\"hold\":true,\"reason\":\"one\\ntwo\"}", "ada", "qits:admin")
+        .statusCode(400)
+        .body(org.hamcrest.Matchers.containsString("one line"));
+    put(id, "{\"hold\":true,\"reason\":\"" + "x".repeat(121) + "\"}", "ada", "qits:admin")
+        .statusCode(400)
+        .body(org.hamcrest.Matchers.containsString("at most 120 characters"));
+    put(id, "{\"hold\":true,\"reason\":\"" + "x".repeat(120) + "\"}", "ada", "qits:admin")
+        .statusCode(200);
+    assertEquals(120, row(id).deployHoldReason.length());
+  }
+
   /** The id is the uuid or the qualified id, in any case, as on every sibling door. */
   @Test
   void theQualifiedIdAddressesTheRequest() {

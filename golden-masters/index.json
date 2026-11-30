@@ -3827,7 +3827,8 @@
           "method": "PUT",
           "path": "/projects/api/repositories/{repositoryId}/release-requests/{requestId}/deploy-hold",
           "body": {
-            "hold": true
+            "hold": true,
+            "reason": "Waiting for a person to try the export first."
           },
           "status": 200,
           "file": "a-release-request-awaiting-approval/setReleaseRequestDeployHold.json",

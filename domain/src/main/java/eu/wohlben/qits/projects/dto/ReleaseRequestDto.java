@@ -200,7 +200,8 @@ import java.util.List;
  * request qits-deployments opens for the release wait until somebody approves it there. Every
  * request starts false. {@code deployHoldBy} and {@code deployHoldAt} name who last switched it and
  * when — on or off, so a request switched off still shows who did — and are null on a request
- * nobody has switched.
+ * nobody has switched. {@code deployHoldReason} is the one-line reason that switch gave (qits-2806),
+ * null when it gave none; qits-deployments quotes it in the issue of a held deploy.
  */
 // The gates and approval requirements a list or single read shows are drawn from the stored gate
 // set (qits-1201) through ReleaseGates.forDisplay, which unwraps a Map<String, Stored> the
@@ -249,4 +250,5 @@ public record ReleaseRequestDto(
     List<ReleaseRequestSourceMoveDto> sourceMoves,
     boolean deployHold,
     String deployHoldBy,
-    Instant deployHoldAt) {}
+    Instant deployHoldAt,
+    String deployHoldReason) {}

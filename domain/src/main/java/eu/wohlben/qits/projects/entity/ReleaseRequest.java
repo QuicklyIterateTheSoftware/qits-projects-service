@@ -483,6 +483,13 @@ public class ReleaseRequest extends PanacheEntityBase implements CausedRow {
   @Column(name = "deploy_hold_at")
   public Instant deployHoldAt;
 
+  /**
+   * Why {@link #deployHoldBy} switched it (qits-2806): the one-line reason that switch gave, or null
+   * when it gave none. Quoted by the issue qits-deployments files for a held deploy (qits-2803).
+   */
+  @Column(name = "deploy_hold_reason")
+  public String deployHoldReason;
+
   @Column(name = "created_at", nullable = false)
   public Instant createdAt;
 

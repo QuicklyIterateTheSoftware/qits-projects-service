@@ -1,0 +1,12 @@
+-- WHY A DEPLOY IS HELD (qits-2806).
+--
+-- V78 added the deploy hold with who switched it and when; this adds why. The reason is optional,
+-- one line of at most 120 characters, given with `qits release-request hold-deploy --reason`, and
+-- written with deploy_hold_by/deploy_hold_at on every switch, off as well as on. qits-deployments
+-- reads it off the request when it files the issue of a held deploy (qits-2803) and quotes it there.
+--
+--   deploy_hold_reason  the reason the last switch gave, or null when it gave none.
+--
+-- Additive and nullable: every existing request reads as held (or not) with no reason given, and an
+-- instance that does not map the column never reads or writes it. Nothing is backfilled.
+alter table release_request add column deploy_hold_reason text;

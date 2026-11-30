@@ -225,6 +225,7 @@
     "sourceMoves": [],
     "deployHold": false,
     "deployHoldBy": null,
-    "deployHoldAt": null
+    "deployHoldAt": null,
+    "deployHoldReason": null
   }
 }
