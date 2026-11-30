@@ -789,6 +789,40 @@ public class DeliveryDeskBriefRolloutTest {
   }
 
   /**
+   * qits-2785: an unedited brief that said nothing about switching a toggle rolls to the current
+   * one, which tells the desk to switch a toggle it is certain stops a serious regression.
+   */
+  @Test
+  public void anUneditedQits2785PreBriefIsMigrated() {
+    assertFalse(
+        AgentSurfaceDefaults.QITS_2785_PRE_DELIVERY_DESK_PROMPT.contains("Switching a toggle"),
+        "the qits-2785 pre text says nothing about switching a toggle");
+    stage(AgentSurfaceDefaults.QITS_2785_PRE_DELIVERY_DESK_PROMPT);
+    int revisionsBefore = surfaces.history(SURFACE).size();
+
+    assertTrue(rollout.rollOut(), "the pre-2785 brief is rewritten");
+
+    String after = surfaces.get(SURFACE).systemPrompt();
+    assertEquals(AgentSurfaceDefaults.DELIVERY_DESK_PROMPT, after);
+    assertTrue(after.contains("Switching a toggle."), after);
+    assertTrue(after.contains("qits toggles set-rules <slug>"), after);
+    assertEquals(revisionsBefore + 1, surfaces.history(SURFACE).size(), "one rewrite, one trail");
+  }
+
+  /** qits-2785: an edit of the pre-2785 brief is the owner's, and stays as it is. */
+  @Test
+  public void anOwnerEditedQits2785PreBriefIsLeftAlone() {
+    String edited = AgentSurfaceDefaults.QITS_2785_PRE_DELIVERY_DESK_PROMPT + "\nAlso: be brief.";
+    stage(edited);
+    int revisionsBefore = surfaces.history(SURFACE).size();
+
+    assertFalse(rollout.rollOut(), "an edit is the owner's");
+
+    assertEquals(edited, surfaces.get(SURFACE).systemPrompt());
+    assertEquals(revisionsBefore, surfaces.history(SURFACE).size(), "no rewrite, no trail");
+  }
+
+  /**
    * qits-634: an unedited qits-634 brief — whose backlog step said nothing of the items reserved for
    * a person — rolls to the current one, which skips them.
    */
