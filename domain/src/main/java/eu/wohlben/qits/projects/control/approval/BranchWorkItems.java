@@ -51,8 +51,12 @@ public interface BranchWorkItems {
    * The work item a <b>release request's source</b> is about (qits-1673): {@link #workItemOf}, and
    * beside it an {@code external/<project slug>-<n>[-<anything>]} branch — the branch an outside
    * contributor pushes — read for the item it names, whatever its archetype. Kept apart from {@link
-   * #workItemOf} on purpose: an external branch is a label here and nothing more, so it neither
-   * counts toward the feature freeze nor lets the desk approve.
+   * #workItemOf} on purpose: an external branch is a label here and nothing more, so it never
+   * counts toward the feature freeze. Since qits-2827 it <em>may</em> let the desk approve: {@code
+   * DeskApprovalPolicy} reads a source with this method, rather than {@link #workItemOf}, only
+   * under its {@code member-ci-green} rule, so an {@code external/<qualified id>} branch can name
+   * the item there while {@code manual-review} — which keeps reading {@link #workItemOf} alone —
+   * still refuses it.
    *
    * <p>The default answers {@link #workItemOf} alone, for an adapter that knows no external reading.
    */

@@ -1724,7 +1724,10 @@ approval's roles. The display path stores the content requirements as JSON objec
   (`member-ci-green`, qits-1517) or
   `config-directory` (qits-1560; on the wrapper `manual-review` is always present and wins) the
   repository is not the wrapper (`PROJECT` archetype) and every such branch's item is IMPLEMENTING,
-  IMPLEMENTED, VERIFYING, VERIFIED or DONE. The note is recorded as `delivery desk, rule <rule>: <note or ->`. A desk's decline is a
+  IMPLEMENTED, VERIFYING, VERIFIED or DONE — read, since qits-2827, with
+  `BranchWorkItems.releaseItemOf` rather than `workItemOf`, so an `external/<qualified id>` branch
+  (an outside contributor's push) may name the item under `member-ci-green` too; `manual-review`
+  keeps reading `workItemOf` alone and still refuses one. The note is recorded as `delivery desk, rule <rule>: <note or ->`. A desk's decline is a
   403 "The delivery desk does not decline; it files an issue for the owner." Holding no
   `agent` role, the desk cannot approve or decline an unlisted `artifact-declarations` as an agent.
 - **Wire**: `ReleaseRequestDto.approvalRequirements` (`{id, reason, admits, excludesAuthors,
@@ -3420,8 +3423,14 @@ is the whole of it:
   `issue`. The issue resolves (`issue_resolved_at`) when the marker turns up after all (the window
   becomes DELIVERED late), when a later user turn lands (`lastPromptAt` > `sent_at`), when the desk
   runs another command than the one it was typed into, or when somebody closed it. **While a project
-  has a window SENT or QUEUED, or UNDELIVERED with its issue open, no other window of it is
-  delivered**: it would be typed onto the unsubmitted text. A daemon too old for the route (404 with
+  has a window SENT or QUEUED, no other window of it is delivered**: it would be typed onto the
+  unsubmitted text. An UNDELIVERED window does not hold the next one back. An idle desk takes no
+  turn unless something is typed, so waiting for "a later turn" deadlocks it (seen live on
+  2026-11-30). The daemon types the next window only when the desk is IDLE with nothing queued and no
+  draft, else it queues it, and that turn landing resolves the issue. A QUEUED window is SENT once
+  it leaves the daemon's queue after being seen there (`queue_seen_at`, V84). One never seen there
+  and no longer held is OWED again and typed afresh: the daemon lost it, as a roll onto a fresh inbox
+  does. A daemon too old for the route (404 with
   no `reason`) makes the window DELIVERED as before, `confirmed_at` null and `last_detail` saying so;
   an unreachable one changes nothing until the next pass.
   **One Enter and one issue per project**: within a pass only the first window of a project due its

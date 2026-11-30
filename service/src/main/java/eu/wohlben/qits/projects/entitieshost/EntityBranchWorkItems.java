@@ -14,9 +14,10 @@ import org.jboss.logging.Logger;
 
 /**
  * {@link BranchWorkItems} out of the entities module (epic qits-1440): the work item a branch names,
- * for the delivery desk's {@code manual-review-verified} rule, for the feature classification of
- * a release request's sources ({@code FeatureBranches}, epic qits-1580), and for the items a release
- * request answers with (qits-1673, which also reads {@code external/} branches).
+ * for the delivery desk's {@code manual-review-verified} and (qits-2827) {@code member-ci-green}
+ * rules, for the feature classification of a release request's sources ({@code FeatureBranches},
+ * epic qits-1580), and for the items a release request answers with (qits-1673, which also reads
+ * {@code external/} branches).
  *
  * <p>{@code ticket/<qualified id>}, {@code epic/<qualified id>} and {@code task/<qualified id>} name
  * the ticket, epic or task with that qualified id, and so does an agent's {@code <that

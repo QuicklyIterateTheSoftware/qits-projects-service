@@ -30,7 +30,8 @@ public enum DeskTriggerWindowState {
   /**
    * Typed, given one lone Enter, and still not in the transcript (qits-2839): the desk never took
    * it. An issue is filed ({@code issue}); until it is resolved — a later turn lands, the desk's
-   * session is replaced, or somebody closes it — no other window of the project is typed. Final
+   * session is replaced, or somebody closes it. It does not hold the next window back: the daemon types
+   * that one only onto an idle desk with no draft, and its turn landing resolves the issue. Final
    * for the window unless its marker turns up after all, which makes it DELIVERED late.
    */
   UNDELIVERED,

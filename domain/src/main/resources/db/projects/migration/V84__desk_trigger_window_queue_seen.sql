@@ -1,0 +1,12 @@
+-- A QUEUED DESK TRIGGER THE DAEMON NO LONGER HOLDS IS TYPED AGAIN (qits-2839).
+--
+-- On 2026-11-30 seventeen windows sat QUEUED from the jam (qits-2840) when the desk's daemon rolled
+-- onto a fresh inbox: it had never typed them and held them no more. The confirm step read "not
+-- queued, not in the transcript" and made them SENT as if typed, so they went UNDELIVERED without
+-- ever reaching the desk.
+--
+--   queue_seen_at  when the daemon's front-desk/turn first answered the window still queued; null
+--                  until then. A QUEUED window that leaves the daemon's queue after it was seen there
+--                  was typed by the daemon (SENT). One never seen there, and no longer held, is owed
+--                  again and typed afresh.
+alter table desk_trigger_window add column queue_seen_at timestamp with time zone;

@@ -67,7 +67,11 @@ import org.jboss.logging.Logger;
  *       flight): the request's repository is not the project's wrapper
  *       ({@link RepositoryArchetype#PROJECT}), and every branch source other than main is {@code
  *       maintenance/*} or a work-item branch of the request's project whose item is IMPLEMENTING,
- *       IMPLEMENTED, VERIFYING, VERIFIED or DONE.
+ *       IMPLEMENTED, VERIFYING, VERIFIED or DONE. Since qits-2827 a branch here is read with {@link
+ *       BranchWorkItems#releaseItemOf}, which also names the item an {@code external/<qualified
+ *       id>} branch is about — the branch an outside contributor pushes — so such a branch may now
+ *       let the desk approve under this rule; {@value #MANUAL_REVIEW_RULE} keeps reading {@link
+ *       BranchWorkItems#workItemOf} alone and still refuses one.
  * </ol>
  *
  * <p>The rule is picked by {@link #ruleFor} in that order — {@code manual-review} first, then a
@@ -274,6 +278,7 @@ public class DeskApprovalPolicy {
               mainBranch,
               Set.copyOf(IN_FLIGHT),
               String.join(", ", IN_FLIGHT),
+              false,
               false);
     } else if (MANUAL_REVIEW_RULE.equals(rule)) {
       // qits-1969: an IMPLEMENTING or IMPLEMENTED item ships here once its branch is LIVE in every
@@ -287,8 +292,12 @@ public class DeskApprovalPolicy {
               SHIPPABLE,
               "VERIFYING, VERIFIED or DONE (IMPLEMENTING or IMPLEMENTED once the branch is LIVE"
                   + " in every other repository)",
-              true);
+              true,
+              false);
     } else if (MEMBER_CI_GREEN_RULE.equals(rule)) {
+      // qits-2827: member-ci-green alone resolves sources with BranchWorkItems.releaseItemOf, so
+      // an external/<qualified id> branch (an outside contributor's push) may name the work item
+      // here too; manual-review keeps reading workItemOf and still refuses one.
       named =
           requireWorkAt(
               rule,
@@ -297,7 +306,8 @@ public class DeskApprovalPolicy {
               mainBranch,
               Set.copyOf(IN_FLIGHT),
               String.join(", ", IN_FLIGHT),
-              false);
+              false,
+              true);
     }
     if (named == 0 && concerned != null && admitsDesk(concerned, NO_CHANGES)) {
       throw refused(
@@ -315,6 +325,10 @@ public class DeskApprovalPolicy {
    * where {@code liveElsewhere}, at one of {@link #LIVE_ELSEWHERE} with its branch LIVE in every
    * other counted repository ({@link #heldBackBy}, qits-1969).
    *
+   * @param external where true (qits-2827, {@value #MEMBER_CI_GREEN_RULE} alone), a branch is read
+   *     with {@link BranchWorkItems#releaseItemOf}, so an {@code external/<qualified id>} branch
+   *     may name the item too; where false ({@value #MANUAL_REVIEW_RULE}), {@link
+   *     BranchWorkItems#workItemOf} alone, which such a branch never does
    * @return how many branch sources name such a work item
    */
   private int requireWorkAt(
@@ -324,7 +338,8 @@ public class DeskApprovalPolicy {
       String mainBranch,
       Set<String> statuses,
       String said,
-      boolean liveElsewhere) {
+      boolean liveElsewhere,
+      boolean external) {
     int named = 0;
     for (ReleaseRequestSource source : sources == null ? List.<ReleaseRequestSource>of() : sources) {
       if (source.kind != ReleaseRequestSource.Kind.BRANCH || source.name == null) {
@@ -334,7 +349,8 @@ public class DeskApprovalPolicy {
       if (branch.equals(mainBranch) || branch.startsWith(MAINTENANCE_PREFIX)) {
         continue;
       }
-      Optional<BranchWorkItems.WorkItem> item = workItemOf(branch);
+      Optional<BranchWorkItems.WorkItem> item =
+          external ? releaseItemOf(branch) : workItemOf(branch);
       if (item.isEmpty() || !row.projectId.equals(item.get().projectId())) {
         throw refused(
             rule,
@@ -342,7 +358,10 @@ public class DeskApprovalPolicy {
             "branch "
                 + branch
                 + " names no work item of this project, and the desk approves only maintenance/*"
-                + " and ticket/, epic/ or task/<qualified id> branches");
+                + " and "
+                + (external
+                    ? "ticket/, epic/, task/ or external/<qualified id> branches"
+                    : "ticket/, epic/ or task/<qualified id> branches"));
       }
       String status = item.get().status();
       if (!statuses.contains(status) && liveElsewhere && LIVE_ELSEWHERE.contains(status)) {
@@ -408,6 +427,23 @@ public class DeskApprovalPolicy {
     }
     try {
       return workItems.get().workItemOf(branch);
+    } catch (RuntimeException e) {
+      LOG.warnf(e, "Could not read the work item of branch %s; the desk may not approve it", branch);
+      return Optional.empty();
+    }
+  }
+
+  /**
+   * {@value #MEMBER_CI_GREEN_RULE}'s sibling of {@link #workItemOf} (qits-2827): the same {@link
+   * Instance#isResolvable} check and try/catch, reading {@link BranchWorkItems#releaseItemOf}
+   * instead, which also names the item an {@code external/<qualified id>} branch is about.
+   */
+  private Optional<BranchWorkItems.WorkItem> releaseItemOf(String branch) {
+    if (!workItems.isResolvable()) {
+      return Optional.empty();
+    }
+    try {
+      return workItems.get().releaseItemOf(branch);
     } catch (RuntimeException e) {
       LOG.warnf(e, "Could not read the work item of branch %s; the desk may not approve it", branch);
       return Optional.empty();
