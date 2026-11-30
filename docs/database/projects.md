@@ -208,6 +208,7 @@ erDiagram
     instant opened_at "not null"
     string project_id "not null"
     int queue_position
+    instant queue_seen_at
     instant sent_at
     enum state "not null"
   }
