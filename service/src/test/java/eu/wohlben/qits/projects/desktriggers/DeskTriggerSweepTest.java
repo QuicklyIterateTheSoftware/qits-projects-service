@@ -994,6 +994,50 @@ class DeskTriggerSweepTest {
     assertTrue(window.lastDetail.contains("not confirmed"), window.lastDetail);
   }
 
+  @Test
+  void windowsLeftQueuedTogetherGetOneEnterAndShareOneIssue() {
+    String projectId = project();
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    UUID first = verified(projectId, "p-1", "one", now.minus(Duration.ofMinutes(40)));
+    sweep.sweep(now.minus(Duration.ofMinutes(24)));
+    UUID second = verified(projectId, "p-2", "two", now.minus(Duration.ofMinutes(20)));
+    sweep.sweep(now.minus(Duration.ofMinutes(4)));
+    // Both were taken behind a running turn before qits-2839, and the daemon's queue is gone.
+    QuarkusTransaction.requiringNew()
+        .run(
+            () -> {
+              for (UUID id : List.of(first, second)) {
+                DeskTriggerWindow window = DeskTriggerWindow.findById(id);
+                window.state = DeskTriggerWindowState.QUEUED;
+                window.acceptedAt = now.minus(Duration.ofMinutes(3));
+                window.commandId = "cmd-1";
+              }
+            });
+    reply.set(new FakeProjectDaemon.Reply(200, DELIVERED));
+    turn.set(turnAnswer(null, false, null, "cmd-1"));
+    connectDaemon(projectId);
+
+    sweep.sweep(now);
+    sweep.sweep(now.plusSeconds(61));
+    assertEquals(1, asked("submit").size(), "one lone Enter for the project, not one per window");
+    assertNotNull(DeskTriggerFixtures.window(second).nudgedAt);
+    assertNotNull(DeskTriggerFixtures.window(first).nudgedAt);
+
+    sweep.sweep(now.plusSeconds(122));
+    DeskTriggerWindow a = DeskTriggerFixtures.window(first);
+    DeskTriggerWindow b = DeskTriggerFixtures.window(second);
+    assertEquals(DeskTriggerWindowState.UNDELIVERED, a.state);
+    assertEquals(DeskTriggerWindowState.UNDELIVERED, b.state);
+    assertNotNull(a.issue);
+    assertEquals(a.issue, b.issue, "one open issue per project");
+
+    turn.set(turnAnswer(null, false, now.plusSeconds(130).toString(), "cmd-1"));
+    sweep.sweep(now.plusSeconds(140));
+    assertEquals("RESOLVED", issueRow(projectId, a.issue).status);
+    assertNotNull(DeskTriggerFixtures.window(first).issueResolvedAt);
+    assertNotNull(DeskTriggerFixtures.window(second).issueResolvedAt);
+  }
+
   private static WorkEntity issueRow(String projectId, String qualifiedId) {
     long number = Long.parseLong(qualifiedId.substring(qualifiedId.lastIndexOf('-') + 1));
     return QuarkusTransaction.requiringNew()

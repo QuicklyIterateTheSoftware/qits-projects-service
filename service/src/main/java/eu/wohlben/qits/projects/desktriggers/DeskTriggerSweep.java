@@ -184,9 +184,10 @@ public class DeskTriggerSweep {
         LOG.warnf(e, "Desk trigger window %s could not be closed; tried again next pass", id);
       }
     }
+    Map<String, UUID> enteredThisPass = new LinkedHashMap<>();
     for (UUID id : unconfirmed()) {
       try {
-        confirm(id, at);
+        confirm(id, at, enteredThisPass);
       } catch (RuntimeException e) {
         LOG.warnf(e, "Desk trigger window %s could not be confirmed; tried again next pass", id);
       }
@@ -565,7 +566,7 @@ public class DeskTriggerSweep {
     QuarkusTransaction.requiringNew().run(() -> record(id, now, outcome));
     if (outcome instanceof Outcome.Delivered || outcome instanceof Outcome.Queued) {
       // qits-2839: typed is not taken. Asked at once, so a daemon too old to say is answered now.
-      confirm(id, now);
+      confirm(id, now, new LinkedHashMap<>());
     }
   }
 
@@ -708,6 +709,16 @@ public class DeskTriggerSweep {
    * the one lone Enter, the issue, or its resolution — outside it again.
    */
   void confirm(UUID id, Instant now) {
+    confirm(id, now, new LinkedHashMap<>());
+  }
+
+  /**
+   * {@link #confirm(UUID, Instant)} within one pass: {@code enteredThisPass} holds, per project, the
+   * window whose lone Enter this pass already sent. A second window of the project due its Enter in
+   * the same pass is recorded as nudged by that one rather than pressed again (seen live on
+   * 2026-11-30: seventeen windows left over from a jammed queue, seventeen Enters in one pass).
+   */
+  void confirm(UUID id, Instant now, Map<String, UUID> enteredThisPass) {
     Pending pending =
         QuarkusTransaction.requiringNew()
             .call(
@@ -734,8 +745,15 @@ public class DeskTriggerSweep {
         QuarkusTransaction.requiringNew().call(() -> recordReading(id, now, reading));
     switch (decision.follow()) {
       case NUDGE -> {
-        String refused = prompter.submit(pending.projectId());
-        QuarkusTransaction.requiringNew().run(() -> nudged(id, now, refused));
+        UUID pressedFor = enteredThisPass.get(pending.projectId());
+        if (pressedFor != null) {
+          QuarkusTransaction.requiringNew()
+              .run(() -> nudged(id, now, null, pressedFor));
+        } else {
+          String refused = prompter.submit(pending.projectId());
+          enteredThisPass.put(pending.projectId(), id);
+          QuarkusTransaction.requiringNew().run(() -> nudged(id, now, refused, null));
+        }
       }
       case FILE -> file(id, now);
       case RESOLVE -> resolve(id, now, decision.reason());
@@ -868,16 +886,20 @@ public class DeskTriggerSweep {
     }
   }
 
-  private static void nudged(UUID id, Instant now, String refused) {
+  private static void nudged(UUID id, Instant now, String refused, UUID pressedFor) {
     DeskTriggerWindow window = DeskTriggerWindow.findById(id, LockModeType.PESSIMISTIC_WRITE);
     if (window == null || window.state != DeskTriggerWindowState.SENT || window.nudgedAt != null) {
       return;
     }
     window.nudgedAt = now;
     window.lastDetail =
-        refused == null
-            ? "Not taken within the bound; a lone Enter was sent."
-            : "Not taken within the bound; the lone Enter could not be sent: " + refused;
+        pressedFor != null
+            ? "Not taken within the bound; covered by the lone Enter sent this pass for window "
+                + pressedFor
+                + "."
+            : refused == null
+                ? "Not taken within the bound; a lone Enter was sent."
+                : "Not taken within the bound; the lone Enter could not be sent: " + refused;
     LOG.infof(
         "Desk trigger window %s of project %s not taken in time; %s",
         window.id,
@@ -896,6 +918,26 @@ public class DeskTriggerSweep {
                   if (window == null
                       || window.state != DeskTriggerWindowState.UNDELIVERED
                       || window.issue != null) {
+                    return null;
+                  }
+                  // One open issue per project: a window that goes undelivered while another
+                  // one's issue is still open shares it (seen live on 2026-11-30: seventeen
+                  // windows, seventeen issues saying the same thing).
+                  DeskTriggerWindow sibling =
+                      DeskTriggerWindow.<DeskTriggerWindow>find(
+                              "projectId = ?1 and state = ?2 and issue is not null"
+                                  + " and issueResolvedAt is null and id <> ?3",
+                              window.projectId,
+                              DeskTriggerWindowState.UNDELIVERED,
+                              window.id)
+                          .firstResult();
+                  if (sibling != null) {
+                    DeskTriggerWindow locked =
+                        DeskTriggerWindow.findById(id, LockModeType.PESSIMISTIC_WRITE);
+                    locked.issue = sibling.issue;
+                    LOG.infof(
+                        "Desk trigger window %s is undelivered; it shares issue %s of window %s",
+                        id, sibling.issue, sibling.id);
                     return null;
                   }
                   Project project = Project.findById(window.projectId);
