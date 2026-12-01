@@ -709,6 +709,11 @@ class ConsumerPactVerificationTest {
     return states.params(ProviderStates.A_RELEASE_REQUEST_HELD_BY_AN_UPSTREAM_RELEASE);
   }
 
+  @State(ProviderStates.A_RELEASE_REQUEST_WHOSE_FOLD_CARRIES_A_DEPENDENCY_BUMP)
+  Map<String, String> aReleaseRequestWhoseFoldCarriesADependencyBump() {
+    return states.params(ProviderStates.A_RELEASE_REQUEST_WHOSE_FOLD_CARRIES_A_DEPENDENCY_BUMP);
+  }
+
   @State(ProviderStates.A_WITHDRAWN_RELEASE_REQUEST)
   Map<String, String> aWithdrawnReleaseRequest() {
     return states.params(ProviderStates.A_WITHDRAWN_RELEASE_REQUEST);

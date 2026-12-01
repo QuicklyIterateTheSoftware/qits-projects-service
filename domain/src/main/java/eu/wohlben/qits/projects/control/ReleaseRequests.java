@@ -35,6 +35,7 @@ import eu.wohlben.qits.projects.dto.ReleasePipelineDto;
 import eu.wohlben.qits.projects.dto.ReleasePreRunDto;
 import eu.wohlben.qits.projects.dto.ReleaseRequestApprovalDto;
 import eu.wohlben.qits.projects.dto.ReleaseRequestChangesDto;
+import eu.wohlben.qits.projects.dto.ReleaseRequestDependencyChangesDto;
 import eu.wohlben.qits.projects.dto.ReleaseRequestCommitsDto;
 import eu.wohlben.qits.projects.dto.ReleaseRequestDto;
 import eu.wohlben.qits.projects.dto.ReleaseRequestItemDto;
@@ -475,6 +476,9 @@ public class ReleaseRequests {
    * module's own bean and not a port, and the mirror it reads is cloned on first use.
    */
   @Inject CommitService commits;
+
+  /** What the fold's dependency bumps moved, asked of qits-maintenance (qits-2995). */
+  @Inject ReleaseDependencyChanges dependencyChanges;
 
   /**
    * The shared by-name resolution a gitlink's label needs. Not a second spelling of it: {@link
@@ -3800,6 +3804,18 @@ public class ReleaseRequests {
               + " onto");
     }
     return lanes(row, range.commits());
+  }
+
+  /**
+   * What the dependency bumps this request's fold carries moved (qits-2995, epic qits-2913): the
+   * fold's {@link #mergedCommits commits} whose subject reads {@code bump(…): N dependencies}, as
+   * qits-maintenance recorded each, one entry per pin — see {@link ReleaseDependencyChanges}. Scoped
+   * by repository as {@link #mergedCommits} is. An empty list is never an error, and neither is
+   * qits-maintenance not answering: {@code detail} says why.
+   */
+  public ReleaseRequestDependencyChangesDto dependencyChanges(String repoId, String requestId) {
+    ReleaseRequest row = requireRequestOf(repoId, requestId);
+    return dependencyChanges.of(row.projectId, mergedCommits(repoId, requestId));
   }
 
   /**

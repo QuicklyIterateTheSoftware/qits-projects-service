@@ -2568,6 +2568,51 @@ components:
           format: int32
         excerpt:
           type: string
+    ReleaseDependencyChangeDto:
+      type: object
+      properties:
+        commitSha:
+          type: string
+        ecosystem:
+          type: string
+        manifestPath:
+          type: string
+        name:
+          type: string
+        from:
+          type: string
+        to:
+          type: string
+        upstreamRepository:
+          type: string
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReleaseDependencyVersionDto"
+    ReleaseDependencyTicketDto:
+      type: object
+      properties:
+        qualifiedId:
+          type: string
+        title:
+          type: string
+        projectSlug:
+          type: string
+    ReleaseDependencyVersionDto:
+      type: object
+      properties:
+        version:
+          type: string
+        releaseRequestQualifiedId:
+          type: string
+        releaseRequestProjectSlug:
+          type: string
+        ticketsRead:
+          type: boolean
+        tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReleaseDependencyTicketDto"
     ReleaseGateCheckDto:
       type: object
       properties:
@@ -2707,6 +2752,17 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FoldSourceDto"
+    ReleaseRequestDependencyChangesDto:
+      type: object
+      properties:
+        mergedSha:
+          type: string
+        dependencies:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReleaseDependencyChangeDto"
+        detail:
+          type: string
     ReleaseRequestDto:
       type: object
       properties:
@@ -8837,6 +8893,51 @@ paths:
         - qits:admin
         - qits:admin-agent
         - qits:desk-admin
+        - qits:agent
+  /projects/api/repositories/{repoId}/release-requests/{requestId}/dependency-changes:
+    get:
+      summary: What the dependency bumps in this request's fold moved
+      description: "The fold's own commits whose subject reads bump(…): N dependencies\
+        \ (also behind a chore(…): prefix), at most 50, as qits-maintenance recorded\
+        \ each: one entry per moved pin, in commit order and then the bump's own,\
+        \ with the upstream releases it pulled in — each with its release request,\
+        \ that request's project slug (null where no repository of the upstream's\
+        \ name is known) and the tickets its changelog names, each with its title\
+        \ and project slug (null where unknown). An empty list is never an error,\
+        \ and neither is qits-maintenance not answering — detail says whether nothing\
+        \ has been folded yet, the fold carries no dependency bump, or qits-maintenance\
+        \ did not answer and why."
+      operationId: listReleaseRequestDependencyChanges
+      parameters:
+      - name: repoId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleaseRequestDependencyChangesDto"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      tags:
+      - Release Request Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:system
         - qits:agent
   /projects/api/repositories/{repoId}/release-requests/{requestId}/deploy-hold:
     put:

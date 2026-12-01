@@ -1,0 +1,53 @@
+{
+  "mergedSha": "f0cf6685967e04b6c2ad0601891d126695e3c5ca",
+  "dependencies": [
+    {
+      "commitSha": "3d1c58444c522460e74c299a560a17314366b81f",
+      "ecosystem": "maven",
+      "manifestPath": "service/pom.xml",
+      "name": "eu.wohlben.qits:contract-javalib",
+      "from": "2026.101.90000",
+      "to": "2026.101.95000",
+      "upstreamRepository": "contract-javalib",
+      "versions": [
+        {
+          "version": "2026.101.93000",
+          "releaseRequestQualifiedId": "contract-javalib-rr-4",
+          "releaseRequestProjectSlug": "contract-00000001",
+          "ticketsRead": true,
+          "tickets": [
+            {
+              "qualifiedId": "contract-00000001-1",
+              "title": "Round totals half to even",
+              "projectSlug": "contract-00000001"
+            }
+          ]
+        },
+        {
+          "version": "2026.101.95000",
+          "releaseRequestQualifiedId": "contract-javalib-rr-5",
+          "releaseRequestProjectSlug": "contract-00000001",
+          "ticketsRead": true,
+          "tickets": [
+            {
+              "qualifiedId": "retired-7",
+              "title": null,
+              "projectSlug": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "commitSha": "3d1c58444c522460e74c299a560a17314366b81f",
+      "ecosystem": "maven",
+      "manifestPath": "pom.xml",
+      "name": "io.quarkus.platform:quarkus-bom",
+      "from": "3.40.0",
+      "to": "3.40.1",
+      "upstreamRepository": null,
+      "versions": []
+    }
+  ],
+  "detail": null
+}

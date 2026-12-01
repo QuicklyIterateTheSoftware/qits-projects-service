@@ -183,7 +183,10 @@ no split package, plus `eu.wohlben.qits.entities.*` in `entities/`:
   `/maintenance/api/repositories/{repoId}/downstream`, asked at fold time so
   `ReleaseRequestChanged` can carry what is built on top of the repository. (The automations and
   `control/DownstreamPins`, the contract-change approval source's two reads, and
-  `control/AutomationKinds`, the automation-content source's kinds catalogue, live here too.) It is addressed by this
+  `control/AutomationKinds`, the automation-content source's kinds catalogue, and
+  `control/DependencyChanges`, what a release request's bump commits moved (qits-2995, read by
+  `control/ReleaseDependencyChanges` for `GET …/release-requests/{id}/dependency-changes`; a failure
+  there is that read's `detail`, never a 5xx), live here too.) It is addressed by this
   service's own repository row id, which is qits-maintenance's `catalogId`. Everything about it is
   advisory: unset, unreachable, refused and 404 are one behaviour — a WARN and `Optional.empty()`,
   which becomes an absent event key a consumer reads as "unknown". A 200 with an empty array is a

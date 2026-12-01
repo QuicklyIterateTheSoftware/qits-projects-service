@@ -8,6 +8,7 @@ import eu.wohlben.qits.projects.dto.ReleaseArtifactsDto;
 import eu.wohlben.qits.projects.dto.ReleaseRequestApprovalDto;
 import eu.wohlben.qits.projects.dto.ReleaseRequestChangesDto;
 import eu.wohlben.qits.projects.dto.ReleaseRequestCommitsDto;
+import eu.wohlben.qits.projects.dto.ReleaseRequestDependencyChangesDto;
 import eu.wohlben.qits.projects.dto.PlacementDto;
 import eu.wohlben.qits.projects.dto.ReleaseRequestDto;
 import eu.wohlben.qits.projects.dto.SubmoduleChangesDto;
@@ -806,6 +807,27 @@ public class ReleaseRequestController {
       @PathParam("repoId") String repoId, @PathParam("requestId") String requestId) {
     requestId = releaseRequests.resolveId(repoId, requestId);
     return releaseRequests.foldChanges(repoId, requestId);
+  }
+
+  @GET
+  @Path("/{requestId}/dependency-changes")
+  @Operation(
+      operationId = "listReleaseRequestDependencyChanges",
+      summary = "What the dependency bumps in this request's fold moved",
+      description =
+          "The fold's own commits whose subject reads bump(…): N dependencies (also behind a"
+              + " chore(…): prefix), at most 50, as qits-maintenance recorded each: one entry per"
+              + " moved pin, in commit order and then the bump's own, with the upstream releases it"
+              + " pulled in — each with its release request, that request's project slug (null"
+              + " where no repository of the upstream's name is known) and the tickets its"
+              + " changelog names, each with its title and project slug (null where unknown). An"
+              + " empty list is never an error, and neither is qits-maintenance not answering —"
+              + " detail says whether nothing has been folded yet, the fold carries no dependency"
+              + " bump, or qits-maintenance did not answer and why.")
+  public ReleaseRequestDependencyChangesDto dependencyChanges(
+      @PathParam("repoId") String repoId, @PathParam("requestId") String requestId) {
+    requestId = releaseRequests.resolveId(repoId, requestId);
+    return releaseRequests.dependencyChanges(repoId, requestId);
   }
 
   @GET

@@ -131,6 +131,16 @@ public class ProviderStates {
    */
   public static final String A_RELEASE_REQUEST_HELD_BY_AN_UPSTREAM_RELEASE =
       "a release request held by an upstream release";
+  /**
+   * qits-2995 (epic qits-2913): contract-service's request whose fold carries one dependency bump
+   * commit beside an ordinary one, and qits-maintenance's record of what the bump moved — the
+   * project's own contract-javalib in two releases, one naming a ticket of the project and one a
+   * ticket nobody here knows, and an outside package with no upstream. Params {@code projectId},
+   * {@code repositoryId}, {@code requestId}, {@code mergedSha}, {@code bumpSha} and {@code
+   * qualifiedId} (the known ticket).
+   */
+  public static final String A_RELEASE_REQUEST_WHOSE_FOLD_CARRIES_A_DEPENDENCY_BUMP =
+      "a release request whose fold carries a dependency bump";
   public static final String A_WITHDRAWN_RELEASE_REQUEST = "a withdrawn release request";
   public static final String A_CONFLICTED_RELEASE_REQUEST = "a conflicted release request";
   public static final String A_REFOLDED_RELEASE_REQUEST = "a refolded release request";
@@ -676,6 +686,15 @@ public class ProviderStates {
           eu.wohlben.qits.projects.maintenancehost.FakeDownstreamComponents>
       downstreamComponents;
 
+  /** What qits-maintenance recorded of each bump (qits-2995); reset by {@link #cleanUp()}. */
+  @Inject
+  jakarta.enterprise.inject.Instance<
+          eu.wohlben.qits.projects.maintenancehost.FakeDependencyChanges>
+      dependencyChanges;
+
+  /** Whether a state scripted {@link #dependencyChanges}. */
+  private boolean dependencyChangesTouched;
+
   /** Gate 3's cache of those closures, primed so a display read knows what is upstream. */
   @Inject eu.wohlben.qits.projects.control.UpstreamClosures upstreamClosures;
 
@@ -840,6 +859,9 @@ public class ProviderStates {
     states.put(
         A_RELEASE_REQUEST_WITH_AN_AUTOMATION_CHECKED_BY_QA,
         () -> releaseRequestInDetail(A_RELEASE_REQUEST_WITH_AN_AUTOMATION_CHECKED_BY_QA));
+    states.put(
+        A_RELEASE_REQUEST_WHOSE_FOLD_CARRIES_A_DEPENDENCY_BUMP,
+        this::aReleaseRequestWhoseFoldCarriesADependencyBump);
     // Not a detail state either: recorded for the deploy hold alone (qits-2268).
     states.put(
         A_RELEASE_REQUEST_WHOSE_DEPLOY_IS_HELD,
@@ -1017,6 +1039,10 @@ public class ProviderStates {
     if (downstreamTouched) {
       downstreamTouched = false;
       downstreamComponents.get().reset();
+    }
+    if (dependencyChangesTouched) {
+      dependencyChangesTouched = false;
+      dependencyChanges.get().reset();
     }
     if (agentsTouched) {
       agentsTouched = false;
@@ -3616,6 +3642,107 @@ public class ProviderStates {
       params.put("authorization", PERSON_CLI_BEARER);
     }
     return new Setup(Collections.unmodifiableMap(params), List.of(f.token()));
+  }
+
+  /**
+   * {@link #A_RELEASE_REQUEST_WHOSE_FOLD_CARRIES_A_DEPENDENCY_BUMP}: contract-service released as
+   * {@value #BASE_VERSION}, then {@code maintenance/bump} (one {@code bump(…): 2 dependencies}
+   * commit moving two pins) and {@code feature/export} (an ordinary commit), folded by one octopus
+   * merge on {@code release/fold}. contract-javalib is the project's own, so the releases it pulled
+   * in are labelled with this project's slug; the ticket the first names is a ticket of the
+   * project, the second's is unknown here. Every commit is seeded through {@link SeededGit}, so the
+   * shas are the same on every run.
+   */
+  private Setup aReleaseRequestWhoseFoldCarriesADependencyBump() {
+    String token = token();
+    Project project = project(token, A_RELEASE_REQUEST_WHOSE_FOLD_CARRIES_A_DEPENDENCY_BUMP);
+    String service =
+        projectService
+            .createRepository(project.id, null, "contract-service", RepositoryArchetype.SERVICE, "contract")
+            .repository()
+            .id;
+    String library =
+        projectService
+            .createRepository(project.id, null, "contract-javalib", RepositoryArchetype.LIBRARY, "contract")
+            .repository()
+            .id;
+    seededRepos.add(service);
+    seededRepos.add(library);
+    String bump;
+    String fold;
+    try {
+      SeededGit repo = SeededGit.init(gitWork, gitHost.fetchUrl(service));
+      repo.write(
+          Map.of(
+              "README.md", "# contract-service\n\nInvoices for the contract project.\n",
+              "service/pom.xml", "<project><version>2026.101.90000</version></project>\n"));
+      repo.commit(1, "Import the invoice service");
+      repo.tag(BASE_VERSION);
+      repo.branch("maintenance/bump", "main");
+      repo.write(Map.of("service/pom.xml", "<project><version>2026.101.95000</version></project>\n"));
+      bump = repo.commit(2, "bump(contract-1): 2 dependencies");
+      repo.branch("feature/export", "main");
+      repo.write(Map.of("src/export.txt", "Export a quarter of invoices as CSV.\n"));
+      repo.commit(3, "Add the CSV export");
+      repo.branch("release/fold", "main");
+      fold =
+          repo.merge(
+              4, "Release the dependency bump and the CSV export", "maintenance/bump",
+              "feature/export");
+      repo.push("main", "maintenance/bump", "feature/export", "release/fold");
+      goCold(service);
+    } catch (Exception e) {
+      throw new IllegalStateException("Could not seed contract-service", e);
+    }
+    releaseGitHost.get().gatedTreeFor(service, "refs/heads/main", Map.of(DEPLOYMENTS_FILE, DEPLOYMENTS));
+    activeBuilds.get().answer(java.util.Optional.of(0));
+    String ticket = ticket(project, "Round totals half to even");
+    String qualifiedId = qualified(project, ticket);
+    String id =
+        releaseRow(
+            project, service, "contract-service", "Release the dependency bump and the CSV export",
+            State.READY, 10, fold, row -> {});
+    source(id, "main", eu.wohlben.qits.projects.entity.ReleasePriority.MEDIUM, 9);
+    source(id, "maintenance/bump", eu.wohlben.qits.projects.entity.ReleasePriority.MEDIUM, 10);
+    source(id, "feature/export", eu.wohlben.qits.projects.entity.ReleasePriority.MEDIUM, 11);
+    dependencyChangesTouched = true;
+    dependencyChanges
+        .get()
+        .record(
+            new eu.wohlben.qits.projects.control.DependencyChanges.Commit(
+                bump,
+                List.of(
+                    new eu.wohlben.qits.projects.control.DependencyChanges.Dependency(
+                        "maven",
+                        "service/pom.xml",
+                        "eu.wohlben.qits:contract-javalib",
+                        "2026.101.90000",
+                        "2026.101.95000",
+                        "contract-javalib",
+                        List.of(
+                            new eu.wohlben.qits.projects.control.DependencyChanges.Version(
+                                "2026.101.93000", "contract-javalib-rr-4", List.of(qualifiedId),
+                                true),
+                            new eu.wohlben.qits.projects.control.DependencyChanges.Version(
+                                "2026.101.95000", "contract-javalib-rr-5",
+                                List.of("retired-7"), true))),
+                    new eu.wohlben.qits.projects.control.DependencyChanges.Dependency(
+                        "maven",
+                        "pom.xml",
+                        "io.quarkus.platform:quarkus-bom",
+                        "3.40.0",
+                        "3.40.1",
+                        null,
+                        List.of()))));
+    return new Setup(
+        params(
+            "projectId", project.id,
+            "repositoryId", service,
+            "requestId", id,
+            "mergedSha", fold,
+            "bumpSha", bump,
+            "qualifiedId", qualifiedId),
+        List.of(token));
   }
 
   /**

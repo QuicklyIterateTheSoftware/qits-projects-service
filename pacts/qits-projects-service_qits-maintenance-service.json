@@ -1520,6 +1520,235 @@
         "references": {
           "qits-call": {
             "app": "qits-maintenance-service",
+            "operationId": "listDependencyChanges"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-service",
+            "kind": "operation",
+            "operationId": "listReleaseRequestDependencyChanges"
+          }
+        }
+      },
+      "description": "listReleaseRequestDependencyChanges: listDependencyChanges",
+      "key": "c8e525f0",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a bump that recorded its dependency changes",
+          "params": {
+            "sha": "d1e2b3a4c5d6e7f8091a2b3c4d5e6f708192a3b4"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "query": {
+            "sha": {
+              "dataType": "RAW",
+              "expression": "${sha}",
+              "type": "ProviderState"
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/maintenance/api/dependency-changes",
+        "query": {
+          "sha": [
+            "d1e2b3a4c5d6e7f8091a2b3c4d5e6f708192a3b4"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "commits": [
+              {
+                "dependencies": [
+                  {
+                    "ecosystem": "maven",
+                    "from": "2026.1127.205740",
+                    "manifestPath": "service/pom.xml",
+                    "name": "eu.wohlben.qits:qits-platform-access-monorepo-pacts-qits-projects-service",
+                    "to": "2026.1130.173024",
+                    "upstreamRepository": "qits-platform-access-monorepo",
+                    "versions": [
+                      {
+                        "releaseRequestQualifiedId": "qits-platform-access-monorepo-rr-269",
+                        "tickets": [
+                          "qits-2743"
+                        ],
+                        "ticketsRead": true,
+                        "version": "2026.1128.82456"
+                      }
+                    ]
+                  }
+                ],
+                "sha": "d1e2b3a4c5d6e7f8091a2b3c4d5e6f708192a3b4"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.commits": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.commits[*].dependencies": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.commits[*].dependencies[*].ecosystem": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.commits[*].dependencies[*].from": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.commits[*].dependencies[*].manifestPath": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.commits[*].dependencies[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.commits[*].dependencies[*].to": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.commits[*].dependencies[*].upstreamRepository": {
+              "combine": "OR",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "null"
+                }
+              ]
+            },
+            "$.commits[*].dependencies[*].versions": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 0
+                }
+              ]
+            },
+            "$.commits[*].dependencies[*].versions[*].releaseRequestQualifiedId": {
+              "combine": "OR",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "null"
+                }
+              ]
+            },
+            "$.commits[*].dependencies[*].versions[*].tickets": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 0
+                }
+              ]
+            },
+            "$.commits[*].dependencies[*].versions[*].ticketsRead": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.commits[*].dependencies[*].versions[*].tickets[*]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.commits[*].dependencies[*].versions[*].version": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.commits[*].sha": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-maintenance-service",
             "operationId": "runReleaseRequestAutomation"
           },
           "qits-trigger": {

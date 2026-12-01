@@ -4573,6 +4573,18 @@
           "site" : "ReleaseAutomationDto.failure()"
         },
         {
+          "type" : "eu.wohlben.qits.projects.dto.ReleaseDependencyChangeDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.projects.dto.ReleaseRequestCommitsDto",
+          "site" : "ReleaseDependencyChanges.of(String, ReleaseRequestCommitsDto)"
+        },
+        {
+          "type" : "eu.wohlben.qits.projects.dto.ReleaseDependencyVersionDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.projects.dto.ReleaseRequestCommitsDto",
+          "site" : "ReleaseDependencyChanges.of(String, ReleaseRequestCommitsDto)"
+        },
+        {
           "type" : "eu.wohlben.qits.projects.dto.ReleaseGateCheckDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.projects.control.gate.GateCheck",
@@ -4619,6 +4631,12 @@
           "kind" : "mapper",
           "via" : null,
           "site" : "ReleaseRequests.lanes(ReleaseRequest, List)"
+        },
+        {
+          "type" : "eu.wohlben.qits.projects.dto.ReleaseRequestDependencyChangesDto",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "ReleaseRequests.dependencyChanges(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.projects.dto.ReleaseRequestDto",
@@ -4821,6 +4839,14 @@
           "method" : "GET",
           "path" : "/repositories/{repoId}/release-requests/{requestId}/commits",
           "dto" : "eu.wohlben.qits.projects.dto.CommitDto",
+          "kind" : "returns",
+          "cardinality" : "single"
+        },
+        {
+          "operationId" : "listReleaseRequestDependencyChanges",
+          "method" : "GET",
+          "path" : "/repositories/{repoId}/release-requests/{requestId}/dependency-changes",
+          "dto" : "eu.wohlben.qits.projects.dto.ReleaseDependencyChangeDto",
           "kind" : "returns",
           "cardinality" : "single"
         },
@@ -6139,6 +6165,18 @@
           "site" : "ReleaseRequestDto.automations()"
         },
         {
+          "type" : "eu.wohlben.qits.projects.dto.ReleaseDependencyChangeDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.projects.dto.ReleaseRequestCommitsDto",
+          "site" : "ReleaseDependencyChanges.of(String, ReleaseRequestCommitsDto)"
+        },
+        {
+          "type" : "eu.wohlben.qits.projects.dto.ReleaseDependencyVersionDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.projects.dto.ReleaseRequestCommitsDto",
+          "site" : "ReleaseDependencyChanges.of(String, ReleaseRequestCommitsDto)"
+        },
+        {
           "type" : "eu.wohlben.qits.projects.dto.ReleaseGateDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.projects.dto.ReleaseRequestDto",
@@ -6167,6 +6205,12 @@
           "kind" : "assembler",
           "via" : null,
           "site" : "ReleaseRequests.lanes(ReleaseRequest, List)"
+        },
+        {
+          "type" : "eu.wohlben.qits.projects.dto.ReleaseRequestDependencyChangesDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.projects.dto.ReleaseRequestCommitsDto",
+          "site" : "ReleaseDependencyChanges.of(String, ReleaseRequestCommitsDto)"
         },
         {
           "type" : "eu.wohlben.qits.projects.dto.ReleaseRequestDto",
@@ -6307,6 +6351,14 @@
           "method" : "GET",
           "path" : "/repositories/{repoId}/release-requests/{requestId}/commits",
           "dto" : "eu.wohlben.qits.projects.dto.CommitDto",
+          "kind" : "returns",
+          "cardinality" : "single"
+        },
+        {
+          "operationId" : "listReleaseRequestDependencyChanges",
+          "method" : "GET",
+          "path" : "/repositories/{repoId}/release-requests/{requestId}/dependency-changes",
+          "dto" : "eu.wohlben.qits.projects.dto.ReleaseDependencyChangeDto",
           "kind" : "returns",
           "cardinality" : "single"
         },

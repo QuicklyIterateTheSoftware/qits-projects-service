@@ -82,6 +82,19 @@ public class EntityBranchWorkItems implements BranchWorkItems {
     return Optional.empty();
   }
 
+  /** {@inheritDoc} Resolved in process, as a branch's candidates are. */
+  @Override
+  public Optional<WorkItem> itemOf(String qualifiedId) {
+    try {
+      return CommitSubjectEntities.parse(qualifiedId)
+          .flatMap(resolver::lookup)
+          .map(EntityBranchWorkItems::workItem);
+    } catch (RuntimeException e) {
+      LOG.debugf(e, "Could not resolve the work item %s", qualifiedId);
+      return Optional.empty();
+    }
+  }
+
   /** The branch an outside contributor pushes, named for the item it is about. */
   static final String EXTERNAL = "external/";
 

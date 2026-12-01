@@ -4692,6 +4692,38 @@
       ]
     },
     {
+      "name": "a release request whose fold carries a dependency bump",
+      "slug": "a-release-request-whose-fold-carries-a-dependency-bump",
+      "params": {
+        "bumpSha": "3d1c58444c522460e74c299a560a17314366b81f",
+        "mergedSha": "f0cf6685967e04b6c2ad0601891d126695e3c5ca",
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "qualifiedId": "contract-00000001-1",
+        "repositoryId": "00000000-0000-4000-8000-000000000002",
+        "requestId": "00000000-0000-4000-8000-000000000003"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listReleaseRequestDependencyChanges",
+          "method": "GET",
+          "path": "/projects/api/repositories/{repositoryId}/release-requests/{requestId}/dependency-changes",
+          "status": 200,
+          "file": "a-release-request-whose-fold-carries-a-dependency-bump/listReleaseRequestDependencyChanges.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [
+              "$.dependencies[*].versions[*].releaseRequestProjectSlug",
+              "$.dependencies[*].versions[*].tickets[*].qualifiedId",
+              "$.dependencies[*].versions[*].tickets[*].projectSlug"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a release request whose publish failed",
       "slug": "a-release-request-whose-publish-failed",
       "params": {

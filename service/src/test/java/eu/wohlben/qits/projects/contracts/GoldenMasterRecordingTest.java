@@ -861,6 +861,12 @@ class GoldenMasterRecordingTest {
             "{\"upstreamRequestId\":\"{upstreamRequestId}\","
                 + "\"note\":\"The service change is docs only; the suite need not wait.\"}",
             BEARER));
+    // What the fold's dependency bump moved (qits-2995), as qits-maintenance recorded it.
+    all.add(
+        read(
+            ProviderStates.A_RELEASE_REQUEST_WHOSE_FOLD_CARRIES_A_DEPENDENCY_BUMP,
+            "listReleaseRequestDependencyChanges",
+            request + "/dependency-changes"));
     // One commit of "What this release folds in", opened. The fold is a merge, whose changes
     // against no named parent are empty, so a commit it brought in is opened instead: shas are
     // stable because the states seed through SeededGit. contract-service's "Add the CSV export"

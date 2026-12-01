@@ -63,4 +63,15 @@ public interface BranchWorkItems {
   default Optional<WorkItem> releaseItemOf(String branch) {
     return workItemOf(branch);
   }
+
+  /**
+   * The work item with {@code qualifiedId}, whatever its archetype — not a branch, the id itself
+   * (qits-2995): the tickets an upstream release's changelog names, labelled on a release request's
+   * dependency changes. Empty where no such item is known or it cannot be read; never throws.
+   *
+   * <p>The default answers empty, for an adapter that reads branches only.
+   */
+  default Optional<WorkItem> itemOf(String qualifiedId) {
+    return Optional.empty();
+  }
 }
