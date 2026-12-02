@@ -2,6 +2,8 @@ package eu.wohlben.qits.projects.control;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The test-side {@link GitHostAddress}: a local bare repository under {@code
@@ -33,5 +35,28 @@ public class FakeGitHostAddress implements GitHostAddress {
   @Override
   public String pushUrl(String repoId) {
     return fetchUrl(repoId);
+  }
+
+  /** One named push the suite asked for: which repository, by which names. */
+  public record NamedPush(String repoId, String projectSlug, String repositoryName) {}
+
+  private final List<NamedPush> namedPushes = new CopyOnWriteArrayList<>();
+
+  /**
+   * Every {@link #namedPushUrl} ask so far, in order — local bares have no named route to assert
+   * on. A method, not a field: the suite holds a client proxy, whose fields are not the bean's.
+   */
+  public List<NamedPush> namedPushes() {
+    return List.copyOf(namedPushes);
+  }
+
+  /**
+   * Records the names and answers the same bare as {@link #pushUrl}: the transport is what this
+   * double replaces, so the named route itself is {@code ConfiguredGitHostAddressTest}'s to prove.
+   */
+  @Override
+  public String namedPushUrl(String repoId, String projectSlug, String repositoryName) {
+    namedPushes.add(new NamedPush(repoId, projectSlug, repositoryName));
+    return pushUrl(repoId);
   }
 }

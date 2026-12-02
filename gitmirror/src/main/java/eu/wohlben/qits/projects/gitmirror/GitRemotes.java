@@ -24,6 +24,21 @@ public interface GitRemotes {
   String pushUrl(String repoId);
 
   /**
+   * The same remote addressed by its names, {@code /git/<project slug>/<repository name>}, asked
+   * once per push — so the git host can name the repository in what it announces (qits-2998: a
+   * push over the id address yields an {@code SCMDeleteTag} with no {@code projectId} and no
+   * {@code repoName}).
+   *
+   * <p>Composed here rather than handed in by the caller because the mirror attaches the machine
+   * bearer to every HTTP remote it dials: an address built anywhere else could carry that bearer
+   * off the platform. A missing or unusable name answers {@link #pushUrl}, which is also the
+   * default, so a remote with no name scheme (a local bare) is unchanged.
+   */
+  default String namedPushUrl(String repoId, String projectSlug, String repositoryName) {
+    return pushUrl(repoId);
+  }
+
+  /**
    * The verified machine bearer to send only to this platform remote. Empty preserves the offline
    * library/test shape; production wiring supplies it and fails before network I/O when it cannot.
    */

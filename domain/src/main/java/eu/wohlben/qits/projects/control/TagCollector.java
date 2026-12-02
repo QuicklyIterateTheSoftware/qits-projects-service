@@ -119,8 +119,25 @@ public class TagCollector {
   @ConfigProperty(name = "qits.projects.gc.tags.min-age", defaultValue = "PT24H")
   Duration minAge;
 
-  /** One catalogued repository, as the database knows it. */
-  record CatalogueRow(String repoId, String name, String twinUrl, String mainBranch, boolean wrapper) {}
+  /**
+   * One catalogued repository, as the database knows it. {@code name} is what the report shows and
+   * falls back to the id; {@code projectSlug} and {@code repositoryName} address the host deletion
+   * by name (qits-2998), and either one null sends it over the id address instead.
+   */
+  record CatalogueRow(
+      String repoId,
+      String name,
+      String twinUrl,
+      String mainBranch,
+      boolean wrapper,
+      String projectSlug,
+      String repositoryName) {
+
+    /** A row with no names to address it by: its host deletions go over the id address. */
+    CatalogueRow(String repoId, String name, String twinUrl, String mainBranch, boolean wrapper) {
+      this(repoId, name, twinUrl, mainBranch, wrapper, null, null);
+    }
+  }
 
   /**
    * Judge every catalogued repository's calver tags and delete the rejected ones on the host and
@@ -137,13 +154,16 @@ public class TagCollector {
         .run(
             () -> {
               for (Repository repo : repositoryRepository.listAll()) {
+                String repositoryName = repositoryNameRepository.nameFor(repo).orElse(null);
                 catalogue.add(
                     new CatalogueRow(
                         repo.id,
-                        repositoryNameRepository.nameFor(repo).orElse(repo.id),
+                        repositoryName != null ? repositoryName : repo.id,
                         repo.url,
                         repo.mainBranch,
-                        repo.archetype == RepositoryArchetype.PROJECT));
+                        repo.archetype == RepositoryArchetype.PROJECT,
+                        repo.project != null ? repo.project.slug : null,
+                        repositoryName));
               }
               inFlight.addAll(inFlightVersions());
             });
@@ -374,14 +394,21 @@ public class TagCollector {
     return new SweepResult(deleted, twinKept, twinOnlyExamined, errors);
   }
 
-  /** Deletes {@code tags} on the git host; answers the ones receive-pack confirmed gone. */
+  /**
+   * Deletes {@code tags} on the git host; answers the ones receive-pack confirmed gone. Pushed over
+   * the repository's named address, so the host's {@code SCMDeleteTag} carries the project slug and
+   * the repository name (qits-2998); a row without them goes over the id address as before.
+   */
   private Set<String> deleteOnHost(CatalogueRow row, List<String> tags, List<String> errors) {
     Set<String> gone = new LinkedHashSet<>();
     RepoMirror mirror = gitMirrors.of(row.repoId());
     for (List<String> batch : batches(tags)) {
       try {
         PushOutcome outcome =
-            mirror.push(PushSpec.of(batch.stream().map(PushSpec.Ref::deleteTag).toArray(PushSpec.Ref[]::new)));
+            mirror.push(
+                PushSpec.of(batch.stream().map(PushSpec.Ref::deleteTag).toArray(PushSpec.Ref[]::new)),
+                row.projectSlug(),
+                row.repositoryName());
         Set<String> confirmed = confirmedDeletions(outcome.output());
         gone.addAll(confirmed);
         if (!outcome.accepted() || confirmed.size() < batch.size()) {

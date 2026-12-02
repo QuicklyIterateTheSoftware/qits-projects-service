@@ -161,6 +161,46 @@ public class TagCollectorTest {
     assertTrue(has(estate.twin(), "2025.101.1"));
   }
 
+  /**
+   * A named repository's host deletions go over {@code /git/<project slug>/<repository name>}, so
+   * the git host's {@code SCMDeleteTag} names it (qits-2998). The fake host answers that with the
+   * same bare, so the deletion itself is asserted on the bare as everywhere else here.
+   */
+  @Test
+  public void aNamedRepositoryIsSweptOverItsNamedAddress() throws Exception {
+    Estate estate = estate("tags-named");
+    List<CatalogueRow> catalogue =
+        List.of(
+            new CatalogueRow(
+                estate.wrapper().id, "wrapper", estate.wrapper().url, "main", true),
+            new CatalogueRow(
+                estate.repo().id,
+                "svc",
+                estate.repo().url,
+                "main",
+                false,
+                estate.project().slug,
+                "svc"));
+    int before = ((FakeGitHostAddress) gitHost).namedPushes().size();
+
+    TagCollectionReportDto report =
+        collector.collect(catalogue, Set.of(), Set.of(), Instant.now(), false);
+
+    assertEquals(List.of(), report.errors());
+    assertFalse(has(estate.host(), "2026.101.2"), "deleted on the host over the named address");
+    List<FakeGitHostAddress.NamedPush> asked =
+        ((FakeGitHostAddress) gitHost).namedPushes().stream()
+            .skip(before)
+            .filter(push -> push.repoId().equals(estate.repo().id))
+            .toList();
+    assertFalse(asked.isEmpty(), "the host deletion asked for the named address");
+    asked.forEach(
+        push -> {
+          assertEquals(estate.project().slug, push.projectSlug());
+          assertEquals("svc", push.repositoryName());
+        });
+  }
+
   /** A wrapper that cannot be read: gitlink keeps are global, so nothing anywhere is deleted. */
   @Test
   public void anUnreadableWrapperSweepsNothing() throws Exception {

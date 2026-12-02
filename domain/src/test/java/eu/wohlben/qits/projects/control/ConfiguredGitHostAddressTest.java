@@ -46,4 +46,26 @@ class ConfiguredGitHostAddressTest {
         "https://githost.example.internal/git/qits-qits",
         address("https://githost.example.internal").fetchUrl("qits-qits"));
   }
+
+  @Test
+  void namedPushUrlIsTheSlugAndNameRouteOnTheSameHost() {
+    assertEquals(
+        "https://githost.qits.example.test/git/qits/qits-ci-service",
+        address("https://githost.qits.example.test/")
+            .namedPushUrl("repo-1", "qits", "qits-ci-service"));
+  }
+
+  @Test
+  void aMissingOrUnusableNameFallsBackToTheIdAddress() {
+    ConfiguredGitHostAddress address = address("https://githost.qits.example.test");
+    String byId = address.pushUrl("repo-1");
+
+    assertEquals(byId, address.namedPushUrl("repo-1", null, "qits-ci-service"));
+    assertEquals(byId, address.namedPushUrl("repo-1", "qits", null));
+    assertEquals(byId, address.namedPushUrl("repo-1", "qits", " "));
+    assertEquals(byId, address.namedPushUrl("repo-1", "qits", "a/b"));
+    assertEquals(byId, address.namedPushUrl("repo-1", "..", "qits-ci-service"));
+    assertEquals(byId, address.namedPushUrl("repo-1", "qits", "x..y"));
+    assertEquals(byId, address.namedPushUrl("repo-1", "qits", "-n"));
+  }
 }

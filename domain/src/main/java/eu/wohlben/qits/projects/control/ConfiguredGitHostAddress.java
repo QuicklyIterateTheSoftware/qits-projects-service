@@ -5,6 +5,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
@@ -45,19 +46,46 @@ public class ConfiguredGitHostAddress implements GitHostAddress {
   @ConfigProperty(name = "qits.githost.url")
   String gitHostUrl;
 
+  /**
+   * A project slug or repository name that may stand as one path segment of the named address:
+   * no slash, no dot-dot, no leading dot or dash — what the catalogue's names and slugs are anyway.
+   */
+  private static final Pattern SEGMENT = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
+
   @Override
   public String fetchUrl(String repoId) {
-    String base = gitHostUrl == null ? "" : gitHostUrl.trim();
-    while (base.endsWith("/")) {
-      base = base.substring(0, base.length() - 1);
-    }
-    return base + "/git/" + repoId;
+    return base() + "/git/" + repoId;
   }
 
   /** One address, so reads and writes cannot drift apart in a deployment. */
   @Override
   public String pushUrl(String repoId) {
     return fetchUrl(repoId);
+  }
+
+  /**
+   * {@code <qits.githost.url>/git/<project slug>/<repository name>} — the git host's named route,
+   * on the same host and so under the same bearer as {@link #pushUrl}. A blank or unusable name
+   * falls back to the id address, as {@code PublicCloneUrls} does for the catalogue.
+   */
+  @Override
+  public String namedPushUrl(String repoId, String projectSlug, String repositoryName) {
+    if (!isSegment(projectSlug) || !isSegment(repositoryName)) {
+      return pushUrl(repoId);
+    }
+    return base() + "/git/" + projectSlug + "/" + repositoryName;
+  }
+
+  private static boolean isSegment(String value) {
+    return value != null && SEGMENT.matcher(value).matches() && !value.contains("..");
+  }
+
+  private String base() {
+    String base = gitHostUrl == null ? "" : gitHostUrl.trim();
+    while (base.endsWith("/")) {
+      base = base.substring(0, base.length() - 1);
+    }
+    return base;
   }
 
   /** The mirror turns this into git's one-request {@code Authorization} extra header. */

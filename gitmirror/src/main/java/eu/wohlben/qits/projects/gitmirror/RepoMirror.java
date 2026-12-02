@@ -685,6 +685,19 @@ public final class RepoMirror {
    * invocation and never through here, so it cannot pick the header up by accident.
    */
   public PushOutcome push(PushSpec spec) {
+    return pushTo(spec, remotes.pushUrl(repoId));
+  }
+
+  /**
+   * {@link #push(PushSpec)} over the repository's named address ({@link GitRemotes#namedPushUrl}),
+   * so the git host's announcements carry the project slug and the repository name. The same host,
+   * the same bearer, the same refusals; a missing name falls back to the id address.
+   */
+  public PushOutcome push(PushSpec spec, String projectSlug, String repositoryName) {
+    return pushTo(spec, remotes.namedPushUrl(repoId, projectSlug, repositoryName));
+  }
+
+  private PushOutcome pushTo(PushSpec spec, String url) {
     List<String> argv = new ArrayList<>(List.of("git"));
     causeHeader().ifPresent(header -> argv.addAll(List.of("-c", header)));
     argv.addAll(List.of("push", "--porcelain"));
@@ -692,7 +705,7 @@ public final class RepoMirror {
     if (spec.atomic()) {
       argv.add("--atomic");
     }
-    argv.add(remotes.pushUrl(repoId));
+    argv.add(url);
     spec.refs().forEach(ref -> argv.add(ref.refspec()));
     GitCli.Result result =
         wire("The push to " + repoId + " failed", gitDir, argv.toArray(String[]::new));
