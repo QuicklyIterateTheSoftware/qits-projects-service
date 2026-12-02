@@ -3129,6 +3129,24 @@
           "site" : "Response.wrapper()"
         },
         {
+          "type" : "eu.wohlben.qits.projects.dto.TagCollectionReportDto",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "TagCollector.collect(Set, boolean)"
+        },
+        {
+          "type" : "eu.wohlben.qits.projects.dto.TagCollectionReportDto$DeletedTag",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.projects.dto.TagCollectionReportDto",
+          "site" : "TagCollectionReportDto.deleted()"
+        },
+        {
+          "type" : "eu.wohlben.qits.projects.dto.TagCollectionReportDto$KeptTags",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.projects.dto.TagCollectionReportDto",
+          "site" : "TagCollectionReportDto.kept()"
+        },
+        {
           "type" : "eu.wohlben.qits.projects.entity.Project",
           "kind" : "direct",
           "via" : null,
@@ -3261,6 +3279,14 @@
           "method" : "POST",
           "path" : "/repositories/{repoId}/backup-reset",
           "dto" : "eu.wohlben.qits.projects.dto.RepositoryBackupResetDto",
+          "kind" : "returns",
+          "cardinality" : "single"
+        },
+        {
+          "operationId" : "collectTags",
+          "method" : "POST",
+          "path" : "/gc/tags",
+          "dto" : "eu.wohlben.qits.projects.dto.TagCollectionReportDto",
           "kind" : "returns",
           "cardinality" : "single"
         },
