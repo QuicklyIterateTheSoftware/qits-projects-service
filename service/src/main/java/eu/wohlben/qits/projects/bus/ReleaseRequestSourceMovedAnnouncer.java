@@ -47,8 +47,8 @@ public class ReleaseRequestSourceMovedAnnouncer implements ReleaseRequestSourceM
         move.toQualifiedId(),
         move.minted(),
         move.movedBy(),
-        names.orNull(move.movedBy()),
         move.reason(),
+        names.orNull(move.movedBy()),
         move.movedAt());
   }
 }
