@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.wohlben.qits.entities.control.EntityWrite;
 import eu.wohlben.qits.entities.control.Mover;
+import eu.wohlben.qits.entities.control.NeedService;
 import eu.wohlben.qits.entities.control.WorkEntityService;
 import eu.wohlben.qits.entities.entity.Archetype;
 import eu.wohlben.qits.entities.entity.WorkEntity;
@@ -121,6 +122,47 @@ class EntityBlockChangedTest {
     assertEquals("cleared by transition to REFINED", cleared.reason());
     assertEquals("REFINED", cleared.status());
     assertEquals("agent-7", cleared.changedBy());
+  }
+
+  /**
+   * Who waits on the item travels with it (qits-3085): its creator, and the roots of the items
+   * whose needs name it, so a project agent holding one of them can be told.
+   */
+  @Test
+  void aBlockCarriesWhoFiledTheItemAndWhichItemsNeedIt() {
+    blocks.apply(row(), true, "waiting on the schema", "ada");
+    EntityBlockChanged alone = published().get(0);
+    assertEquals("seed", alone.createdBy());
+    assertEquals(List.of(), alone.neededBy(), "nothing needs it yet");
+
+    String waiting = ticket("The report", "filer");
+    String alsoWaiting = ticket("The export", "filer");
+    for (String id : List.of(waiting, alsoWaiting)) {
+      entities.replaceNeeds(
+          Archetype.TICKET,
+          id,
+          List.of(new NeedService.Stated(projectId + "-" + number, ticketId, "VERIFIED")),
+          "filer");
+    }
+    announced.reset();
+
+    blocks.apply(row(), false, "the schema landed", "bob");
+
+    EntityBlockChanged unblocked = published().get(0);
+    assertEquals("seed", unblocked.createdBy());
+    assertEquals(List.of(waiting, alsoWaiting), unblocked.neededBy());
+  }
+
+  private String ticket(String title, String by) {
+    return entities
+        .create(
+            Archetype.TICKET,
+            projectId,
+            EntityWrite.ticket(title, "it waits", null, "IMPROVEMENT", null)
+                .withAcceptanceCriteria(List.of("It is there.")),
+            by)
+        .entity()
+        .id;
   }
 
   @Test

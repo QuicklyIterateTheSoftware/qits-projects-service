@@ -3514,7 +3514,11 @@ commit and announced once per row whose **explicit** `blocked` flag ends the tra
 Two writes tell it: `WorkEntityService.setBlocked` (the block door, `EntityBlocks.apply`; the reason
 is the stated blocker, or the unblock's stated reason) and a transition's `clearBlocks` on either
 status door (`reason` `cleared by transition to <STATUS>`). The derived agent-waiting block is never
-published. The suite records through `RecordingEntityBlockAnnouncer`.
+published. It also carries who waits on the item (qits-3085): `createdBy`, the row's creator, and
+`neededBy`, the distinct roots (`auditRootOf`) of every item whose `work_need` names it, both read
+by `BlockWrites` at the first write inside the transaction, so qits-agents-service can tell the
+agent that filed it or holds work that needs it. The suite records through
+`RecordingEntityBlockAnnouncer`.
 
 **Adding a source is one `@ApplicationScoped` bean implementing the interface, plus its tests.**
 The listener (`@Any Instance<DeskTriggerSource>`) subscribes to the union of the sources'

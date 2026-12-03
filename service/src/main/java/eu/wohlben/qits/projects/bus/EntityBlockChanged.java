@@ -3,6 +3,7 @@ package eu.wohlben.qits.projects.bus;
 import eu.wohlben.qits.eventstream.QitsEvent;
 import eu.wohlben.qits.id.Ids;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -30,6 +31,9 @@ import java.util.UUID;
  * @param changedByName the readable twin of {@code changedBy} (qits-2952): a person's username, an
  *     agent's or a service's own name unchanged; absent when qits-idp could not be asked
  * @param changedAt when the change committed
+ * @param createdBy the principal that filed the item (qits-3085); absent when unrecorded
+ * @param neededBy the root items of every item whose needs name this one (qits-3085), as entity
+ *     ids, distinct; empty when nothing needs it — who a project agent holds and is told about
  */
 public record EntityBlockChanged(
     UUID eventId,
@@ -43,13 +47,35 @@ public record EntityBlockChanged(
     String reason,
     String changedBy,
     String changedByName,
-    Instant changedAt)
+    Instant changedAt,
+    String createdBy,
+    List<String> neededBy)
     implements QitsEvent {
 
   public EntityBlockChanged {
     if (eventId == null) {
       eventId = Ids.newId();
     }
+    neededBy = neededBy == null ? List.of() : List.copyOf(neededBy);
+  }
+
+  /** The shape before qits-3085: {@code createdBy} and {@code neededBy} left out. */
+  public EntityBlockChanged(
+      UUID eventId,
+      String entityId,
+      String projectId,
+      String archetype,
+      long number,
+      String qualifiedId,
+      String status,
+      boolean blocked,
+      String reason,
+      String changedBy,
+      String changedByName,
+      Instant changedAt) {
+    this(
+        eventId, entityId, projectId, archetype, number, qualifiedId, status, blocked, reason,
+        changedBy, changedByName, changedAt, null, List.of());
   }
 
   /** The shape before the readable twins (qits-2952): {@code changedByName} left out. */
@@ -67,7 +93,7 @@ public record EntityBlockChanged(
       Instant changedAt) {
     this(
         eventId, entityId, projectId, archetype, number, qualifiedId, status, blocked, reason,
-        changedBy, null, changedAt);
+        changedBy, null, changedAt, null, List.of());
   }
 
   @Override
