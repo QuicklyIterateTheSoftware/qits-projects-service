@@ -24,9 +24,11 @@ public class IdeaEventAnnouncer implements IdeaAnnouncer {
 
   @Inject QitsEventBus bus;
 
+  @Inject UserNames names;
+
   @Override
   public void onIdeaChanged(IdeaChange change) {
-    publish(event(change));
+    publish(event(change, names));
   }
 
   protected void publish(QitsEvent event) {
@@ -35,6 +37,12 @@ public class IdeaEventAnnouncer implements IdeaAnnouncer {
 
   /** The wire event of {@code change}: one record per kind, the same fields each. */
   static QitsEvent event(IdeaChange change) {
+    return event(change, UserNames.NONE);
+  }
+
+  /** The event with {@code changedByName}, the readable twin of {@code changedBy} (qits-2952). */
+  static QitsEvent event(IdeaChange change, UserNames names) {
+    String changedByName = names.orNull(change.changedBy());
     Instant at = change.occurredAt() == null ? Instant.now() : change.occurredAt();
     return switch (change.kind()) {
       case CREATED ->
@@ -48,6 +56,7 @@ public class IdeaEventAnnouncer implements IdeaAnnouncer {
               change.archived(),
               change.archiveReason(),
               change.changedBy(),
+              changedByName,
               at);
       case UPDATED ->
           new IdeaUpdated(
@@ -60,6 +69,7 @@ public class IdeaEventAnnouncer implements IdeaAnnouncer {
               change.archived(),
               change.archiveReason(),
               change.changedBy(),
+              changedByName,
               at);
       case ARCHIVED ->
           new IdeaArchived(
@@ -72,6 +82,7 @@ public class IdeaEventAnnouncer implements IdeaAnnouncer {
               change.archived(),
               change.archiveReason(),
               change.changedBy(),
+              changedByName,
               at);
       case UNARCHIVED ->
           new IdeaUnarchived(
@@ -84,6 +95,7 @@ public class IdeaEventAnnouncer implements IdeaAnnouncer {
               change.archived(),
               change.archiveReason(),
               change.changedBy(),
+              changedByName,
               at);
     };
   }

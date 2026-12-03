@@ -64,6 +64,12 @@ public record EntityTransitioned(UUID eventId, List<Entity> entities, Instant tr
    * @param changedBy who made the transition — the audit principal the write was recorded under
    * @param number the per-project numeric id, the {@code <n>} of {@code <project-slug>-<n>}. Never
    *     moved by a transition: it names the node, and a node changing kind is the same node
+   * @param qualifiedId the readable twin of {@code entityId} (qits-2952): {@code
+   *     <project-slug>-<number>}, absent when the project's slug could not be read
+   * @param parentQualifiedId the readable twin of {@code parentId}: the parent's qualified id,
+   *     absent for a root or when it could not be read
+   * @param changedByName the readable twin of {@code changedBy}: a person's username, an agent's or
+   *     service's own name unchanged; absent when qits-idp could not be asked
    */
   public record Entity(
       String entityId,
@@ -76,7 +82,36 @@ public record EntityTransitioned(UUID eventId, List<Entity> entities, Instant tr
       String status,
       String statusBefore,
       String changedBy,
-      long number) {}
+      long number,
+      String qualifiedId,
+      String parentQualifiedId,
+      String changedByName) {
+
+    /** The shape before the readable twins (qits-2952): the three twins left out. */
+    public Entity(
+        String entityId,
+        String projectId,
+        String archetype,
+        String parentId,
+        Integer position,
+        String slug,
+        String title,
+        String status,
+        String statusBefore,
+        String changedBy,
+        long number) {
+      this(
+          entityId, projectId, archetype, parentId, position, slug, title, status, statusBefore,
+          changedBy, number, null, null, null);
+    }
+
+    /** This entry with its readable twins (qits-2952). */
+    public Entity withTwins(String qualifiedId, String parentQualifiedId, String changedByName) {
+      return new Entity(
+          entityId, projectId, archetype, parentId, position, slug, title, status, statusBefore,
+          changedBy, number, qualifiedId, parentQualifiedId, changedByName);
+    }
+  }
 
   public EntityTransitioned {
     if (eventId == null) {

@@ -29,6 +29,10 @@ import java.util.UUID;
  * @param authorAgentOf for an agent's comment, the qualified id of the agent's work item; else absent
  * @param changedBy the principal that wrote it — the audit name, and what the desk triggers compare
  *     with the desk's own subjects
+ * @param qualifiedId the readable twin of {@code entityId} (qits-2952): {@code <project-slug>-<number>},
+ *     absent when the slug could not be read
+ * @param changedByName the readable twin of {@code changedBy} (qits-2952): a person's username, an
+ *     agent's or a service's own name unchanged; absent when qits-idp could not be asked
  * @param mentions every {@code @name} in the body, lower case, in order, each once
  * @param commentedAt when the comment was written
  */
@@ -45,6 +49,8 @@ public record EntityCommented(
     String authorName,
     String authorAgentOf,
     String changedBy,
+    String qualifiedId,
+    String changedByName,
     List<String> mentions,
     Instant commentedAt)
     implements QitsEvent {
@@ -54,6 +60,27 @@ public record EntityCommented(
       eventId = Ids.newId();
     }
     mentions = mentions == null ? List.of() : List.copyOf(mentions);
+  }
+
+  /** The shape before the readable twins (qits-2952): {@code qualifiedId, changedByName} left out. */
+  public EntityCommented(
+      UUID eventId,
+      String commentId,
+      String entityId,
+      String rootEntityId,
+      String projectId,
+      String archetype,
+      long number,
+      String title,
+      String author,
+      String authorName,
+      String authorAgentOf,
+      String changedBy,
+      List<String> mentions,
+      Instant commentedAt) {
+    this(
+        eventId, commentId, entityId, rootEntityId, projectId, archetype, number, title, author,
+        authorName, authorAgentOf, changedBy, null, null, mentions, commentedAt);
   }
 
   @Override

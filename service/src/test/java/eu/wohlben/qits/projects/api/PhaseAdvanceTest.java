@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.wohlben.qits.projects.contracts.ContractBearers;
@@ -770,6 +771,14 @@ public class PhaseAdvanceTest {
     assertEquals(
         List.of("REPORTED->REFINED"),
         moved.stream().map(entity -> entity.statusBefore() + "->" + entity.status()).toList());
+    // The readable twins (qits-2952): the qualified id beside the entity id, a root has no parent
+    // twin, and a principal that is no account id passes through as its own name.
+    EntityTransitioned.Entity entity = moved.get(0);
+    assertTrue(
+        entity.qualifiedId() != null && entity.qualifiedId().endsWith("-" + entity.number()),
+        "a qualified id: " + entity.qualifiedId());
+    assertNull(entity.parentQualifiedId());
+    assertEquals(entity.changedBy(), entity.changedByName());
     assertEquals(
         List.of("Refined; waiting for a person to schedule it (READY_FOR_DEV)."), thread(ticketId));
   }

@@ -1,10 +1,12 @@
 package eu.wohlben.qits.projects.bus;
 
+import eu.wohlben.qits.entities.control.EntityQualifier;
 import eu.wohlben.qits.entities.dto.CommentDto;
 import eu.wohlben.qits.entities.entity.WorkEntity;
 import eu.wohlben.qits.eventstream.QitsEventBus;
 import io.quarkus.arc.DefaultBean;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import java.time.Instant;
 import java.util.LinkedHashSet;
@@ -34,6 +36,10 @@ public class EntityCommentAnnouncer {
 
   @Inject QitsEventBus bus;
 
+  @Inject UserNames names;
+
+  @Inject Instance<EntityQualifier> qualifier;
+
   /**
    * @param rootEntityId the entity's root work item ({@code WorkEntityService.auditRootOf})
    * @param authorName the author's display name ({@code CallerDisplayName})
@@ -44,7 +50,27 @@ public class EntityCommentAnnouncer {
       CommentDto comment,
       String authorName,
       String changedBy) {
-    publish(event(entity, rootEntityId, comment, authorName, changedBy));
+    publish(
+        event(
+            entity,
+            rootEntityId,
+            comment,
+            authorName,
+            changedBy,
+            qualifiedId(entity),
+            names.orNull(changedBy)));
+  }
+
+  /** {@code <project-slug>-<number>}, or null: a decoration, never a failure. */
+  private String qualifiedId(WorkEntity entity) {
+    if (entity == null || qualifier.isUnsatisfied()) {
+      return null;
+    }
+    try {
+      return qualifier.get().qualifiedId(entity);
+    } catch (RuntimeException e) {
+      return null;
+    }
   }
 
   /** The bus half. Overridden by the suite's recording double, and by nothing else. */
@@ -58,6 +84,21 @@ public class EntityCommentAnnouncer {
       CommentDto comment,
       String authorName,
       String changedBy) {
+    return event(entity, rootEntityId, comment, authorName, changedBy, null, null);
+  }
+
+  /**
+   * The event with its readable twins (qits-2952): {@code qualifiedId} beside {@code entityId}, and
+   * {@code changedByName} beside {@code changedBy}; each null when it could not be had.
+   */
+  static EntityCommented event(
+      WorkEntity entity,
+      String rootEntityId,
+      CommentDto comment,
+      String authorName,
+      String changedBy,
+      String qualifiedId,
+      String changedByName) {
     return new EntityCommented(
         null,
         comment.id(),
@@ -71,6 +112,8 @@ public class EntityCommentAnnouncer {
         authorName,
         comment.authorAgentOf(),
         changedBy,
+        qualifiedId,
+        changedByName,
         mentions(comment.body()),
         comment.createdAt() == null ? Instant.now() : comment.createdAt());
   }

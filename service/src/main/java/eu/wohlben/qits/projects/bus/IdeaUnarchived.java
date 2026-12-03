@@ -22,6 +22,8 @@ import java.util.UUID;
  * @param archived whether it is archived now
  * @param archiveReason why, while it is
  * @param changedBy who made the change
+ * @param changedByName the readable twin of {@code changedBy} (qits-2952): a person's username, an
+ *     agent's or a service's own name unchanged; absent when qits-idp could not be asked
  */
 public record IdeaUnarchived(
     UUID eventId,
@@ -33,6 +35,7 @@ public record IdeaUnarchived(
     boolean archived,
     String archiveReason,
     String changedBy,
+    String changedByName,
     Instant changedAt)
     implements QitsEvent {
 
@@ -40,6 +43,23 @@ public record IdeaUnarchived(
     if (eventId == null) {
       eventId = Ids.newId();
     }
+  }
+
+  /** The shape before the readable twins (qits-2952): {@code changedByName} left out. */
+  public IdeaUnarchived(
+      UUID eventId,
+      String ideaId,
+      String projectId,
+      String title,
+      String status,
+      String statusBefore,
+      boolean archived,
+      String archiveReason,
+      String changedBy,
+      Instant changedAt) {
+    this(
+        eventId, ideaId, projectId, title, status, statusBefore, archived, archiveReason,
+        changedBy, null, changedAt);
   }
 
   @Override

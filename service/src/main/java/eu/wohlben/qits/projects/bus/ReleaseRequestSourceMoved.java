@@ -24,6 +24,8 @@ import java.util.UUID;
  *   <li>{@code toRequestId}, {@code toQualifiedId} — the request queued after it, which holds the
  *       source now; {@code minted} says the move created it, there being none queued before.
  *   <li>{@code movedBy} — the authenticated principal; {@code reason} — why, as it said it.
+ *   <li>{@code movedByName} — the readable twin of {@code movedBy} (qits-2952): a person's
+ *       username, an agent's or a service's own name unchanged; absent when it could not be had.
  *   <li>{@code movedAt} — when, and the envelope's {@code occurredAt}.
  * </ul>
  *
@@ -44,6 +46,7 @@ public record ReleaseRequestSourceMoved(
     boolean minted,
     String movedBy,
     String reason,
+    String movedByName,
     Instant movedAt)
     implements QitsEvent {
 
@@ -51,6 +54,26 @@ public record ReleaseRequestSourceMoved(
     if (eventId == null) {
       eventId = Ids.newId();
     }
+  }
+
+  /** The shape before the readable twins (qits-2952): {@code movedByName} left out. */
+  public ReleaseRequestSourceMoved(
+      UUID eventId,
+      String projectId,
+      String repoId,
+      String repoName,
+      String branch,
+      String fromRequestId,
+      String fromQualifiedId,
+      String toRequestId,
+      String toQualifiedId,
+      boolean minted,
+      String movedBy,
+      String reason,
+      Instant movedAt) {
+    this(
+        eventId, projectId, repoId, repoName, branch, fromRequestId, fromQualifiedId, toRequestId,
+        toQualifiedId, minted, movedBy, reason, null, movedAt);
   }
 
   @Override
