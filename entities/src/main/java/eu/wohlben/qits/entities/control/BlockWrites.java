@@ -1,6 +1,8 @@
 package eu.wohlben.qits.entities.control;
 
 import eu.wohlben.qits.entities.entity.WorkEntity;
+import eu.wohlben.qits.entities.entity.WorkNeed;
+import eu.wohlben.qits.entities.persistence.WorkNeedRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
@@ -9,7 +11,10 @@ import jakarta.transaction.Synchronization;
 import jakarta.transaction.TransactionSynchronizationRegistry;
 import java.time.Instant;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jboss.logging.Logger;
 
 /**
@@ -29,6 +34,11 @@ import org.jboss.logging.Logger;
  * <p>Only the <b>explicit</b> flag counts. The derived agent-waiting block is a reading of the row
  * ({@link EntityBlockState}), not a write anybody made, and a block nobody stated is not one the
  * ledger can attribute.
+ *
+ * <p><b>Who waits on it travels along</b> (qits-3085): the row's {@code createdBy} and the root
+ * items of every item whose needs name the row are read at the first write, inside the writing
+ * transaction, so a project agent can be told that an item it filed, or one its held work needs,
+ * was blocked or unblocked. Either read failing leaves its field empty, never the announcement.
  */
 @ApplicationScoped
 public class BlockWrites {
@@ -43,6 +53,11 @@ public class BlockWrites {
   @Inject Instance<EntityQualifier> qualifier;
 
   @Inject Instance<TransactionSynchronizationRegistry> transactions;
+
+  @Inject Instance<WorkNeedRepository> needRows;
+
+  /** Lazily: {@link WorkEntityService} writes through this bean. */
+  @Inject Instance<WorkEntityService> entities;
 
   /**
    * {@code row}'s flag is about to be written by {@code changedBy}, saying {@code reason}. Called
@@ -67,6 +82,7 @@ public class BlockWrites {
     String reason;
     String changedBy;
     String qualifiedId;
+    List<String> neededBy;
 
     Pending(WorkEntity row, boolean before) {
       this.row = row;
@@ -99,6 +115,9 @@ public class BlockWrites {
       owed.changedBy = changedBy;
       if (owed.qualifiedId == null) {
         owed.qualifiedId = qualifiedId(row);
+      }
+      if (owed.neededBy == null) {
+        owed.neededBy = neededBy(row);
       }
     } catch (RuntimeException e) {
       LOG.warnf(e, "Could not owe the block change of %s", row.id);
@@ -147,7 +166,9 @@ public class BlockWrites {
                   row.blocked,
                   owed.reason,
                   owed.changedBy,
-                  at));
+                  at,
+                  row.createdBy,
+                  owed.neededBy));
     } catch (RuntimeException e) {
       // The port must not throw; the write is committed whatever happens here.
       LOG.warnf(e, "Could not announce the block change of %s", row.id);
@@ -163,6 +184,28 @@ public class BlockWrites {
       return qualifier.get().qualifiedId(row);
     } catch (RuntimeException e) {
       return null;
+    }
+  }
+
+  /**
+   * The roots of the items whose needs name {@code row}, distinct, in the needs' order; empty when
+   * none, or when they could not be read: a decoration, never a failure.
+   */
+  private List<String> neededBy(WorkEntity row) {
+    if (needRows.isUnsatisfied() || entities.isUnsatisfied()) {
+      return List.of();
+    }
+    try {
+      Set<String> roots = new LinkedHashSet<>();
+      for (WorkNeed need : needRows.get().onNeeded(List.of(row.id))) {
+        WorkEntityService service = entities.get();
+        roots.add(service.auditRootOf(service.find(need.entityId)));
+      }
+      roots.remove(row.id);
+      return List.copyOf(roots);
+    } catch (RuntimeException e) {
+      LOG.debugf(e, "Could not read who needs %s", row.id);
+      return List.of();
     }
   }
 
