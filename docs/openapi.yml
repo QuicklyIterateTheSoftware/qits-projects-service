@@ -9943,6 +9943,7 @@ paths:
         - qits:admin-agent
         - qits:desk-admin
         - qits:agent
+        - qits:system
   /projects/api/work/{qualifiedId}/children:
     get:
       summary: A work entity's children

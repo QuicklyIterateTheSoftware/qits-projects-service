@@ -690,7 +690,9 @@ public class WorkController {
   @POST
   @Path("/{qualifiedId}/blocked")
   @Consumes(MediaType.APPLICATION_JSON)
-  @RolesAllowed({"qits:admin", "qits:admin-agent", "qits:desk-admin", "qits:agent"})
+  // qits:system (qits-3007): qits-workspaces blocks the item of an agent whose workspace keeps
+  // failing to provision, rather than requeue it forever.
+  @RolesAllowed({"qits:admin", "qits:admin-agent", "qits:desk-admin", "qits:agent", "qits:system"})
   @Operation(
       operationId = "setWorkBlocked",
       summary = "Block or unblock a work entity",
