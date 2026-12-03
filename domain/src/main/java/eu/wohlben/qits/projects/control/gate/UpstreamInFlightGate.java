@@ -30,9 +30,13 @@ import java.util.stream.Collectors;
  * read and nothing active is known — and <b>UNKNOWN does not hold</b>: the gate postpones and never
  * protects content, so a qits-maintenance outage must not freeze every release.
  *
- * <p><b>An interrupted fold</b> (qits-909, qits-1872) — its QA cancelled by this gate's interrupt
- * and not announced again yet ({@code qaInterruptedSha} names {@code mergedSha}, {@code
- * qaAnnouncedSha} does not) — is held only by the upstream requests that interrupted it, recorded in
+ * <p><b>A fold already announced is never held</b> (qits-3008): its QA run keeps running however
+ * many upstreams start building, and the upstream's bump goes to the next request. The interrupt
+ * that cancelled such a run (qits-909) is gone.
+ *
+ * <p><b>An interrupted fold</b> (qits-909, qits-1872), left from before that — its QA cancelled by
+ * this gate's interrupt and not announced again yet ({@code qaInterruptedSha} names {@code
+ * mergedSha}, {@code qaAnnouncedSha} does not) — is held only by the upstream requests that interrupted it, recorded in
  * {@code qaInterruptedBy}. Any other active upstream is a PASSED check: held against whatever
  * happened to be building at each evaluation, a fold with many upstreams was re-announced only when
  * all of them were idle at once, which with releases leapfrogging was never. A row interrupted

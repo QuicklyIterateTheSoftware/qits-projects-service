@@ -242,10 +242,11 @@ public class UpstreamInFlightGateTest {
     String feSecond = mergedShaOf(feRepo, fe);
     assertNotEquals(feFold, feSecond);
     qaRun(fe, feRepo, feSecond, "run-fe-2", "QUEUED");
-    // The service's first fold was announced and has no verdict: the frontend building again
-    // interrupts it (qits-909) — its QA runs cancelled, the stamp cleared.
-    awaitHeldCancels(svc, 1);
-    assertNull(qaAnnouncedShaOf(svc));
+    // The service's first fold was announced and has no verdict: the frontend building again no
+    // longer interrupts it (qits-3008) — its QA keeps running and its stamp stays.
+    evaluate(svcRepo, first);
+    assertEquals(0, heldCancels(svc), cancellations.calls().toString());
+    assertEquals(first, qaAnnouncedShaOf(svc));
     // The service is pushed too, before any verdict: its new fold is held again.
     releaseRequests.onBranchMoved(svcRepo, "work", freshSha());
     String second = mergedShaOf(svcRepo, svc);
@@ -254,7 +255,8 @@ public class UpstreamInFlightGateTest {
     List<RecordingReleaseRequestAnnouncer.Announced> announced = announcer.announcedFor(svc);
     assertEquals(List.of("PENDING", "DONE", "PENDING"), preRuns(svc));
     assertEquals(second, announced.get(2).mergedSha());
-    assertNull(qaAnnouncedShaOf(svc), "the new fold's QA is not asked for");
+    // The stamp still names the first fold, which no longer is mergedSha: not asked for here.
+    assertNotEquals(second, qaAnnouncedShaOf(svc), "the new fold's QA is not asked for");
     JsonPath held = request(svcRepo, svc);
     assertEquals("PENDING", held.getString("state"));
     assertEquals(
@@ -374,120 +376,58 @@ public class UpstreamInFlightGateTest {
   }
 
   // -----------------------------------------------------------------------------------------
-  // The interrupt (qits-909)
+  // No interrupt (qits-3008, which removed qits-909's)
   // -----------------------------------------------------------------------------------------
 
   /**
-   * 11-12. The service fold is announced DONE, then the frontend gets a RUNNING QA run: the
-   * service's QA runs are cancelled with HELD_BY_PRE_RUN_GATE, it stays PENDING (not REJECTED) and
-   * its stamp is cleared, and it reads held. The frontend's publish passing announces DONE once
-   * more, at the same sha.
+   * 11-12. The service fold is announced DONE, then the frontend gets a RUNNING QA run (the real
+   * trigger, ReleasePipelineRuns.record re-evaluating the service): nothing is cancelled, the stamp
+   * stays, and the service waits for its own run's verdict rather than for the frontend. Its run
+   * keeps going through the frontend's READY and publish, and nothing announces DONE a second time.
+   * The interrupt used to cancel it with HELD_BY_PRE_RUN_GATE (qits-workspaces-service-rr-399, a run
+   * 38 minutes in).
    */
   @Test
-  public void anUpstreamStartingInterruptsAnAnnouncedFoldAndItsPublishPassingAnnouncesDoneAgain() {
+  public void anUpstreamStartingDoesNotInterruptAnAnnouncedFold() throws Exception {
     String fe = create(feRepo);
     String feFold = mergedShaOf(feRepo, fe);
     String svc = create(svcRepo);
     String svcFold = mergedShaOf(svcRepo, svc);
-    String feQid = BackingBranches.qualifiedIdOf(fe);
     assertEquals(List.of("DONE"), preRuns(svc), "nothing upstream builds yet: QA is asked for");
     assertEquals(svcFold, qaAnnouncedShaOf(svc));
     cancellations.reset();
 
-    // 11. The frontend starts building: ReleasePipelineRuns.record re-evaluates the service.
     qaRun(fe, feRepo, feFold, "run-fe-1", "RUNNING");
-    awaitHeldCancels(svc, 1);
-
-    assertEquals(
-        List.of(
-            new RecordingQaRunCancellations.Cancelled(
-                svcRepo, svc, true, QaRunCancellations.HELD_BY_PRE_RUN_GATE)),
-        cancellations.calls(),
-        "one QA-only cancellation of the service's runs, saying why");
-    assertNull(qaAnnouncedShaOf(svc), "the stamp is given back");
-    assertEquals(List.of("DONE"), preRuns(svc), "the interrupt announces nothing");
-    JsonPath held = request(svcRepo, svc);
-    assertEquals("PENDING", held.getString("state"), "held, never rejected");
-    assertEquals("Waiting for upstream releases: " + feQid, held.getString("detail"));
-    assertEquals("PENDING", gate(held, "state"));
-    assertEquals(List.of("run-fe-1"), held.getList(gatePath("checks.runId")));
-    assertEquals("PENDING", held.getString("preRun.state"), "reads held, like a fresh fold");
-    assertEquals("WAITING_FOR_PRE_RUN", held.getString("pipeline.phases[0].state"));
-
-    // Asked again while it holds: a plain hold, no second cancel.
-    evaluate(svcRepo, svcFold);
-    setState(fe, ReleaseRequest.State.RELEASED);
-    releasedTag(fe, feRepo, feFold, ReleasedTagPendingMerge.PublishState.PENDING);
-    evaluate(svcRepo, svcFold);
-    assertEquals(1, cancellations.calls().size(), cancellations.calls().toString());
-    assertEquals(List.of("DONE"), preRuns(svc));
-
-    // 12. The publish passes: DONE once more, at the same sha, however often it is asked.
-    publishState(fe, ReleasedTagPendingMerge.PublishState.PASSED);
-    evaluate(svcRepo, svcFold);
-    evaluate(svcRepo, svcFold);
-    assertEquals(List.of("DONE", "DONE"), preRuns(svc));
-    assertEquals(svcFold, announcer.announcedFor(svc).get(1).mergedSha());
-    assertEquals(svcFold, qaAnnouncedShaOf(svc));
-    assertEquals(1, cancellations.calls().size());
-    JsonPath released = request(svcRepo, svc);
-    assertEquals("PASSED", gate(released, "state"));
-    assertEquals("PASSED", released.getString("preRun.state"));
-  }
-
-  /**
-   * The interrupt at most once per fold (qits-1570). The service's fold is interrupted when the
-   * frontend first builds, and announced DONE again when that run fails; the frontend is then pushed
-   * and builds again while the service's re-asked QA is running. That second upstream build used to
-   * cancel the service's QA again — every upstream build did, unbounded per fold. Now the QA run in
-   * flight keeps running: one HELD_BY_PRE_RUN_GATE cancel, no second DONE, the stamp left standing,
-   * and the request waits for its verdict rather than for the upstream.
-   */
-  @Test
-  public void twoUpstreamBuildsDuringOneFoldInterruptItsQaOnce() throws Exception {
-    String fe = create(feRepo);
-    String feFold = mergedShaOf(feRepo, fe);
-    String svc = create(svcRepo);
-    String svcFold = mergedShaOf(svcRepo, svc);
-    assertEquals(List.of("DONE"), preRuns(svc));
-    cancellations.reset();
-
-    // The first upstream build interrupts, and its failing announces DONE again at the same sha.
-    qaRun(fe, feRepo, feFold, "run-fe-1", "RUNNING");
-    awaitHeldCancels(svc, 1);
-    assertNull(qaAnnouncedShaOf(svc));
-    qaRun(fe, feRepo, feFold, "run-fe-1", "FAILED");
-    awaitPreRuns(svc, List.of("DONE", "DONE"));
-    assertEquals(svcFold, qaAnnouncedShaOf(svc));
-
-    // The frontend is pushed and builds again while the service's second QA run is in flight.
-    releaseRequests.onBranchMoved(feRepo, "work", freshSha());
-    String feSecond = mergedShaOf(feRepo, fe);
-    assertNotEquals(feFold, feSecond);
-    qaRun(fe, feRepo, feSecond, "run-fe-2", "QUEUED");
-    evaluate(svcRepo, svcFold);
     evaluate(svcRepo, svcFold);
     // The background re-evaluation the run status change started has had its say too.
     Thread.sleep(500);
 
-    assertEquals(
-        1,
-        cancellations.calls().stream()
-            .filter(call -> svc.equals(call.releaseRequestId()))
-            .filter(call -> QaRunCancellations.HELD_BY_PRE_RUN_GATE.equals(call.reason()))
-            .count(),
-        cancellations.calls().toString());
+    assertEquals(0, heldCancels(svc), cancellations.calls().toString());
     assertEquals(svcFold, qaAnnouncedShaOf(svc), "QA stays asked for at the fold");
-    assertEquals(List.of("DONE", "DONE"), preRuns(svc), "and is not asked for a third time");
+    assertNull(qaInterruptedShaOf(svc), "and nothing is stamped interrupted");
+    assertEquals(List.of("DONE"), preRuns(svc));
     JsonPath running = request(svcRepo, svc);
     assertEquals("PENDING", running.getString("state"));
     assertEquals(
         "Waiting for a CI verdict for " + svcFold.substring(0, 10),
         running.getString("detail"),
         "waiting for its own run, not for the upstream");
+    assertEquals("PASSED", running.getString("preRun.state"));
+
+    setState(fe, ReleaseRequest.State.READY);
+    evaluate(svcRepo, svcFold);
+    setState(fe, ReleaseRequest.State.RELEASED);
+    releasedTag(fe, feRepo, feFold, ReleasedTagPendingMerge.PublishState.PENDING);
+    evaluate(svcRepo, svcFold);
+    publishState(fe, ReleasedTagPendingMerge.PublishState.PASSED);
+    evaluate(svcRepo, svcFold);
+
+    assertEquals(0, heldCancels(svc), cancellations.calls().toString());
+    assertEquals(List.of("DONE"), preRuns(svc), "asked for once, never again");
+    assertEquals(svcFold, qaAnnouncedShaOf(svc));
   }
 
-  /** 13. A service fold with a green verdict of its own (still waiting) is never interrupted. */
+  /** 13. A service fold with a green verdict of its own (still waiting) is never held either. */
   @Test
   public void aFoldWithAGreenVerdictIsNotInterrupted() {
     String fe = create(feRepo);
@@ -514,11 +454,11 @@ public class UpstreamInFlightGateTest {
   }
 
   /**
-   * 14. Two evaluations racing (the sweep and a listener) over one announced fold an upstream now
-   * holds: the row lock makes it one cancel, and when the hold clears, one more DONE.
+   * 14. Two evaluations racing (the sweep and a listener) over one announced fold while an upstream
+   * is READY: neither cancels, neither un-stamps, and neither announces DONE again.
    */
   @Test
-  public void twoEvaluationsRacingCancelOnceAndLaterAnnounceDoneOnce() throws Exception {
+  public void twoEvaluationsRacingOverAnAnnouncedFoldCancelNothing() throws Exception {
     String fe = create(feRepo);
     String svc = create(svcRepo);
     String svcFold = mergedShaOf(svcRepo, svc);
@@ -529,21 +469,14 @@ public class UpstreamInFlightGateTest {
     setState(fe, ReleaseRequest.State.READY);
 
     race(() -> evaluate(svcRepo, svcFold), () -> evaluate(svcRepo, svcFold));
-    assertEquals(1, cancellations.calls().size(), cancellations.calls().toString());
-    assertEquals(QaRunCancellations.HELD_BY_PRE_RUN_GATE, cancellations.calls().get(0).reason());
-    assertNull(qaAnnouncedShaOf(svc));
-    assertEquals(List.of("DONE"), preRuns(svc));
 
-    // The frontend stops building (rejected): both race again, and DONE is announced once.
-    setState(fe, ReleaseRequest.State.REJECTED);
-    race(() -> evaluate(svcRepo, svcFold), () -> evaluate(svcRepo, svcFold));
-    assertEquals(List.of("DONE", "DONE"), preRuns(svc));
+    assertTrue(cancellations.calls().isEmpty(), cancellations.calls().toString());
     assertEquals(svcFold, qaAnnouncedShaOf(svc));
-    assertEquals(1, cancellations.calls().size());
+    assertEquals(List.of("DONE"), preRuns(svc));
   }
 
   // -----------------------------------------------------------------------------------------
-  // Held only by its interrupters (qits-1872)
+  // Folds interrupted before qits-3008: held only by their interrupters (qits-1872)
   // -----------------------------------------------------------------------------------------
 
   /**
@@ -559,11 +492,26 @@ public class UpstreamInFlightGateTest {
   }
 
   /**
-   * Two upstreams leapfrogging (qits-1872). The frontend starts building and interrupts the
-   * service's announced fold; the library starts before the frontend ends. The frontend's run fails:
-   * the service is announced DONE again at the same sha although the library is still building — it
-   * did not interrupt this fold, so it does not hold it — and the re-asked QA keeps running through
-   * it (qits-1570). It used to wait until both were idle at once, which leapfrogging never allowed.
+   * The row as the removed interrupt left it (qits-909, qits-1872): its stamp given back, its fold
+   * stamped interrupted, and {@code by} — comma-separated request ids, or null for a row from before
+   * that column — recorded as the interrupters.
+   */
+  private void interruptedBefore(String id, String by) {
+    QuarkusTransaction.requiringNew()
+        .run(
+            () -> {
+              ReleaseRequest row = ReleaseRequest.findById(id);
+              row.qaAnnouncedSha = null;
+              row.qaInterruptedSha = row.mergedSha;
+              row.qaInterruptedBy = by;
+            });
+  }
+
+  /**
+   * Two upstreams leapfrogging (qits-1872) over a fold the frontend interrupted: the library starts
+   * after it and does not hold it. The frontend's run fails: the service is announced DONE again at
+   * the same sha although the library is still building, and the re-asked QA keeps running through
+   * it.
    */
   @Test
   public void anInterrupterFailingReleasesTheFoldAlthoughALaterUpstreamBuilds()
@@ -580,10 +528,10 @@ public class UpstreamInFlightGateTest {
     assertEquals(List.of("DONE"), preRuns(svc));
     cancellations.reset();
 
-    // The frontend starts: one interrupt.
     qaRun(fe, feRepo, feFold, "run-fe-1", "RUNNING");
-    awaitHeldCancels(svc, 1);
-    // The library starts before the frontend ends: held by the frontend alone.
+    Thread.sleep(500);
+    interruptedBefore(svc, fe);
+    // The library starts after the interrupt: held by the frontend alone.
     qaRun(lib, libRepo, libFold, "run-lib-1", "RUNNING");
     evaluate(svcRepo, svcFold);
     JsonPath held = request(svcRepo, svc);
@@ -605,7 +553,7 @@ public class UpstreamInFlightGateTest {
     assertEquals(List.of("DONE", "DONE"), preRuns(svc));
     assertEquals(svcFold, announcer.announcedFor(svc).get(1).mergedSha());
     assertEquals(svcFold, qaAnnouncedShaOf(svc));
-    assertEquals(1, heldCancels(svc), cancellations.calls().toString());
+    assertEquals(0, heldCancels(svc), cancellations.calls().toString());
     JsonPath running = request(svcRepo, svc);
     assertEquals("PENDING", running.getString("state"));
     assertEquals(
@@ -630,11 +578,8 @@ public class UpstreamInFlightGateTest {
     assertEquals(List.of("DONE"), preRuns(svc));
     cancellations.reset();
 
-    // The frontend goes READY (no background evaluation): this evaluation interrupts.
     setState(fe, ReleaseRequest.State.READY);
-    evaluate(svcRepo, svcFold);
-    assertEquals(1, heldCancels(svc), cancellations.calls().toString());
-    assertNull(qaAnnouncedShaOf(svc));
+    interruptedBefore(svc, fe);
 
     qaRun(lib, libRepo, libFold, "run-lib-1", "RUNNING");
     setState(fe, ReleaseRequest.State.RELEASED);
@@ -651,7 +596,7 @@ public class UpstreamInFlightGateTest {
 
     assertEquals(List.of("DONE", "DONE"), preRuns(svc));
     assertEquals(svcFold, qaAnnouncedShaOf(svc));
-    assertEquals(1, heldCancels(svc), cancellations.calls().toString());
+    assertEquals(0, heldCancels(svc), cancellations.calls().toString());
     assertEquals(
         "Waiting for a CI verdict for " + svcFold.substring(0, 10),
         request(svcRepo, svc).getString("detail"),
@@ -671,17 +616,15 @@ public class UpstreamInFlightGateTest {
     assertEquals(List.of("DONE"), preRuns(svc));
     cancellations.reset();
     qaRun(fe, feRepo, feFold, "run-fe-1", "RUNNING");
-    awaitHeldCancels(svc, 1);
-    assertEquals(fe, qaInterruptedByOf(svc), "the interrupt records the frontend");
+    Thread.sleep(500);
 
-    QuarkusTransaction.requiringNew()
-        .run(() -> ReleaseRequest.<ReleaseRequest>findById(svc).qaInterruptedBy = null);
+    interruptedBefore(svc, null);
     evaluate(svcRepo, svcFold);
     Thread.sleep(500);
 
     assertEquals(List.of("DONE", "DONE"), preRuns(svc));
     assertEquals(svcFold, qaAnnouncedShaOf(svc));
-    assertEquals(1, heldCancels(svc), cancellations.calls().toString());
+    assertEquals(0, heldCancels(svc), cancellations.calls().toString());
   }
 
   /**
@@ -689,7 +632,7 @@ public class UpstreamInFlightGateTest {
    * interrupted the old fold and the ones that did not alike.
    */
   @Test
-  public void aNewFoldAfterAnInterruptIsHeldByEveryActiveUpstream() {
+  public void aNewFoldAfterAnInterruptIsHeldByEveryActiveUpstream() throws Exception {
     String libRepo = secondUpstream();
     String fe = create(feRepo);
     String feFold = mergedShaOf(feRepo, fe);
@@ -702,7 +645,8 @@ public class UpstreamInFlightGateTest {
     assertEquals(List.of("DONE"), preRuns(svc));
     cancellations.reset();
     qaRun(fe, feRepo, feFold, "run-fe-1", "RUNNING");
-    awaitHeldCancels(svc, 1);
+    Thread.sleep(500);
+    interruptedBefore(svc, fe);
     qaRun(lib, libRepo, libFold, "run-lib-1", "RUNNING");
 
     releaseRequests.onBranchMoved(svcRepo, "work", freshSha());
@@ -726,7 +670,7 @@ public class UpstreamInFlightGateTest {
     qaRun(lib, libRepo, libFold, "run-lib-1", "FAILED");
     awaitPreRuns(svc, List.of("DONE", "PENDING", "DONE"));
     assertEquals(second, qaAnnouncedShaOf(svc));
-    assertEquals(1, heldCancels(svc), cancellations.calls().toString());
+    assertEquals(0, heldCancels(svc), cancellations.calls().toString());
   }
 
   private long heldCancels(String id) {
@@ -736,9 +680,9 @@ public class UpstreamInFlightGateTest {
         .count();
   }
 
-  private String qaInterruptedByOf(String id) {
+  private String qaInterruptedShaOf(String id) {
     return QuarkusTransaction.requiringNew()
-        .call(() -> ReleaseRequest.<ReleaseRequest>findById(id).qaInterruptedBy);
+        .call(() -> ReleaseRequest.<ReleaseRequest>findById(id).qaInterruptedSha);
   }
 
   /** Both bodies started together on threads of their own; rethrows the first failure. */
@@ -763,28 +707,6 @@ public class UpstreamInFlightGateTest {
     } finally {
       pool.shutdownNow();
     }
-  }
-
-  /** Waits until {@code expected} HELD_BY_PRE_RUN_GATE cancellations name {@code id}. */
-  private void awaitHeldCancels(String id, int expected) {
-    long deadline = System.currentTimeMillis() + 10_000;
-    while (System.currentTimeMillis() < deadline) {
-      long held =
-          cancellations.calls().stream()
-              .filter(call -> id.equals(call.releaseRequestId()))
-              .filter(call -> QaRunCancellations.HELD_BY_PRE_RUN_GATE.equals(call.reason()))
-              .count();
-      if (held == expected) {
-        return;
-      }
-      try {
-        Thread.sleep(50);
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        fail("interrupted");
-      }
-    }
-    fail("request " + id + " was cancelled " + cancellations.calls() + ", never " + expected + " held");
   }
 
   // -----------------------------------------------------------------------------------------
