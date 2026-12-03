@@ -21,13 +21,20 @@ public class ReleaseRequestSourceMovedAnnouncer implements ReleaseRequestSourceM
 
   @Inject QitsEventBus bus;
 
+  @Inject UserNames names;
+
   @Override
   public void onSourceMoved(SourceMove move) {
-    bus.publish(event(move));
+    bus.publish(event(move, names));
   }
 
   /** The event for one move — package-visible so a test reads the real mapping. */
   static ReleaseRequestSourceMoved event(SourceMove move) {
+    return event(move, UserNames.NONE);
+  }
+
+  /** The event with {@code movedByName}, the readable twin of {@code movedBy} (qits-2952). */
+  static ReleaseRequestSourceMoved event(SourceMove move, UserNames names) {
     return new ReleaseRequestSourceMoved(
         null,
         move.projectId(),
@@ -40,6 +47,7 @@ public class ReleaseRequestSourceMovedAnnouncer implements ReleaseRequestSourceM
         move.toQualifiedId(),
         move.minted(),
         move.movedBy(),
+        names.orNull(move.movedBy()),
         move.reason(),
         move.movedAt());
   }

@@ -23,9 +23,11 @@ public class EntityBlockAnnouncer implements BlockAnnouncer {
 
   @Inject QitsEventBus bus;
 
+  @Inject UserNames names;
+
   @Override
   public void onBlockChanged(BlockChange change) {
-    publish(event(change));
+    publish(event(change, names));
   }
 
   /** The bus half. Overridden by the suite's recording double, and by nothing else. */
@@ -34,6 +36,11 @@ public class EntityBlockAnnouncer implements BlockAnnouncer {
   }
 
   static EntityBlockChanged event(BlockChange change) {
+    return event(change, UserNames.NONE);
+  }
+
+  /** The event with {@code changedByName}, the readable twin of {@code changedBy} (qits-2952). */
+  static EntityBlockChanged event(BlockChange change, UserNames names) {
     return new EntityBlockChanged(
         null,
         change.entityId(),
@@ -45,6 +52,7 @@ public class EntityBlockAnnouncer implements BlockAnnouncer {
         change.blocked(),
         change.reason(),
         change.changedBy(),
+        names.orNull(change.changedBy()),
         change.changedAt());
   }
 }

@@ -18,10 +18,12 @@ import java.util.UUID;
  * it ({@code release_request_approval_notice}).
  *
  * <p>Payload {@code {releaseRequestId, releaseRequestQualifiedId, projectId, repoId, repoName,
- * mergedSha, requirementId, reason, admits[], excludesAuthors, authors[], state, changedAt}};
+ * mergedSha, requirementId, reason, admits[], excludesAuthors, authors[], authorNames[], state, changedAt}};
  * {@code changedAt} is the envelope's {@code occurredAt}; a null field is an absent key. {@code
  * admits} are approval roles rendered ({@code person}, {@code agent}, {@code agent@<slug>}); {@code
- * authors} the principals that added the request's branch sources. Pinned by {@code
+ * authors} the principals that added the request's branch sources, and {@code authorNames} their
+ * readable twins (qits-2952) in the same order: a person's username, an agent's or a service's own
+ * name unchanged, an author whose name could not be had left out. Pinned by {@code
  * ApprovalRequirementChangedContractTest}; registered in {@link EventWireReflection}. A local record,
  * like every event this service publishes: a consumer decodes it into a record of its own.
  */
@@ -38,6 +40,7 @@ public record ApprovalRequirementChanged(
     List<String> admits,
     boolean excludesAuthors,
     List<String> authors,
+    List<String> authorNames,
     String state,
     Instant changedAt)
     implements QitsEvent {
@@ -48,6 +51,27 @@ public record ApprovalRequirementChanged(
     }
     admits = admits == null ? List.of() : List.copyOf(admits);
     authors = authors == null ? List.of() : List.copyOf(authors);
+  }
+
+  /** The shape before the readable twins (qits-2952): {@code authorNames} left out. */
+  public ApprovalRequirementChanged(
+      UUID eventId,
+      String releaseRequestId,
+      String releaseRequestQualifiedId,
+      String projectId,
+      String repoId,
+      String repoName,
+      String mergedSha,
+      String requirementId,
+      String reason,
+      List<String> admits,
+      boolean excludesAuthors,
+      List<String> authors,
+      String state,
+      Instant changedAt) {
+    this(
+        eventId, releaseRequestId, releaseRequestQualifiedId, projectId, repoId, repoName,
+        mergedSha, requirementId, reason, admits, excludesAuthors, authors, null, state, changedAt);
   }
 
   @Override

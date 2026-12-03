@@ -178,6 +178,10 @@ class WorkCommentNotificationTest {
     assertEquals(ticket.number, event.number());
     assertEquals("alice", event.changedBy());
     assertEquals(List.of("desk", "bob"), event.mentions());
+    // The readable twins (qits-2952): the item's qualified id, and a principal that is no account
+    // id passes through as its own name.
+    assertEquals(projectId + "-" + ticket.number, event.qualifiedId());
+    assertEquals("alice", event.changedByName());
   }
 
   @Test

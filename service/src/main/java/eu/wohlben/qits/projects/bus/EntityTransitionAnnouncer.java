@@ -1,15 +1,22 @@
 package eu.wohlben.qits.projects.bus;
 
+import eu.wohlben.qits.entities.control.EntityQualifier;
 import eu.wohlben.qits.entities.control.TransitionAnnouncer;
 import eu.wohlben.qits.entities.control.TransitionedEntity;
 import eu.wohlben.qits.entities.entity.Archetype;
+import eu.wohlben.qits.entities.entity.WorkEntity;
 import eu.wohlben.qits.projects.api.AgentEntitySignals;
 import eu.wohlben.qits.eventstream.QitsEventBus;
 import io.quarkus.arc.DefaultBean;
+import io.quarkus.narayana.jta.QuarkusTransaction;
+import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.jboss.logging.Logger;
 
 /**
@@ -61,10 +68,14 @@ public class EntityTransitionAnnouncer implements TransitionAnnouncer {
   /** The agents working each moved ticket and epic — see the class javadoc. */
   @Inject AgentEntitySignals agents;
 
+  @Inject UserNames names;
+
+  @Inject Instance<EntityQualifier> qualifier;
+
   @Override
   public void onEntitiesTransitioned(List<TransitionedEntity> entities, Instant transitionedAt) {
     try {
-      publish(event(entities, transitionedAt));
+      publish(withTwins(event(entities, transitionedAt)));
     } finally {
       signal(entities);
     }
@@ -99,6 +110,65 @@ public class EntityTransitionAnnouncer implements TransitionAnnouncer {
   static EntityTransitioned event(List<TransitionedEntity> entities, Instant transitionedAt) {
     return new EntityTransitioned(
         entities.stream().map(EntityTransitionAnnouncer::wire).toList(), transitionedAt);
+  }
+
+  /**
+   * {@code event} with each entry's readable twins (qits-2952): {@code qualifiedId}, {@code
+   * parentQualifiedId} and {@code changedByName}. Read after the transition committed, each in its
+   * own read; a twin that cannot be had is left out, and a failure here costs the twins, never the
+   * event.
+   */
+  EntityTransitioned withTwins(EntityTransitioned event) {
+    try {
+      Map<String, Long> numbers = new HashMap<>();
+      event.entities().forEach(entity -> numbers.put(entity.entityId(), entity.number()));
+      List<EntityTransitioned.Entity> twinned = new ArrayList<>();
+      for (EntityTransitioned.Entity entity : event.entities()) {
+        String parentQualifiedId = null;
+        if (entity.parentId() != null) {
+          Long parentNumber = numbers.get(entity.parentId());
+          if (parentNumber == null) {
+            parentNumber = numberOf(entity.parentId());
+          }
+          if (parentNumber != null) {
+            // A parent is always in its child's project: a reparent across projects is refused.
+            parentQualifiedId = qualifiedId(entity.projectId(), parentNumber);
+          }
+        }
+        twinned.add(
+            entity.withTwins(
+                qualifiedId(entity.projectId(), entity.number()),
+                parentQualifiedId,
+                names.orNull(entity.changedBy())));
+      }
+      return new EntityTransitioned(event.eventId(), twinned, event.transitionedAt());
+    } catch (RuntimeException e) {
+      LOG.debugf(e, "No readable twins for the transition %s", event.eventId());
+      return event;
+    }
+  }
+
+  private String qualifiedId(String projectId, long number) {
+    if (projectId == null || qualifier.isUnsatisfied()) {
+      return null;
+    }
+    WorkEntity probe = new WorkEntity();
+    probe.projectId = projectId;
+    probe.number = number;
+    try {
+      return qualifier.get().qualifiedId(probe);
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  private static Long numberOf(String entityId) {
+    try {
+      WorkEntity row = QuarkusTransaction.requiringNew().call(() -> WorkEntity.findById(entityId));
+      return row == null ? null : row.number;
+    } catch (RuntimeException e) {
+      return null;
+    }
   }
 
   /**

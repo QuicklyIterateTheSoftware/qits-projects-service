@@ -7,6 +7,8 @@ import eu.wohlben.qits.projects.contracts.consumer.ConsumerRow.Trigger;
 import eu.wohlben.qits.projects.idphost.IdpClients;
 import eu.wohlben.qits.projects.idphost.IdpSessionIntrospection;
 import eu.wohlben.qits.projects.idphost.IdpTokens;
+import eu.wohlben.qits.projects.idphost.IdpUserNames;
+import eu.wohlben.qits.projects.targethost.SystemBearer;
 import eu.wohlben.qits.projects.refinementhost.LegacyRefinementContainers;
 import java.io.IOException;
 import java.io.InputStream;
@@ -222,8 +224,46 @@ final class IdpContract {
     assertNotNull(((RsaJsonWebKey) key).getRsaPublicKey().getModulus());
   }
 
+  /** The qits-idp state that records a {@code qits:system} bearer listing the people (qits-2999). */
+  static final String A_PERSON_LISTED_BY_A_SERVICE_CLIENT =
+      "a person, listed by a service client calling with its bearer";
+
+  /**
+   * The people's names (qits-2952): the readable twin an announcement carries beside a person's
+   * principal, through the real {@link IdpUserNames} with the state's bearer as this service's own.
+   */
+  private static void userNames(String base, Map<String, String> p) {
+    JsonNode person =
+        ConsumerGoldenMasters.classpath()
+            .find(APP, A_PERSON_LISTED_BY_A_SERVICE_CLIENT, "listUserSubjects")
+            .orElseThrow()
+            .body()
+            .get(0);
+    SystemBearer bearer = () -> Optional.of(p.get("authorization"));
+    IdpUserNames names =
+        Fields.with(
+            new IdpUserNames(RowClients.clients()),
+            "objectMapper", new ObjectMapper(),
+            "bearer", bearer,
+            "authServerUrl", base + "/idp");
+    assertEquals(
+        Optional.of(person.path("username").asText()),
+        names.of(person.path("subject").asText()));
+  }
+
   static final List<ConsumerRow> ROWS =
       List.of(
+          row(
+              "listUserSubjects",
+              A_PERSON_LISTED_BY_A_SERVICE_CLIENT,
+              "GET",
+              "/idp/api/user-subjects",
+              null,
+              List.of("$[*].subject", "$[*].username"),
+              200,
+              Trigger.operation("addWorkComment"),
+              IdpContract::userNames,
+              "GET /idp/api/user-subjects answering 200 with a root array of subject and username"),
           new ConsumerRow(
                   PROVIDER,
                   APP,

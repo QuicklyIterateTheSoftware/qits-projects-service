@@ -27,6 +27,8 @@ import java.util.UUID;
  * @param reason the stated blocker of a block; the stated reason of an unblock, absent when none was
  *     given; {@code cleared by transition to <STATUS>} when a transition cleared it
  * @param changedBy the principal that made the change
+ * @param changedByName the readable twin of {@code changedBy} (qits-2952): a person's username, an
+ *     agent's or a service's own name unchanged; absent when qits-idp could not be asked
  * @param changedAt when the change committed
  */
 public record EntityBlockChanged(
@@ -40,6 +42,7 @@ public record EntityBlockChanged(
     boolean blocked,
     String reason,
     String changedBy,
+    String changedByName,
     Instant changedAt)
     implements QitsEvent {
 
@@ -47,6 +50,24 @@ public record EntityBlockChanged(
     if (eventId == null) {
       eventId = Ids.newId();
     }
+  }
+
+  /** The shape before the readable twins (qits-2952): {@code changedByName} left out. */
+  public EntityBlockChanged(
+      UUID eventId,
+      String entityId,
+      String projectId,
+      String archetype,
+      long number,
+      String qualifiedId,
+      String status,
+      boolean blocked,
+      String reason,
+      String changedBy,
+      Instant changedAt) {
+    this(
+        eventId, entityId, projectId, archetype, number, qualifiedId, status, blocked, reason,
+        changedBy, null, changedAt);
   }
 
   @Override

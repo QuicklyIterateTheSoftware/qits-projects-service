@@ -43,6 +43,32 @@ public class ApprovalRequirementChangedContractTest {
             AT));
   }
 
+  /**
+   * The readable twins (qits-2952): each author's name in {@code authors}' order, a person's account
+   * id as their username, a client id unchanged, and an author with no name left out.
+   */
+  @Test
+  public void theAuthorsAreNamedInTheirOrder() {
+    String person = "0e6b4f39-6f0e-4a55-9a1e-0c3a1e7c2a11";
+    String unknown = "0e6b4f39-6f0e-4a55-9a1e-0c3a1e7c2a22";
+    UserNames names =
+        principal ->
+            principal.equals(person)
+                ? java.util.Optional.of("anna")
+                : principal.equals(unknown)
+                    ? java.util.Optional.empty()
+                    : java.util.Optional.of(principal);
+    ApprovalRequirementChanged named =
+        ApprovalRequirementChangedAnnouncer.event(
+            new ApprovalRequirementAnnouncer.RequirementChange(
+                "rr-1", "qits-landing-app-rr-9", "p-1", "r-1", "qits-landing-app", "abc123",
+                "artifact-declarations", "reason", List.of("person"), true,
+                List.of("tok-project-agent-qits-developer", unknown, person), "OPEN", AT),
+            names);
+    assertEquals(List.of("tok-project-agent-qits-developer", "anna"), named.authorNames());
+    assertEquals(null, opened().authorNames(), "no names at all: the field is left out");
+  }
+
   @Test
   public void theSignatureIsApprovalRequirementChangedAndOccurredAtIsChangedAt() {
     assertEquals("ApprovalRequirementChanged", opened().signature());
@@ -102,6 +128,7 @@ public class ApprovalRequirementChangedContractTest {
             "admits",
             "excludesAuthors",
             "authors",
+            "authorNames",
             "state",
             "changedAt"),
         components);

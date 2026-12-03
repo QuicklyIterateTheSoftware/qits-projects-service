@@ -5,6 +5,8 @@ import eu.wohlben.qits.projects.control.ApprovalRequirementAnnouncer;
 import io.quarkus.arc.DefaultBean;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * {@link ApprovalRequirementAnnouncer} onto the bus as {@link ApprovalRequirementChanged}. {@code
@@ -17,12 +19,29 @@ public class ApprovalRequirementChangedAnnouncer implements ApprovalRequirementA
 
   @Inject QitsEventBus bus;
 
+  @Inject UserNames names;
+
   @Override
   public void onRequirementChanged(RequirementChange change) {
-    bus.publish(event(change));
+    bus.publish(event(change, names));
   }
 
   static ApprovalRequirementChanged event(RequirementChange change) {
+    return event(change, UserNames.NONE);
+  }
+
+  /**
+   * The event with {@code authorNames} (qits-2952): each author's readable name, in {@code authors}'
+   * order; an author whose name could not be had is left out of it, and the field when none could.
+   */
+  static ApprovalRequirementChanged event(RequirementChange change, UserNames names) {
+    List<String> authorNames =
+        change.authors() == null
+            ? null
+            : change.authors().stream().map(names::orNull).filter(Objects::nonNull).toList();
+    if (authorNames != null && authorNames.isEmpty()) {
+      authorNames = null;
+    }
     return new ApprovalRequirementChanged(
         null,
         change.releaseRequestId(),
@@ -36,6 +55,7 @@ public class ApprovalRequirementChangedAnnouncer implements ApprovalRequirementA
         change.admits(),
         change.excludesAuthors(),
         change.authors(),
+        authorNames,
         change.state(),
         change.changedAt());
   }

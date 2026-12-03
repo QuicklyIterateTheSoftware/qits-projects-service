@@ -126,7 +126,10 @@ public class EntityTransitionedContractTest {
             "status",
             "statusBefore",
             "changedBy",
-            "number"),
+            "number",
+            "qualifiedId",
+            "parentQualifiedId",
+            "changedByName"),
         componentNames(EntityTransitioned.Entity.class));
     for (Class<?> record : List.of(EntityTransitioned.class, EntityTransitioned.Entity.class)) {
       for (String envelopeWord : List.of("signature", "name", "occurredAt")) {

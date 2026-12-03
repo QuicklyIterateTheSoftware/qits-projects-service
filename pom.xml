@@ -283,7 +283,7 @@
         <qits.maintenance-golden-masters.version>2026.1201.193959</qits.maintenance-golden-masters.version>
         <qits.events-golden-masters.version>2026.1201.102620</qits.events-golden-masters.version>
         <qits.ci-golden-masters.version>2026.1119.60052</qits.ci-golden-masters.version>
-        <qits.idp-golden-masters.version>2026.1127.193523</qits.idp-golden-masters.version>
+        <qits.idp-golden-masters.version>2026.1202.215958</qits.idp-golden-masters.version>
         <qits.deployments-golden-masters.version>2026.1128.140256</qits.deployments-golden-masters.version>
         <qits.containers-golden-masters.version>2026.1114.40637</qits.containers-golden-masters.version>
         <qits.projects-daemon-golden-masters.version>2026.1129.204100</qits.projects-daemon-golden-masters.version>
