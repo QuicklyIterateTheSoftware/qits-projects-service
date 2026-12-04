@@ -32,4 +32,25 @@ public interface UserNames {
       return null;
     }
   }
+
+  /**
+   * A caller's display name made readable (qits-2952): {@code displayName} is what {@code
+   * CallerDisplayName} read off the bearer, which falls back to the bare principal when the token
+   * carries neither {@code name} nor {@code preferred_username} — and for a person that principal
+   * is their qits-idp account id, a UUID. Such a fallback (null, blank, {@code someone}, or the
+   * principal itself) is answered with {@link #orNull}'s name, and {@code displayName} only when
+   * none can be had; a real name claim is kept as it is.
+   */
+  default String displayName(String displayName, String principal) {
+    boolean fellBack =
+        displayName == null
+            || displayName.isBlank()
+            || "someone".equals(displayName)
+            || displayName.equals(principal);
+    if (!fellBack || principal == null || principal.isBlank()) {
+      return displayName;
+    }
+    String name = orNull(principal);
+    return name == null ? displayName : name;
+  }
 }

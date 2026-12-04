@@ -25,7 +25,8 @@ import java.util.UUID;
  * @param title the item's title
  * @param author who the comment is by: the principal, or the agent's id for an agent's comment
  * @param authorName who the comment is by, for a person to read (qits-2518): the token's {@code
- *     name}, else its {@code preferred_username}, else the principal
+ *     name}, else its {@code preferred_username}, else the principal — a person's bare account id
+ *     there being replaced by their qits-idp username (qits-2952)
  * @param authorAgentOf for an agent's comment, the qualified id of the agent's work item; else absent
  * @param changedBy the principal that wrote it — the audit name, and what the desk triggers compare
  *     with the desk's own subjects
