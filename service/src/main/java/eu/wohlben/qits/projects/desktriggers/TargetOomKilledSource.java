@@ -2,6 +2,7 @@ package eu.wohlben.qits.projects.desktriggers;
 
 import eu.wohlben.qits.eventstream.control.CanonicalJson;
 import eu.wohlben.qits.eventstream.control.EventFrame;
+import eu.wohlben.qits.projects.entity.Project;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -19,9 +20,9 @@ import java.util.stream.Collectors;
  * <p>Reads qits-system's {@code TargetOomKilled}, published when the counter a target's runner
  * reports rose — {@code nodeOomKills}, the node's cgroup tree's own, else {@code kernelOomKills},
  * the physical host's — carrying by how much ({@code delta}) and the projects whose leases occupied
- * the target then ({@code projectIds}). It qualifies one trigger per named project; the listener's
- * shared rules drop a project with delivery off. Nothing the desk did causes an OOM kill, so there
- * is no principal, and the cause {@code oom <target id8>} can never equal a desk subject.
+ * the target then ({@code projectIds}, each a UUID or a slug, qits-3077). It qualifies one
+ * trigger per named project; the listener's shared rules drop a project with delivery off. Nothing
+ * the desk did causes an OOM kill, so there is no principal, and the cause {@code oom <target id8>} can never equal a desk subject.
  *
  * <p>The line reads {@code - target ws-proof: the out-of-memory killer killed 3 processes (node
  * counter 292 → 295)}: {@code item_ref} is {@code target <name>} (the target's id when it has no
@@ -99,6 +100,7 @@ public class TargetOomKilledSource implements DeskTriggerSource {
     return killed.projectIds().stream()
         .filter(Objects::nonNull)
         .filter(projectId -> !projectId.isBlank())
+        .map(TargetOomKilledSource::canonical)
         .distinct()
         .map(
             projectId ->
@@ -115,7 +117,20 @@ public class TargetOomKilledSource implements DeskTriggerSource {
         .toList();
   }
 
-  /** The line's event id: one per bus event and project, so a fan-out is one line per project. */
+  /**
+   * The project's UUID whether {@code projectIds[]} names it by UUID or by slug (qits-3077), so
+   * {@link #oomKey} and the window are keyed alike for both; an unknown one as written, for the
+   * listener to drop.
+   */
+  private static String canonical(String projectId) {
+    Project project = DeskTriggerProjects.resolve(projectId);
+    return project == null ? projectId : project.id;
+  }
+
+  /**
+   * The line's event id: one per bus event and project, so a fan-out is one line per project.
+   * {@code projectId} is the project's UUID ({@link #canonical}), never its slug.
+   */
   static UUID oomKey(UUID eventId, String projectId) {
     return UUID.nameUUIDFromBytes(
         (ID + "|" + eventId + "|" + projectId).getBytes(StandardCharsets.UTF_8));

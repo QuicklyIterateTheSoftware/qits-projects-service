@@ -40,7 +40,9 @@ import org.jboss.logging.Logger;
  *       session_token_subject}, {@code token_subject}). The desk moving a ticket to VERIFIED does not
  *       need telling that it did. A delivery token re-minted since the event leaves its old subject
  *       unmatched; toggling the loop is rare and the cost is one redundant line.
- *   <li><b>A project this service does not know</b>, which no window could reference anyway.
+ *   <li><b>A project this service does not know</b>, which no window could reference anyway. An
+ *       event may name its project by UUID or by slug (qits-3077); either finds it, and the
+ *       trigger is admitted under the UUID.
  * </ul>
  *
  * <p>The first two are not applied to a source that {@linkplain DeskTriggerSource#requestedByDesk()
@@ -138,9 +140,10 @@ public class DeskTriggerListener implements QitsDurableEventListener {
                   continue;
                 }
                 for (DeskTrigger trigger : triggers) {
-                  if (admissible(source, trigger)) {
+                  DeskTrigger admitted = admissible(source, trigger);
+                  if (admitted != null) {
                     windows.admit(
-                        trigger.projectId(), source.id(), trigger, now, source.requestedByDesk());
+                        admitted.projectId(), source.id(), admitted, now, source.requestedByDesk());
                   }
                 }
               }
@@ -150,34 +153,37 @@ public class DeskTriggerListener implements QitsDurableEventListener {
   /**
    * The drops of the class javadoc; inside the caller's {@code projects} transaction. The sweep
    * applies them to what a source's {@link DeskTriggerSource#scan} finds, too.
+   *
+   * @return the trigger to admit, naming its project by UUID whichever form it named it by — the
+   *     project's UUID or its slug (qits-3077, {@link DeskTriggerProjects}) — so both land in the
+   *     one window; null when it is dropped
    */
-  static boolean admissible(DeskTriggerSource source, DeskTrigger trigger) {
-    Project project =
-        trigger.projectId() == null ? null : Project.findById(trigger.projectId());
+  static DeskTrigger admissible(DeskTriggerSource source, DeskTrigger trigger) {
+    Project project = DeskTriggerProjects.resolve(trigger.projectId());
     if (project == null) {
       LOG.debugf(
           "%s trigger %s names no known project (%s); dropped",
           source.id(), trigger.itemRef(), trigger.projectId());
-      return false;
+      return null;
     }
     if (source.requestedByDesk()) {
       // The desk asked for this itself: the class javadoc's first two drops do not apply.
-      return true;
+      return trigger.withProjectId(project.id);
     }
     if (!project.deliveryEnabled) {
       LOG.debugf(
           "%s trigger %s: project %s has delivery off; dropped",
           source.id(), trigger.itemRef(), project.id);
-      return false;
+      return null;
     }
     FrontDesk desk = FrontDesk.findById(project.id);
     if (desk != null && trigger.principal() != null && causedBy(desk, trigger.principal())) {
       LOG.debugf(
           "%s trigger %s was caused by the desk of project %s itself; dropped",
           source.id(), trigger.itemRef(), project.id);
-      return false;
+      return null;
     }
-    return true;
+    return trigger.withProjectId(project.id);
   }
 
   private static boolean causedBy(FrontDesk desk, String cause) {

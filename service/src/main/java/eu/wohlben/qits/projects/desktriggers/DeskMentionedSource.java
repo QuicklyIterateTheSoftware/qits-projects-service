@@ -50,7 +50,7 @@ public class DeskMentionedSource implements DeskTriggerSource {
     if (!commented.mentions().contains(DESK) || commented.projectId() == null) {
       return List.of();
     }
-    Project project = Project.findById(commented.projectId());
+    Project project = DeskTriggerProjects.resolve(commented.projectId());
     if (project == null || project.slug == null) {
       return List.of();
     }
@@ -58,7 +58,7 @@ public class DeskMentionedSource implements DeskTriggerSource {
         commented.commentedAt() == null ? frame.occurredAt() : commented.commentedAt();
     return List.of(
         new DeskTrigger(
-            commented.projectId(),
+            project.id,
             project.slug + "-" + commented.number(),
             commented.entityId(),
             cause(commented.commentId()),

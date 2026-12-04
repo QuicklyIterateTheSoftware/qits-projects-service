@@ -208,8 +208,9 @@ public class DeskTriggerSweep {
   /** What {@code source} finds due by time, admitted under the listener's drops. */
   private void scan(DeskTriggerSource source, Instant now) {
     for (DeskTrigger trigger : source.scan(now)) {
-      if (DeskTriggerListener.admissible(source, trigger)) {
-        windows.admit(trigger.projectId(), source.id(), trigger, now, source.requestedByDesk());
+      DeskTrigger admitted = DeskTriggerListener.admissible(source, trigger);
+      if (admitted != null) {
+        windows.admit(admitted.projectId(), source.id(), admitted, now, source.requestedByDesk());
       }
     }
   }

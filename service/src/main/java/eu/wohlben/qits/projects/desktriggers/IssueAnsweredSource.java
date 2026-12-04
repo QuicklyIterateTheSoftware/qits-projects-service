@@ -62,13 +62,13 @@ public class IssueAnsweredSource implements DeskTriggerSource {
           || entity.projectId() == null) {
         continue;
       }
-      Project project = Project.findById(entity.projectId());
+      Project project = DeskTriggerProjects.resolve(entity.projectId());
       if (project == null || project.slug == null) {
         continue;
       }
       triggers.add(
           new DeskTrigger(
-              entity.projectId(),
+              project.id,
               project.slug + "-" + entity.number(),
               entity.entityId(),
               entity.changedBy(),
@@ -86,13 +86,13 @@ public class IssueAnsweredSource implements DeskTriggerSource {
         || commented.projectId() == null) {
       return List.of();
     }
-    Project project = Project.findById(commented.projectId());
+    Project project = DeskTriggerProjects.resolve(commented.projectId());
     if (project == null || project.slug == null) {
       return List.of();
     }
     return List.of(
         new DeskTrigger(
-            commented.projectId(),
+            project.id,
             project.slug + "-" + commented.number(),
             commented.entityId(),
             DeskMentionedSource.cause(commented.commentId()),

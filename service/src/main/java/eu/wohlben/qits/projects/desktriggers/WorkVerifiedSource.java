@@ -61,13 +61,13 @@ public class WorkVerifiedSource implements DeskTriggerSource {
       }
       // The qualified id the desk types into `qits work`; the event carries the number, not the
       // project's slug.
-      Project project = Project.findById(entity.projectId());
+      Project project = DeskTriggerProjects.resolve(entity.projectId());
       if (project == null || project.slug == null) {
         continue;
       }
       triggers.add(
           new DeskTrigger(
-              entity.projectId(),
+              project.id,
               project.slug + "-" + entity.number(),
               entity.entityId(),
               entity.changedBy(),

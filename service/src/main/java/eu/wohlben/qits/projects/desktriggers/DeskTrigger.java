@@ -7,7 +7,8 @@ import java.util.UUID;
  * <b>One thing a project's delivery desk should hear about</b> (epic qits-1604), as a {@link
  * DeskTriggerSource} read it off a bus event — before the listener has decided whether to admit it.
  *
- * @param projectId the project whose desk is to be told
+ * @param projectId the project whose desk is to be told: its UUID or, as an event may name it, its
+ *     slug (qits-3077); the listener rewrites it to the UUID before anything is keyed on it
  * @param itemRef what the desk is shown: the qualified id ({@code qits-1580}, {@code
  *     qits-qits-rr-201}), the handle every {@code qits} command takes
  * @param itemId the item's own id, for a reader of the row; not shown to the desk
@@ -44,5 +45,13 @@ public record DeskTrigger(
       UUID eventId,
       Instant occurredAt) {
     this(projectId, itemRef, itemId, cause, label, eventId, occurredAt, null, cause);
+  }
+
+  /** This trigger naming its project by {@code projectId} (qits-3077: the UUID, never the slug). */
+  public DeskTrigger withProjectId(String projectId) {
+    return projectId.equals(this.projectId)
+        ? this
+        : new DeskTrigger(
+            projectId, itemRef, itemId, cause, label, eventId, occurredAt, commentId, principal);
   }
 }
