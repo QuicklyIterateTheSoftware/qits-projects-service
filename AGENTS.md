@@ -3490,7 +3490,9 @@ listener's drops; the source makes them idempotent itself). Eleven ship:
 (`WorkEntityDoors.addComment`) after the write: the item, its root work item (`rootEntityId`,
 `auditRootOf` — the epic of a feature or task, the item itself otherwise), its author and the
 author's display name (`authorName`, `entities/api/CallerDisplayName`: the token's `name`, else
-`preferred_username`, else the principal), `changedBy` and the body's `@names` (`mentions`, lower
+`preferred_username`, else the principal — and where that fallback is a person's bare account id,
+their qits-idp username, `UserNames.displayName`, qits-2952; `EntityAssigned.changedByName` takes
+the same rule), `changedBy` and the body's `@names` (`mentions`, lower
 case), never the body. In-service thread writers announce nothing.
 
 `EntityAssigned` (qits-2518) is published by `bus/EntityAssignAnnouncer` over the `entities` port

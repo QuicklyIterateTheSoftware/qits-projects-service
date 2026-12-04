@@ -17,6 +17,7 @@ import jakarta.inject.Inject;
  * AssignerNames} ({@code entities/api/CallerAssignerNames}): {@code "<qualified id>'s agent"} for a
  * workspace agent's bearer whose work item resolves, as a comment's author reads (qits-1448); the
  * caller's display name for any other request by {@code changedBy}; {@code changedBy} otherwise.
+ * Where that is a person's bare account id, the event carries their username instead (qits-2952).
  *
  * <p>{@code @DefaultBean}, like every announcer here: the suite's {@code
  * RecordingEntityAssignAnnouncer} overrides {@link #publish} alone, so no test reaches the bus.
@@ -27,9 +28,11 @@ public class EntityAssignAnnouncer implements AssigneeAnnouncer {
 
   @Inject QitsEventBus bus;
 
+  @Inject UserNames names;
+
   @Override
   public void onAssigneeChanged(AssigneeChange change) {
-    publish(event(change));
+    publish(event(change, names));
   }
 
   /** The bus half. Overridden by the suite's recording double, and by nothing else. */
@@ -38,6 +41,16 @@ public class EntityAssignAnnouncer implements AssigneeAnnouncer {
   }
 
   static EntityAssigned event(AssigneeChange change) {
+    return event(change, UserNames.NONE);
+  }
+
+  /**
+   * The event with {@code changedByName} made readable (qits-2952): where the display name fell back
+   * to the principal, a person's account id, it is that person's username ({@link
+   * UserNames#displayName}).
+   */
+  static EntityAssigned event(AssigneeChange change, UserNames names) {
+    String changedByName = names.displayName(change.changedByName(), change.changedBy());
     return new EntityAssigned(
         null,
         change.entityId(),
@@ -51,7 +64,7 @@ public class EntityAssignAnnouncer implements AssigneeAnnouncer {
         change.previousAssignee(),
         change.claimed(),
         change.changedBy(),
-        change.changedByName() == null ? change.changedBy() : change.changedByName(),
+        changedByName == null ? change.changedBy() : changedByName,
         change.changedAt());
   }
 }

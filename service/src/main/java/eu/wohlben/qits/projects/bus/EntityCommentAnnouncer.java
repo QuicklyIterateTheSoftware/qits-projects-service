@@ -42,7 +42,8 @@ public class EntityCommentAnnouncer {
 
   /**
    * @param rootEntityId the entity's root work item ({@code WorkEntityService.auditRootOf})
-   * @param authorName the author's display name ({@code CallerDisplayName})
+   * @param authorName the author's display name ({@code CallerDisplayName}); where that fell back
+   *     to the principal, a person's account id, the event names them by username (qits-2952)
    */
   public void onCommented(
       WorkEntity entity,
@@ -55,7 +56,7 @@ public class EntityCommentAnnouncer {
             entity,
             rootEntityId,
             comment,
-            authorName,
+            names.displayName(authorName, changedBy),
             changedBy,
             qualifiedId(entity),
             names.orNull(changedBy)));
