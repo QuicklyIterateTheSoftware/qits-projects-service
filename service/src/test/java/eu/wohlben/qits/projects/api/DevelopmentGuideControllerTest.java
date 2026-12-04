@@ -220,6 +220,17 @@ public class DevelopmentGuideControllerTest {
     assertFalse(markdown.contains("# Development flow"), "a workstation gets no agent flow");
   }
 
+  /** qits-3131: a Go service on Postgres uses sqlc on pgx; every variant says so. */
+  @Test
+  public void everyVariantNamesSqlcAsTheGoDataLayer() {
+    for (String variant : DevelopmentGuideDefaults.VARIANTS) {
+      String markdown = read(variant).getString("markdown");
+      assertTrue(markdown.contains("## Go services on Postgres"), variant);
+      assertTrue(markdown.contains("sqlc generate"), variant);
+      assertTrue(markdown.contains("sql_package: pgx/v5"), variant);
+    }
+  }
+
   @Test
   public void theAgentVariantIsItsBriefThenTheFlow() {
     String markdown = read("agent").getString("markdown");
@@ -475,7 +486,8 @@ public class DevelopmentGuideControllerTest {
             DevelopmentGuideDefaults.QITS_1816_PREVIOUS_DEVELOPMENT_FLOW,
             DevelopmentGuideDefaults.QITS_706_PREVIOUS_DEVELOPMENT_FLOW,
             DevelopmentGuideDefaults.QITS_1899_PREVIOUS_DEVELOPMENT_FLOW,
-            DevelopmentGuideDefaults.QITS_1960_PREVIOUS_DEVELOPMENT_FLOW),
+            DevelopmentGuideDefaults.QITS_1960_PREVIOUS_DEVELOPMENT_FLOW,
+            DevelopmentGuideDefaults.QITS_3131_PREVIOUS_DEVELOPMENT_FLOW),
         DevelopmentGuideDefaults.PREVIOUS.get(DevelopmentGuideDefaults.FLOW_KEY),
         "an unedited flow part rolls forward to the new text");
     assertTrue(
@@ -560,7 +572,8 @@ public class DevelopmentGuideControllerTest {
     for (String previous : DevelopmentGuideDefaults.PREVIOUS.get(DevelopmentGuideDefaults.FLOW_KEY)) {
       if (previous.equals(DevelopmentGuideDefaults.QITS_706_PREVIOUS_DEVELOPMENT_FLOW)
           || previous.equals(DevelopmentGuideDefaults.QITS_1899_PREVIOUS_DEVELOPMENT_FLOW)
-          || previous.equals(DevelopmentGuideDefaults.QITS_1960_PREVIOUS_DEVELOPMENT_FLOW)) {
+          || previous.equals(DevelopmentGuideDefaults.QITS_1960_PREVIOUS_DEVELOPMENT_FLOW)
+          || previous.equals(DevelopmentGuideDefaults.QITS_3131_PREVIOUS_DEVELOPMENT_FLOW)) {
         continue; // shipped after qits-1816, so it carries qits-1816's paragraph by right
       }
       assertFalse(previous.contains("A red automation"), "a previous text was rewritten");
@@ -690,7 +703,8 @@ public class DevelopmentGuideControllerTest {
         List.of(
             DevelopmentGuideDefaults.QITS_1679_WORKSTATION_GUIDE,
             DevelopmentGuideDefaults.QITS_1724_PREVIOUS_WORKSTATION_GUIDE,
-            DevelopmentGuideDefaults.QITS_2082_PREVIOUS_WORKSTATION_GUIDE),
+            DevelopmentGuideDefaults.QITS_2082_PREVIOUS_WORKSTATION_GUIDE,
+            DevelopmentGuideDefaults.QITS_3131_PREVIOUS_WORKSTATION_GUIDE),
         DevelopmentGuideDefaults.PREVIOUS.get(DevelopmentGuideDefaults.key("workstation")),
         "an unedited workstation part rolls forward to the new text");
   }
