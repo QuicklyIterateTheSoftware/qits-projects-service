@@ -51,10 +51,13 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  * turned on hears of a stall only once it has lasted a threshold in the desk's own time.
  *
  * <p>A stall older than {@code qits.projects.desk-triggers.stall.max-age} (7d) is not reported: it
- * has been seen. <b>Once per stall:</b> a line's event id is a name-based UUID of (request, state,
- * fold, arm) ({@link #stallKey}), the arm being the instant the stall is counted from — {@code
- * armed_at} for PENDING, the READY {@code updated_at}, the tag's {@code released_at} — and a stall
- * some window already holds is not found again. A new fold, a new state or a new arm is a new stall:
+ * has been seen. <b>Raised again while it lasts</b> (qits-3096): a line's event id is a name-based
+ * UUID of (request, state, fold, arm) ({@link #stallKey}), the arm being the instant the stall is
+ * counted from — {@code armed_at} for PENDING, the READY {@code updated_at}, the tag's {@code
+ * released_at} — keyed again by its raise ordinal ({@link DeskTriggerRaises}: raise 0 at the
+ * threshold keeps that id, one more every {@code qits.projects.desk-triggers.reraise.every}), and
+ * a raise some window already holds is not found again. The label's duration says how long it has
+ * stalled. A new fold, a new state or a new arm is a new stall:
  * a REJECTED request reopened at the same fold ({@code reconsider}, {@code
  * reopenAutomationRejection}) has its {@code armed_at} stamped, so it can stall PENDING again. The
  * clamp never enters the key, so turning delivery on mints no new stalls. A line keyed the
@@ -63,10 +66,11 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  * do not apply here.
  *
  * <p><b>Still holds</b> (qits-2501, {@link #holds}) while the scan would still find the same stall:
- * the request in a stalling state whose {@link #stallKey} — state, fold and arm — is the line's
- * event id, and none of the scan's exclusions (a held deploy, a queue, an open approval) applies
- * now. The threshold is not re-checked: a stall only grows. A newer line of the same request in a
- * window supersedes the older ones.
+ * the request in a stalling state whose {@link #stallKey} — state, fold and arm — at any raise
+ * up to the current one is the line's event id, and none of the scan's exclusions (a held deploy, a
+ * queue, an open approval) applies now. The threshold is not re-checked: a stall only grows. A
+ * newer line of the same request in a window supersedes the older ones, so a window holding two
+ * raises names the request once, at the later.
  */
 @ApplicationScoped
 public class RequestStalledSource implements DeskTriggerSource {
@@ -85,6 +89,10 @@ public class RequestStalledSource implements DeskTriggerSource {
 
   @ConfigProperty(name = "qits.projects.desk-triggers.stall.max-age", defaultValue = "P7D")
   Duration maxAge;
+
+  /** How often a stall that lasts is raised again (qits-3096). */
+  @ConfigProperty(name = DeskTriggerRaises.EVERY, defaultValue = "PT2H")
+  Duration every = DeskTriggerRaises.DEFAULT_EVERY;
 
   @Override
   public String id() {
@@ -150,10 +158,10 @@ public class RequestStalledSource implements DeskTriggerSource {
     if (line.itemId() == null) {
       return true;
     }
-    return QuarkusTransaction.requiringNew().call(() -> holdsNow(line));
+    return QuarkusTransaction.requiringNew().call(() -> holdsNow(line, now));
   }
 
-  private static boolean holdsNow(DeskTriggerEventRow line) {
+  private boolean holdsNow(DeskTriggerEventRow line, Instant now) {
     ReleaseRequest row = ReleaseRequest.findById(line.itemId());
     if (row == null) {
       return true;
@@ -162,6 +170,7 @@ public class RequestStalledSource implements DeskTriggerSource {
       return false;
     }
     Instant arm;
+    Duration threshold;
     switch (row.state) {
       case RELEASED -> {
         ReleasedTagPendingMerge tag =
@@ -172,20 +181,31 @@ public class RequestStalledSource implements DeskTriggerSource {
           return false;
         }
         arm = tag != null ? tag.releasedAt : row.updatedAt;
+        threshold = released;
       }
-      case READY -> arm = row.updatedAt;
+      case READY -> {
+        arm = row.updatedAt;
+        threshold = ready;
+      }
       case PENDING -> {
         if (row.queuedBehind != null || waitsOnApproval(row)) {
           return false;
         }
         arm = row.armedAt;
+        threshold = pending;
       }
       default -> {
         return false;
       }
     }
     String state = row.state.name();
-    if (arm != null && stallKey(row.id, state, row.mergedSha, arm).equals(line.eventId())) {
+    // Every raise of this stall so far: the unclamped arm is the earliest the clamp can make it,
+    // so its ordinal is never short of the scan's.
+    if (arm != null
+        && DeskTriggerRaises.keys(
+                stallKey(row.id, state, row.mergedSha, arm),
+                DeskTriggerRaises.ordinal(arm.plus(threshold), now, every))
+            .contains(line.eventId())) {
       return true;
     }
     return legacyStallKey(row.id, state, row.mergedSha).equals(line.eventId());
@@ -252,7 +272,7 @@ public class RequestStalledSource implements DeskTriggerSource {
             + human(Duration.between(since, now))
             + ", not FINALIZED; "
             + open;
-    return trigger(row, "RELEASED", arm, label, now);
+    return trigger(row, "RELEASED", arm, since.plus(released), label, now);
   }
 
   /**
@@ -278,7 +298,7 @@ public class RequestStalledSource implements DeskTriggerSource {
             + " for "
             + human(Duration.between(since, now))
             + ", not RELEASED";
-    return trigger(row, "READY", row.updatedAt, label, now);
+    return trigger(row, "READY", row.updatedAt, since.plus(ready), label, now);
   }
 
   private DeskTrigger pendingStall(ReleaseRequest row, Instant clamp, Instant now) {
@@ -295,21 +315,28 @@ public class RequestStalledSource implements DeskTriggerSource {
             + " for "
             + human(Duration.between(since, now))
             + (row.detail == null || row.detail.isBlank() ? "" : "; " + RequestFailedSource.cut(row.detail.strip()));
-    return trigger(row, "PENDING", row.armedAt, label, now);
+    return trigger(row, "PENDING", row.armedAt, since.plus(pending), label, now);
   }
 
+  /**
+   * The stall's line at its current raise ({@link DeskTriggerRaises}), counted from {@code
+   * firstDue} — the clamped start plus the threshold; null when a window already holds that
+   * raise.
+   */
   private DeskTrigger trigger(
-      ReleaseRequest row, String state, Instant arm, String label, Instant now) {
-    UUID key = stallKey(row.id, state, row.mergedSha, arm);
+      ReleaseRequest row, String state, Instant arm, Instant firstDue, String label, Instant now) {
+    long raise = DeskTriggerRaises.ordinal(firstDue, now, every);
+    UUID key = DeskTriggerRaises.key(stallKey(row.id, state, row.mergedSha, arm), raise);
     if (DeskTriggerEvent.count("source = ?1 and eventId = ?2", ID, key) > 0) {
       return null;
     }
-    if (DeskTriggerEvent.count(
-            "source = ?1 and eventId = ?2 and admittedAt >= ?3",
-            ID,
-            legacyStallKey(row.id, state, row.mergedSha),
-            arm)
-        > 0) {
+    if (raise < 1
+        && DeskTriggerEvent.count(
+                "source = ?1 and eventId = ?2 and admittedAt >= ?3",
+                ID,
+                legacyStallKey(row.id, state, row.mergedSha),
+                arm)
+            > 0) {
       return null;
     }
     return new DeskTrigger(

@@ -127,6 +127,9 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
  * <p>{@link EntityBlockChanged} (qits-2674) is published by {@link EntityBlockAnnouncer}, one
  * line: every field is a flat scalar.
  *
+ * <p>{@link RefinementRoomChanged} (qits-3088) is published by {@link RefinementRoomAnnouncer}, one
+ * line: every field is a flat scalar.
+ *
  * <p><b>And why a mix-in by name.</b> {@code CanonicalJson$QitsEventMixin} keeps {@code QitsEvent}'s
  * declared methods — {@code eventId} above all — out of a payload, and Jackson finds its {@code
  * @JsonIgnore}s by calling {@code getDeclaredMethods()} on it, which is reflection like any other.
@@ -166,6 +169,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
       IdeaUnarchived.class,
       PitchChanged.class,
       NamedAgentStateChanged.class,
+      RefinementRoomChanged.class,
       BuildStatusListener.BuildVerdictPayload.class,
       ReleasePipelineRunListener.PipelineRunPayload.class,
       DeploymentActiveListener.DeploymentActivePayload.class,

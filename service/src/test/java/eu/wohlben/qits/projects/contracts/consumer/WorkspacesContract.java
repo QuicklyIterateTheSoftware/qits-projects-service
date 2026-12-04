@@ -423,7 +423,10 @@ final class WorkspacesContract {
                   + " workId, repositoryId and wrapperBranch"),
           // qits-1756: the same request, read by the desk trigger sweep for each agent's last turn
           // and its waits (AgentIdleSource). `activity` is read as optional and not pinned: it
-          // lives in qits-workspaces' daemon cache and is null in every provider state.
+          // lives in qits-workspaces' daemon cache and is null in every provider state. qits-3096:
+          // `phase` and `phaseSince` (an agent stuck QUEUED, PROVISIONING or STARTING) are read the
+          // same way, optional and not pinned: `phaseSince` is null in every provider state, and an
+          // agent with no phase simply is not stuck.
           new ConsumerRow(
               PROVIDER,
               APP,

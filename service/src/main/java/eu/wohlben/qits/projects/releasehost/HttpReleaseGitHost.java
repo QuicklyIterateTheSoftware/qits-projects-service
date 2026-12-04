@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.wohlben.qits.http.QitsHttpClients;
 import eu.wohlben.qits.projects.control.GitHostBearer;
+import eu.wohlben.qits.projects.control.GitHostRouting;
+import eu.wohlben.qits.projects.control.GitHostRouting.Stage;
 import eu.wohlben.qits.projects.control.ReleaseGitHost;
 import io.quarkus.arc.DefaultBean;
 import jakarta.annotation.PreDestroy;
@@ -104,6 +106,8 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
 
   @Inject GitHostBearer bearer;
 
+  @Inject GitHostRouting routing;
+
   @Inject
   public HttpReleaseGitHost(QitsHttpClients clients) {
     this.client =
@@ -126,6 +130,7 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
   @Override
   public Answer<List<String>> tree(String repoId, String rev) {
     return call(
+        Stage.API_READS,
         builder -> builder.GET(),
         "/tree?rev=" + encode(rev),
         repoId,
@@ -139,6 +144,7 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
   @Override
   public Answer<String> file(String repoId, String rev, String path) {
     return call(
+        Stage.API_READS,
         builder -> builder.GET(),
         "/file?rev=" + encode(rev) + "&path=" + encode(path),
         repoId,
@@ -160,6 +166,7 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
   @Override
   public Answer<String> head(String repoId, String branch) {
     return call(
+        Stage.API_READS,
         builder -> builder.GET(),
         "/branches/" + branch,
         repoId,
@@ -175,6 +182,7 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
   @Override
   public Answer<BranchTip> tip(String repoId, String branch) {
     return call(
+        Stage.API_READS,
         builder -> builder.GET(),
         "/branches/" + encodePath(branch),
         repoId,
@@ -281,6 +289,7 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
   @Override
   public Answer<Boolean> contains(String repoId, String commit, String in) {
     return call(
+        Stage.API_READS,
         builder -> builder.GET(),
         "/contains?commit=" + encode(commit) + "&in=" + encode(in),
         repoId,
@@ -297,6 +306,7 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
   @Override
   public Answer<Containment> containment(String repoId, String commit, String in) {
     return call(
+        Stage.API_READS,
         builder -> builder.GET(),
         "/contains?commit=" + encode(commit) + "&in=" + encode(in),
         repoId,
@@ -342,6 +352,7 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
       body.put("expectedOld", expectedOld);
     }
     return call(
+        Stage.WRITES,
         builder -> builder.POST(json(body)),
         "/commits",
         repoId,
@@ -367,7 +378,7 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
     body.put("message", message);
     body.put("author", AUTHOR);
     putNames(body, projectId, repoName);
-    String address = address(repoId, "/tags");
+    String address = address(Stage.WRITES, repoId, "/tags");
     if (address == null) {
       return TagAnswer.failedRetryable(unconfigured());
     }
@@ -411,6 +422,7 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
       String repoId, String projectId, String repoName, String name, String expectedSha) {
     String address =
         address(
+            Stage.WRITES,
             repoId,
             "/branches/" + encodePath(name) + namesQuery(projectId, repoName, expectedSha));
     if (address == null) {
@@ -484,7 +496,7 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
       return Answer.failedRetryable(noBearer());
     }
     String address =
-        githostUrl.get() + "/git/" + encode(projectId) + "/" + encode(repoName) + tail;
+        base(Stage.API_READS) + "/git/" + encode(projectId) + "/" + encode(repoName) + tail;
     try {
       HttpResponse<String> response =
           client.send(
@@ -514,8 +526,9 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
     }
   }
 
-  private <T> Answer<T> call(Verb verb, String tail, String repoId, Reader<T> reader) {
-    String address = address(repoId, tail);
+  private <T> Answer<T> call(
+      Stage stage, Verb verb, String tail, String repoId, Reader<T> reader) {
+    String address = address(stage, repoId, tail);
     if (address == null) {
       return Answer.failedRetryable(unconfigured());
     }
@@ -570,11 +583,20 @@ public class HttpReleaseGitHost implements ReleaseGitHost {
     }
   }
 
-  private String address(String repoId, String tail) {
+  private String address(Stage stage, String repoId, String tail) {
     if (githostUrl.isEmpty() || githostUrl.get().isBlank()) {
       return null;
     }
-    return githostUrl.get() + "/githost/api/repositories/" + encode(repoId) + tail;
+    return base(stage) + "/githost/api/repositories/" + encode(repoId) + tail;
+  }
+
+  /**
+   * The configured base, or the Go githost's while {@code stage}'s toggle is on: reads follow
+   * {@code githost-go-api-reads}, commits, tags and branch deletes {@code githost-go-writes}
+   * (qits-3142; removed with qits-3168).
+   */
+  private String base(Stage stage) {
+    return GitHostRouting.base(routing, stage, githostUrl.get());
   }
 
   private static String unconfigured() {

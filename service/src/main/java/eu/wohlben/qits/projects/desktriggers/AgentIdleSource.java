@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
  * <b>An agent has had no turn for two hours</b> (qits-1756). Nothing says "an agent went quiet", and
@@ -48,13 +49,22 @@ import java.util.stream.Collectors;
  * agent whose item this service does not know is skipped. A list that cannot be read
  * (qits-workspaces away, the port absent) raises nothing on that pass.
  *
- * <p><b>Once per idle stretch.</b> A stretch starts at the agent's {@code lastActivityAt}, which
- * qits-workspaces stamps at every turn boundary and nothing else moves. A line's event id is a
- * name-based UUID of (agent, {@code lastActivityAt}) ({@link #idleKey}), and an agent some window
- * already holds that id for is not raised again; the row in {@code desk_trigger_event} is the mark,
- * so it survives a restart. A later turn is a new {@code lastActivityAt}, a new key, and a new line
- * once it, too, has lasted the threshold. The once rule is this source's alone: the same item still
- * shows in every other section.
+ * <p><b>Raised again while the stretch lasts</b> (qits-3096). A stretch starts at the agent's
+ * {@code lastActivityAt}, which qits-workspaces stamps at every turn boundary and nothing else
+ * moves. A line's event id is a name-based UUID of (agent, {@code lastActivityAt}) ({@link
+ * #idleKey}), keyed again by its raise ordinal ({@link DeskTriggerRaises}: raise 0 at the
+ * threshold, one more every {@code qits.projects.desk-triggers.reraise.every}), and a raise some
+ * window already holds is not raised again; the row in {@code desk_trigger_event} is the mark, so
+ * it survives a restart. The label's {@code idle 4h 1m} says how long. A later turn is a new {@code
+ * lastActivityAt}, a new key, and a new line once it, too, has lasted the threshold.
+ *
+ * <p><b>An agent stuck coming up</b> (qits-3096): one whose {@code phase} is QUEUED, PROVISIONING
+ * or STARTING has no turn at all, so it is never idle; once that phase has stood for {@link
+ * #STUCK_THRESHOLD} from its {@code phaseSince} (clamped like a stretch) it is a line of this
+ * source too, under its own heading, labelled {@code PROVISIONING for 54h 2m since <instant>;
+ * <title>; <STATUS>}, keyed {@link #stuckKey} by (agent, phase, {@code phaseSince}, raise) and
+ * raised again on the same cadence. A new phase or a new {@code phaseSince} ends it. Such an agent
+ * is left out of the idle reading.
  *
  * <p><b>Measured from the desk's arrival</b>, {@link RequestStalledSource}'s rule: threshold and
  * {@link #MAX_AGE} count from the later of {@code lastActivityAt} and {@code
@@ -64,8 +74,9 @@ import java.util.stream.Collectors;
  *
  * <p><b>Still holds</b> (qits-2501, {@link #resolved}) while {@link WorkspaceAgentLookup#active()}
  * still lists the agent ({@code item_id}) as ACTIVE, not BUSY, at the same {@code lastActivityAt}
- * the line's {@link #idleKey} was made from: a turn since, or an agent gone, is over. A list that
- * cannot be read resolves nothing.
+ * the line's {@link #idleKey} was made from, at any raise up to the current one: a turn since, or
+ * an agent gone, is over. A stuck line holds while the agent is at the same phase and {@code
+ * phaseSince}. A list that cannot be read resolves nothing.
  */
 @ApplicationScoped
 public class AgentIdleSource implements DeskTriggerSource {
@@ -78,6 +89,16 @@ public class AgentIdleSource implements DeskTriggerSource {
 
   /** A stretch older than this from its clamp has been seen: {@code …stall.max-age}'s value. */
   static final Duration MAX_AGE = Duration.ofDays(7);
+
+  /** How long an agent may stand coming up before the desk hears of it (qits-3096). */
+  static final Duration STUCK_THRESHOLD = Duration.ofHours(1);
+
+  /** The phases of an agent on its way to a running harness (qits-workspaces' {@code AgentDto}). */
+  static final Set<String> COMING_UP = Set.of("QUEUED", "PROVISIONING", "STARTING");
+
+  /** How often a stretch or a stuck phase that lasts is raised again (qits-3096). */
+  @ConfigProperty(name = DeskTriggerRaises.EVERY, defaultValue = "PT2H")
+  Duration every = DeskTriggerRaises.DEFAULT_EVERY;
 
   /** The activity of an agent whose turn runs. */
   static final String BUSY = "BUSY";
@@ -131,25 +152,43 @@ public class AgentIdleSource implements DeskTriggerSource {
     List<ActiveAgent> quiet =
         listed.get().stream()
             .filter(agent -> agent.workId() != null && agent.lastActivityAt() != null)
+            .filter(agent -> !comingUp(agent))
             .filter(agent -> !BUSY.equals(agent.activity()))
             .filter(agent -> !agent.lastActivityAt().plus(THRESHOLD).isAfter(now))
             .toList();
-    if (quiet.isEmpty()) {
+    List<ActiveAgent> stuck =
+        listed.get().stream()
+            .filter(agent -> agent.workId() != null && comingUp(agent))
+            .filter(agent -> agent.phaseSince() != null)
+            .filter(agent -> !agent.phaseSince().plus(STUCK_THRESHOLD).isAfter(now))
+            .toList();
+    if (quiet.isEmpty() && stuck.isEmpty()) {
       return List.of();
     }
-    Map<String, Item> items = items(quiet.stream().map(ActiveAgent::workId).distinct().toList());
+    Map<String, Item> items =
+        items(
+            java.util.stream.Stream.concat(quiet.stream(), stuck.stream())
+                .map(ActiveAgent::workId)
+                .distinct()
+                .toList());
     Map<String, Optional<Project>> projects = new HashMap<>();
     List<DeskTrigger> triggers = new ArrayList<>();
+    for (ActiveAgent agent : stuck) {
+      Item item = items.get(agent.workId());
+      Project project = item == null ? null : projectOf(projects, item);
+      if (project != null) {
+        DeskTrigger trigger = stuck(agent, item, project, now);
+        if (trigger != null) {
+          triggers.add(trigger);
+        }
+      }
+    }
     for (ActiveAgent agent : quiet) {
       Item item = items.get(agent.workId());
       if (item == null || item.projectId() == null) {
         continue;
       }
-      Project project =
-          projects
-              .computeIfAbsent(
-                  item.projectId(), id -> Optional.ofNullable(Project.<Project>findById(id)))
-              .orElse(null);
+      Project project = projectOf(projects, item);
       if (project == null) {
         continue;
       }
@@ -159,6 +198,22 @@ public class AgentIdleSource implements DeskTriggerSource {
       }
     }
     return triggers;
+  }
+
+  /** The item's project, read once per pass; null when it names none this service knows. */
+  private static Project projectOf(Map<String, Optional<Project>> projects, Item item) {
+    if (item.projectId() == null) {
+      return null;
+    }
+    return projects
+        .computeIfAbsent(
+            item.projectId(), id -> Optional.ofNullable(Project.<Project>findById(id)))
+        .orElse(null);
+  }
+
+  /** Whether the agent is on its way to a running harness: QUEUED, PROVISIONING or STARTING. */
+  static boolean comingUp(ActiveAgent agent) {
+    return agent.phase() != null && COMING_UP.contains(agent.phase());
   }
 
   /** One read of the active agents for the window's lines; a failed read resolves nothing. */
@@ -173,13 +228,45 @@ public class AgentIdleSource implements DeskTriggerSource {
     for (DeskTriggerEventRow line : lines) {
       ActiveAgent agent = line.itemId() == null ? null : active.get(line.itemId());
       if (agent == null
-          || BUSY.equals(agent.activity())
-          || agent.lastActivityAt() == null
-          || !idleKey(agent.agentId(), agent.lastActivityAt()).equals(line.eventId())) {
+          || !(stuck(line) ? stuckHolds(agent, line, now) : idleHolds(agent, line, now))) {
         resolved.add(line);
       }
     }
     return resolved;
+  }
+
+  /** The agent is still idle in the stretch the line's key was made from, at any raise so far. */
+  private boolean idleHolds(ActiveAgent agent, DeskTriggerEventRow line, Instant now) {
+    if (BUSY.equals(agent.activity()) || agent.lastActivityAt() == null) {
+      return false;
+    }
+    // The unclamped stretch is the earliest the clamp can make it: its ordinal is never short.
+    return DeskTriggerRaises.keys(
+            idleKey(agent.agentId(), agent.lastActivityAt()),
+            DeskTriggerRaises.ordinal(agent.lastActivityAt().plus(THRESHOLD), now, every))
+        .contains(line.eventId());
+  }
+
+  /** The agent still stands in the phase, since the instant, the line's key was made from. */
+  private boolean stuckHolds(ActiveAgent agent, DeskTriggerEventRow line, Instant now) {
+    if (!comingUp(agent) || agent.phaseSince() == null) {
+      return false;
+    }
+    long upTo =
+        Math.max(
+            0, DeskTriggerRaises.ordinal(agent.phaseSince().plus(STUCK_THRESHOLD), now, every));
+    for (long n = 0; n <= upTo; n++) {
+      if (stuckKey(agent.agentId(), agent.phase(), agent.phaseSince(), n).equals(line.eventId())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Whether {@code line} is about an agent stuck coming up rather than an idle one. */
+  static boolean stuck(DeskTriggerEventRow line) {
+    String label = line.label();
+    return label != null && COMING_UP.stream().anyMatch(phase -> label.startsWith(phase + " for "));
   }
 
   /**
@@ -208,10 +295,23 @@ public class AgentIdleSource implements DeskTriggerSource {
     return byId;
   }
 
+  /** Idle agents under their heading, then agents stuck coming up under theirs (qits-3096). */
   @Override
   public String render(String projectSlug, List<DeskTriggerEventRow> events) {
-    return "Agents idle for 2h or more:\n"
-        + events.stream().map(DeskTriggerEventRow::line).collect(Collectors.joining("\n"));
+    List<String> sections = new ArrayList<>();
+    List<DeskTriggerEventRow> idle = events.stream().filter(e -> !stuck(e)).toList();
+    List<DeskTriggerEventRow> stuck = events.stream().filter(AgentIdleSource::stuck).toList();
+    if (!idle.isEmpty()) {
+      sections.add(
+          "Agents idle for 2h or more:\n"
+              + idle.stream().map(DeskTriggerEventRow::line).collect(Collectors.joining("\n")));
+    }
+    if (!stuck.isEmpty()) {
+      sections.add(
+          "Agents stuck coming up:\n"
+              + stuck.stream().map(DeskTriggerEventRow::line).collect(Collectors.joining("\n")));
+    }
+    return String.join("\n\n", sections);
   }
 
   /** The synthetic event id of one idle stretch: the agent and the turn boundary it started at. */
@@ -221,15 +321,70 @@ public class AgentIdleSource implements DeskTriggerSource {
             .getBytes(StandardCharsets.UTF_8));
   }
 
-  private static DeskTrigger idle(ActiveAgent agent, Item item, Project project, Instant now) {
+  /**
+   * The synthetic event id of raise {@code raise} of an agent stuck coming up (qits-3096): the
+   * agent, the phase and the instant it entered it.
+   */
+  static UUID stuckKey(String agentId, String phase, Instant phaseSince, long raise) {
+    return UUID.nameUUIDFromBytes(
+        (ID
+                + "|"
+                + agentId
+                + "|"
+                + phase
+                + "|"
+                + phaseSince.truncatedTo(ChronoUnit.MICROS)
+                + "|"
+                + raise)
+            .getBytes(StandardCharsets.UTF_8));
+  }
+
+  private DeskTrigger idle(ActiveAgent agent, Item item, Project project, Instant now) {
     Instant since = later(agent.lastActivityAt(), project.deliveryEnabledAt);
     if (since.plus(THRESHOLD).isAfter(now) || !since.plus(MAX_AGE).isAfter(now)) {
       return null;
     }
-    UUID key = idleKey(agent.agentId(), agent.lastActivityAt());
+    UUID key =
+        DeskTriggerRaises.key(
+            idleKey(agent.agentId(), agent.lastActivityAt()),
+            DeskTriggerRaises.ordinal(since.plus(THRESHOLD), now, every));
     if (DeskTriggerEvent.count("source = ?1 and eventId = ?2", ID, key) > 0) {
       return null;
     }
+    return trigger(agent, item, project, label(agent, item, now), key, now);
+  }
+
+  /** An agent stuck coming up, at its current raise; null before it is due, or once told. */
+  private DeskTrigger stuck(ActiveAgent agent, Item item, Project project, Instant now) {
+    Instant since = later(agent.phaseSince(), project.deliveryEnabledAt);
+    if (since.plus(STUCK_THRESHOLD).isAfter(now) || !since.plus(MAX_AGE).isAfter(now)) {
+      return null;
+    }
+    UUID key =
+        stuckKey(
+            agent.agentId(),
+            agent.phase(),
+            agent.phaseSince(),
+            DeskTriggerRaises.ordinal(since.plus(STUCK_THRESHOLD), now, every));
+    if (DeskTriggerEvent.count("source = ?1 and eventId = ?2", ID, key) > 0) {
+      return null;
+    }
+    StringBuilder label =
+        new StringBuilder()
+            .append(agent.phase())
+            .append(" for ")
+            .append(RequestStalledSource.human(Duration.between(agent.phaseSince(), now)))
+            .append(" since ")
+            .append(MINUTES.format(agent.phaseSince()));
+    if (item.title() != null && !item.title().isBlank()) {
+      label.append("; ").append(item.title().strip());
+    }
+    label.append("; ").append(item.status());
+    return trigger(agent, item, project, label.toString(), key, now);
+  }
+
+  private static DeskTrigger trigger(
+      ActiveAgent agent, Item item, Project project, String label, UUID key, Instant now) {
     String itemRef =
         project.slug == null || item.number() < 1
             ? item.id()
@@ -239,7 +394,7 @@ public class AgentIdleSource implements DeskTriggerSource {
         itemRef,
         agent.agentId(),
         "agent " + agent.agentId().substring(0, Math.min(8, agent.agentId().length())),
-        label(agent, item, now),
+        label,
         key,
         now,
         null,

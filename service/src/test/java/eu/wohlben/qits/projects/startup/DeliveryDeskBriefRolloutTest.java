@@ -823,6 +823,39 @@ public class DeliveryDeskBriefRolloutTest {
   }
 
   /**
+   * qits-3095: an unedited brief whose {@code @desk} answer wait named the project by its id alone
+   * rolls to the current one, which declares each condition with the id and with the slug.
+   */
+  @Test
+  public void anUneditedQits3095PreBriefIsMigrated() {
+    assertFalse(
+        AgentSurfaceDefaults.QITS_3095_PRE_DELIVERY_DESK_PROMPT.contains("<project slug>"),
+        "the qits-3095 pre text names the project by its id alone");
+    stage(AgentSurfaceDefaults.QITS_3095_PRE_DELIVERY_DESK_PROMPT);
+    int revisionsBefore = surfaces.history(SURFACE).size();
+
+    assertTrue(rollout.rollOut(), "the pre-3095 brief is rewritten");
+
+    String after = surfaces.get(SURFACE).systemPrompt();
+    assertEquals(AgentSurfaceDefaults.DELIVERY_DESK_PROMPT, after);
+    assertTrue(after.contains("--when 'projectId=<project slug> number=<n> mentions[]=desk'"), after);
+    assertEquals(revisionsBefore + 1, surfaces.history(SURFACE).size(), "one rewrite, one trail");
+  }
+
+  /** qits-3095: an edit of the pre-3095 brief is the owner's, and stays as it is. */
+  @Test
+  public void anOwnerEditedQits3095PreBriefIsLeftAlone() {
+    String edited = AgentSurfaceDefaults.QITS_3095_PRE_DELIVERY_DESK_PROMPT + "\nAlso: be brief.";
+    stage(edited);
+    int revisionsBefore = surfaces.history(SURFACE).size();
+
+    assertFalse(rollout.rollOut(), "an edit is the owner's");
+
+    assertEquals(edited, surfaces.get(SURFACE).systemPrompt());
+    assertEquals(revisionsBefore, surfaces.history(SURFACE).size(), "no rewrite, no trail");
+  }
+
+  /**
    * qits-634: an unedited qits-634 brief — whose backlog step said nothing of the items reserved for
    * a person — rolls to the current one, which skips them.
    */

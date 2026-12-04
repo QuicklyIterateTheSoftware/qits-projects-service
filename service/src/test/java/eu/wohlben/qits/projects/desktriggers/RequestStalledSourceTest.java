@@ -17,6 +17,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -25,8 +26,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * <b>request-stalled</b> (qits-1689): the sweep finds a release request stuck past a threshold and
- * tells the desk once per stall; a new fold is a new stall, and since qits-1694 so is a new arm at
- * the same fold. READY is a stall too, and a stall is measured from when the desk was turned on.
+ * tells the desk, and since qits-3096 again every {@code reraise.every} while it lasts, saying how
+ * long; a new fold is a new stall, and since qits-1694 so is a new arm at the same fold. READY is a
+ * stall too, and a stall is measured from when the desk was turned on.
  */
 @QuarkusTest
 class RequestStalledSourceTest {
@@ -61,18 +63,19 @@ class RequestStalledSourceTest {
   }
 
   @Test
-  void aPendingStallFiresOnceAndAgainOnlyForANewFold() {
+  void aPendingStallIsRaisedAgainEveryTwoHoursAndANewFoldIsANewStall() {
     String projectId = project(true);
     String other = request(projectId, ReleaseRequest.State.PENDING, SHA_A, hoursAgo(3));
     String id = request(projectId, ReleaseRequest.State.PENDING, SHA_A, hoursAgo(3));
     detail(id, "Waiting for automations: dependency-bump");
+    Instant now = Instant.now();
 
-    sweep.sweep(Instant.now());
-    sweep.sweep(Instant.now());
+    sweep.sweep(now);
+    sweep.sweep(now);
 
     assertEquals(1, DeskTriggerFixtures.windows(projectId).size(), "two stalls, one window");
     List<DeskTriggerEvent> lines = DeskTriggerFixtures.eventsOf(projectId);
-    assertEquals(2, lines.size(), "a second sweep adds nothing");
+    assertEquals(2, lines.size(), "a second sweep inside one raise adds nothing");
     DeskTriggerEvent line =
         lines.stream().filter(l -> l.itemId.equals(id)).findFirst().orElseThrow();
     assertEquals("request-stalled", line.source);
@@ -81,16 +84,78 @@ class RequestStalledSourceTest {
         line.label.matches("PENDING on fold aaaaaaaa for 3h \\d+m; Waiting for automations: dependency-bump"),
         line.label);
     assertEquals("fold aaaaaaaa", line.cause);
-    assertEquals(RequestStalledSource.stallKey(id, "PENDING", SHA_A, rowOf(id).armedAt), line.eventId);
+    UUID stall = RequestStalledSource.stallKey(id, "PENDING", SHA_A, rowOf(id).armedAt);
+    assertEquals(stall, line.eventId);
+
+    // Two hours on, both still stall: each is raised again, once, saying how long.
+    sweep.sweep(now.plus(Duration.ofHours(2)));
+    sweep.sweep(now.plus(Duration.ofHours(2)).plusSeconds(30));
+    List<DeskTriggerEvent> raised =
+        DeskTriggerFixtures.eventsOf(projectId).stream().filter(l -> l.itemId.equals(id)).toList();
+    assertEquals(2, raised.size(), "one raise per two hours: " + raised);
+    assertEquals(DeskTriggerRaises.key(stall, 1), raised.get(1).eventId);
+    assertTrue(
+        raised.get(1).label.matches("PENDING on fold aaaaaaaa for 5h \\d+m; Waiting for .*"),
+        raised.get(1).label);
+    assertEquals(4, DeskTriggerFixtures.eventsOf(projectId).size(), "the other request too");
 
     refold(id, SHA_B, hoursAgo(3));
-    sweep.sweep(Instant.now());
+    sweep.sweep(now.plus(Duration.ofHours(2)).plusSeconds(60));
 
     List<DeskTriggerEvent> after =
         DeskTriggerFixtures.eventsOf(projectId).stream().filter(l -> l.itemId.equals(id)).toList();
-    assertEquals(2, after.size(), "a new fold is a new stall");
-    assertNotEquals(after.get(0).eventId, after.get(1).eventId);
+    assertEquals(3, after.size(), "a new fold is a new stall");
+    assertTrue(after.get(2).label.contains("fold bbbbbbbb"), after.get(2).label);
+    assertNotEquals(after.get(1).eventId, after.get(2).eventId);
     assertTrue(other != null);
+  }
+
+  /**
+   * qits-3096, reproduction A: a release stuck on its deployment is told again three hours later,
+   * saying it has been stuck for five. The later line supersedes the earlier in a window holding
+   * both, and holds: a raise is the same stall.
+   */
+  @Test
+  void aReleasedStallIsToldAgainSayingHowLongItHasStalled() {
+    String projectId = project(true);
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    String id = request(projectId, ReleaseRequest.State.RELEASED, SHA_A, now.minus(Duration.ofHours(5)));
+    tag(id, now.minus(Duration.ofHours(2)));
+
+    sweep.sweep(now);
+    sweep.sweep(now.plus(Duration.ofHours(3)));
+
+    List<DeskTriggerEvent> lines = DeskTriggerFixtures.eventsOf(projectId);
+    assertEquals(2, lines.size(), lines.toString());
+    assertEquals(
+        "RELEASED for 2h 0m, not FINALIZED; DEPLOYMENT gate PENDING", lines.get(0).label);
+    assertEquals(
+        "RELEASED for 5h 0m, not FINALIZED; DEPLOYMENT gate PENDING", lines.get(1).label);
+    assertEquals(DeskTriggerEvent.SUPERSEDED, lines.get(0).droppedReason);
+    assertEquals(null, lines.get(1).droppedReason, "a raise holds: it is the same stall");
+  }
+
+  /** qits-3096: a stall that moved is not raised again, and nothing is raised past max-age. */
+  @Test
+  void aMovedStallAndOnePastMaxAgeAreNotRaisedAgain() {
+    String projectId = project(true);
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    String moved = request(projectId, ReleaseRequest.State.RELEASED, SHA_A, now.minus(Duration.ofHours(5)));
+    tag(moved, now.minus(Duration.ofHours(2)));
+    String aging = request(projectId, ReleaseRequest.State.RELEASED, SHA_B, now.minus(Duration.ofDays(8)));
+    tag(aging, now.minus(Duration.ofDays(7)).plus(Duration.ofHours(1)));
+
+    sweep.sweep(now);
+    assertEquals(2, DeskTriggerFixtures.eventsOf(projectId).size());
+
+    QuarkusTransaction.requiringNew()
+        .run(() -> ReleaseRequest.<ReleaseRequest>findById(moved).state = ReleaseRequest.State.FINALIZED);
+    sweep.sweep(now.plus(Duration.ofHours(3)));
+
+    assertEquals(
+        2,
+        DeskTriggerFixtures.eventsOf(projectId).size(),
+        "FINALIZED is no stall, and 7d 2h from the tag is past max-age");
   }
 
   /**
