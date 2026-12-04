@@ -88,6 +88,9 @@ public class EventWireReflectionTest {
   /** And the one that says a named agent's state changed (qits-2157). */
   @Inject Instance<NamedAgentStateEventAnnouncer> shippedNamedAgentStateAnnouncer;
 
+  /** And the one that says a refinement room changed (qits-3088). */
+  @Inject Instance<RefinementRoomAnnouncer> shippedRefinementRoomAnnouncer;
+
   /** The typed live listener of qits-system's lease event (epic qits-1481). */
   @Inject Instance<eu.wohlben.qits.projects.targethost.TargetLeaseEvents> leaseEvents;
 
@@ -144,6 +147,7 @@ public class EventWireReflectionTest {
             IdeaUnarchived.class,
             PitchChanged.class,
             NamedAgentStateChanged.class,
+            RefinementRoomChanged.class,
             BuildStatusListener.BuildVerdictPayload.class,
             ReleasePipelineRunListener.PipelineRunPayload.class,
             DeploymentActiveListener.DeploymentActivePayload.class,
@@ -160,7 +164,7 @@ public class EventWireReflectionTest {
         Set.of(registration.targets()),
         "the four SCM records and the five bound consumption payloads in, RepositoryRenamed,"
             + " ReleaseRequestChanged, ReleaseRequestStateChanged, BranchDeliveryChanged, ReleaseRequestSourceMoved, SCMRelease, the three project lifecycle events and the"
-            + " transition's payload PAIR, EntityCommented, EntityAssigned, EntityBlockChanged, WorkNeedMet, the four idea events, PitchChanged and NamedAgentStateChanged out, the PUT body, the frame — one more wire type"
+            + " transition's payload PAIR, EntityCommented, EntityAssigned, EntityBlockChanged, WorkNeedMet, the four idea events, PitchChanged, NamedAgentStateChanged and RefinementRoomChanged out, the PUT body, the frame — one more wire type"
             + " means a line here, and a nested payload record means two");
   }
 
@@ -254,6 +258,10 @@ public class EventWireReflectionTest {
         targets.contains(NamedAgentStateChanged.class),
         "NamedAgentStateEventAnnouncer publishes this (qits-2157); unregistered, a page following"
             + " the UI builder never hears it go busy");
+    assertTrue(
+        targets.contains(RefinementRoomChanged.class),
+        "RefinementRoomAnnouncer publishes this (qits-3088); unregistered, a page following a"
+            + " refinement room never hears it change");
   }
 
   @Test
@@ -287,6 +295,22 @@ public class EventWireReflectionTest {
       assertTrue(
           !Set.of("name", "occurredAt", "signature").contains(component.getName()),
           "NamedAgentStateChanged." + component.getName() + " spells an envelope word");
+    }
+  }
+
+  @Test
+  public void theRefinementRoomAnnouncerShipsAsABean() {
+    assertTrue(
+        !shippedRefinementRoomAnnouncer.isUnsatisfied(), "an unsatisfied port is a silent one");
+  }
+
+  /** {@code RefinementRoomChanged} spells no envelope word either: the moment is changedAt. */
+  @Test
+  public void refinementRoomChangedNamesNoEnvelopeWord() {
+    for (var component : RefinementRoomChanged.class.getRecordComponents()) {
+      assertTrue(
+          !Set.of("name", "occurredAt", "signature").contains(component.getName()),
+          "RefinementRoomChanged." + component.getName() + " spells an envelope word");
     }
   }
 

@@ -90,6 +90,9 @@ public class RefinementService {
   @Inject TechnicalProcessRegistry processes;
   @Inject RefinementChangePublisher changes;
 
+  /** The room's coming and going on qits-events (qits-3088); null in a hand-built service. */
+  @Inject RefinementRoomEvents roomEvents;
+
   // ---- find or create ----------------------------------------------------------------------
 
   /**
@@ -196,6 +199,9 @@ public class RefinementService {
       announceCredentialsChanged(refinement.projectId);
     }
     demandMoved(opened.projectId);
+    if (roomEvents != null) {
+      roomEvents.announce(opened, RefinementRoomEvents.Kind.ROOM);
+    }
     return opened;
   }
 
@@ -514,6 +520,9 @@ public class RefinementService {
     demandMoved(room.projectId);
     revokeToken(room);
     announceCredentialsChanged(room.projectId);
+    if (roomEvents != null) {
+      roomEvents.announce(room, RefinementRoomEvents.Kind.ROOM);
+    }
     LOG.infof("Discarded refinement %s (entity %s)", id, room.entityId);
   }
 
