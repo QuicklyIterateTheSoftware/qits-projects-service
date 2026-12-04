@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -178,7 +179,15 @@ public class RecordingReleaseGitHost implements ReleaseGitHost {
   /** A fold or a commit moved {@code branch} to {@code sha}. */
   public void branchAt(String repoId, String branch, String sha) {
     branchTips.put(repoId + "@" + refOf(branch), sha);
+    foldShas.add(repoId + "|" + sha);
   }
+
+  /**
+   * Commits a fold or a move produced, by {@code repoId|sha}. A fold is main plus its sources, so a
+   * test that stages no tree for one reads main's tree there (qits-3130: the gate reads the fold's
+   * release declaration). A tree staged for the sha still wins.
+   */
+  private final Set<String> foldShas = ConcurrentHashMap.newKeySet();
 
   /** Where this fake says {@code branch} points, or null when nothing moved it. */
   public String tipOf(String repoId, String branch) {
@@ -279,7 +288,14 @@ public class RecordingReleaseGitHost implements ReleaseGitHost {
   /** The tree a reader of {@code (repoId, rev)} sees: this repository's own, else the rev's. */
   private Map<String, String> treeOf(String repoId, String rev) {
     Map<String, String> own = trees.get(repoId + "|" + rev);
-    return own != null ? own : trees.get(rev);
+    if (own != null) {
+      return own;
+    }
+    Map<String, String> staged = trees.get(rev);
+    if (staged == null && foldShas.contains(repoId + "|" + rev)) {
+      return treeOf(repoId, "refs/heads/main");
+    }
+    return staged;
   }
 
   /** A tag name the host already holds, so the next attempt at it answers {@code tag-exists}. */
@@ -446,6 +462,7 @@ public class RecordingReleaseGitHost implements ReleaseGitHost {
     treeReads.clear();
     releaseTreeReads();
     trees.clear();
+    foldShas.clear();
     trees.put("refs/heads/main", new LinkedHashMap<>(GATED_MAIN));
     commits.clear();
     tags.clear();

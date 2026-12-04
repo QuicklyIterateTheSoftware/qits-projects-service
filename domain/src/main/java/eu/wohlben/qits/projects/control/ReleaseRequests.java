@@ -6876,7 +6876,8 @@ public class ReleaseRequests {
                   // main through the git host — one call, throttled per repository, and in this
                   // transaction for ActiveBuilds' own reason one arm down: it is a read that decides
                   // the gate and has nothing to write.
-                  ReleaseGates.GateSet gateSet = gates.resolve(row.repoId);
+                  // The fold may add the CI gate (qits-3130): qits-ci composes QA from the fold.
+                  ReleaseGates.GateSet gateSet = gates.resolveForFold(row.repoId, row.mergedSha);
                   if (!gateSet.known()) {
                     // NOT releasable and NOT rejected: nothing refused this request, this service
                     // could not find out what its rules are. Releasing here would ship something

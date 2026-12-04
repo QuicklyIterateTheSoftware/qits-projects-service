@@ -169,6 +169,64 @@ public class ReleaseGateReportingTest {
     assertEquals(List.of("PASSED"), states(id));
   }
 
+  /**
+   * <b>A fold that brings the first QA declaration is held by CI</b> (qits-3130). {@code
+   * qits-integrations-golib-rr-1}: main had no {@code release.yml}, the fold added one, qits-ci built
+   * a QA run from it, and the request released before that run failed.
+   */
+  @Test
+  public void aFoldDeclaringTheFirstQaPipelineWaitsForItsRunAndARedOneRejects() {
+    gitHost.tree("refs/heads/main", Map.of("README.md", "a new repository with no release.yml"));
+    String fold = RecordingBackingBranchMerger.freshSha();
+    gitHost.tree(fold, RecordingReleaseGitHost.GATED_MAIN);
+    merger.answer(
+        eu.wohlben.qits.projects.control.BackingBranchMerger.Outcome.merged(
+            fold, List.of("refs/heads/main", "refs/heads/work")));
+
+    String id = create("work");
+    assertEquals(fold, mergedShaOf(id));
+    releaseRequests.sweep();
+    assertEquals("PENDING", stateOf(id), "the fold's QA run has not answered yet");
+    assertEquals(0, executor.calls().size(), "nothing is tagged before QA answers");
+
+    verdict("BuildFailed", fold, ",\"outcome\":\"FAILED\"");
+    awaitState(id, "REJECTED");
+    assertEquals(0, executor.calls().size(), "a red QA run never releases");
+  }
+
+  @Test
+  public void aFoldDeclaringTheFirstQaPipelineReleasesOnAGreenRun() {
+    gitHost.tree("refs/heads/main", Map.of("README.md", "a new repository with no release.yml"));
+    String fold = RecordingBackingBranchMerger.freshSha();
+    gitHost.tree(fold, RecordingReleaseGitHost.GATED_MAIN);
+    merger.answer(
+        eu.wohlben.qits.projects.control.BackingBranchMerger.Outcome.merged(
+            fold, List.of("refs/heads/main", "refs/heads/work")));
+
+    String id = create("work");
+    assertEquals("PENDING", stateOf(id));
+    verdict("BuildSuccessful", fold, "");
+    awaitState(id, "RELEASED");
+  }
+
+  @Test
+  public void aFoldThatCannotBeReadHoldsARequestMainLeavesUngated() {
+    gitHost.tree("refs/heads/main", Map.of("README.md", "a new repository with no release.yml"));
+    String fold = RecordingBackingBranchMerger.freshSha();
+    merger.answer(
+        eu.wohlben.qits.projects.control.BackingBranchMerger.Outcome.merged(
+            fold, List.of("refs/heads/main", "refs/heads/work")));
+    gitHost.failTreeWith(ReleaseGitHost.Answer.failedRetryable("qits-githost answered 503"));
+    try {
+      String id = create("work");
+      releaseRequests.sweep();
+      assertEquals("PENDING", stateOf(id), "an unread fold releases nothing");
+      assertEquals(0, executor.calls().size());
+    } finally {
+      gitHost.failTreeWith(null);
+    }
+  }
+
   @Test
   public void aDeploymentGateIsReportedOnARequestThatHasAlreadyReleased() {
     gitHost.tree(

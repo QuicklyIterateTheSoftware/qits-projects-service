@@ -173,6 +173,10 @@ import org.jboss.logging.Logger;
  * {@code main}'s head, always — and it carries the same cost in the other direction: turning manual
  * review <em>on</em> takes effect from the next request rather than the current one.
  *
+ * <p><b>One exception, and it only tightens</b> (qits-3130): the CI gate also applies where the
+ * fold declares a QA pipeline, because qits-ci builds that QA run from the fold. See {@link
+ * #resolveForFold}.
+ *
  * <p>{@link ReleaseFinalization#deployability} keeps reading the released tag's <b>tree</b> instead,
  * and that stays. It asks what the repository <em>is</em> and must act on what is about to ship; this
  * asks what the rules <em>are</em>, and rules a change brought with it are not rules it gets to be
@@ -474,6 +478,82 @@ public class ReleaseGates {
    */
   public GateSet resolve(String repoId) {
     return resolveRead(repoId).set();
+  }
+
+  /**
+   * The gate set a request's decision uses: {@link #resolve} at {@code main}, plus the CI gate where
+   * the request's own fold declares a QA pipeline (qits-3130).
+   *
+   * <p>qits-ci composes a request's QA run from the release declaration of the fold it builds, not
+   * from {@code main}. So a request that brings the first {@link #RELEASE_CONFIG} with it — the
+   * first request of a new repository — gets a QA run, but {@code main} says "no CI gate", and the
+   * request released without waiting for that run. Measured on {@code qits-integrations-golib-rr-1}:
+   * tagged {@code 2026.1204.100915} at 10:09:15, and its QA run started a second later and failed.
+   *
+   * <p>The fold can only <b>add</b> the CI gate, never remove one, so "a change cannot loosen the
+   * rules it is judged by" still holds. A fold that cannot be read holds the request ({@link
+   * GateSet#unknown}), for the same reason an unreadable {@code main} does.
+   */
+  public GateSet resolveForFold(String repoId, String foldSha) {
+    GateSet main = resolve(repoId);
+    if (!main.known() || main.requires(Kind.CI) || foldSha == null || foldSha.isBlank()) {
+      return main;
+    }
+    Boolean declared = foldDeclaresQa(repoId, foldSha);
+    if (declared == null) {
+      return GateSet.unknown(
+          RELEASE_CONFIG + " at the fold " + foldSha + " could not be read, so its CI gate is unknown");
+    }
+    return declared ? main.with(Kind.CI) : main;
+  }
+
+  /** Fold answers by {@code repoId|sha}. A commit never changes, so a known answer stays true. */
+  private final Map<String, Boolean> foldAnswers =
+      java.util.Collections.synchronizedMap(
+          new LinkedHashMap<>(64, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+              return size() > 512;
+            }
+          });
+
+  /** Whether the fold declares a QA pipeline; null where the git host could not answer. */
+  private Boolean foldDeclaresQa(String repoId, String sha) {
+    String key = repoId + "|" + sha;
+    Boolean cached = foldAnswers.get(key);
+    if (cached != null) {
+      return cached;
+    }
+    if (!gitHosts.isResolvable()) {
+      return null;
+    }
+    ReleaseGitHost host = gitHosts.get();
+    Boolean answer;
+    try {
+      ReleaseGitHost.Answer<List<String>> tree = host.tree(repoId, sha);
+      if (tree == null || !tree.ok()) {
+        return null;
+      }
+      if (!tree.value().contains(RELEASE_CONFIG)) {
+        answer = false;
+      } else {
+        ReleaseGitHost.Answer<String> config = host.file(repoId, sha, RELEASE_CONFIG);
+        if (config == null || !config.ok()) {
+          return null;
+        }
+        try {
+          answer = archetypeParser.declaresQaPipeline(config.value());
+        } catch (RuntimeException e) {
+          // As at main: a file that will not parse holds the CI gate rather than skips it.
+          answer = true;
+        }
+      }
+    } catch (RuntimeException e) {
+      LOG.debugf(e, "The git host threw reading %s of %s at %s", RELEASE_CONFIG, repoId, sha);
+      return null;
+    }
+    foldAnswers.put(key, answer);
+    return answer;
   }
 
   /** {@link #resolve}, answering the whole read: the set and the repository's feature freeze. */

@@ -234,6 +234,38 @@ public class ReleaseGateResolutionTest {
   }
 
   @Test
+  void aFoldDeclaringAQaPipelineAddsTheCiGateMainLacks() {
+    // qits-3130: qits-ci builds QA from the fold, so the fold's declaration adds the CI gate.
+    gitHost.tree("refs/heads/main", Map.of("README.md", "no release.yml yet"));
+    gitHost.tree("fold-with-qa", Map.of(".config/qits/release.yml", "archetype: go-library\n"));
+    gates.forget(repoId);
+    assertEquals(Set.of(Kind.CI), gates.resolveForFold(repoId, "fold-with-qa").kinds());
+  }
+
+  @Test
+  void aFoldCanNeverRemoveTheCiGateMainDeclares() {
+    gitHost.tree("refs/heads/main", Map.of(".config/qits/release.yml", "archetype: java-service\n"));
+    gitHost.tree("fold-without-qa", Map.of("README.md", "release.yml deleted on this branch"));
+    gates.forget(repoId);
+    assertEquals(Set.of(Kind.CI), gates.resolveForFold(repoId, "fold-without-qa").kinds());
+  }
+
+  @Test
+  void aFoldWithoutAQaPipelineLeavesAnUngatedMainUngated() {
+    gitHost.tree("refs/heads/main", Map.of("README.md", "no release.yml"));
+    gitHost.tree("plain-fold", Map.of("README.md", "still none"));
+    gates.forget(repoId);
+    assertEquals(Set.of(), gates.resolveForFold(repoId, "plain-fold").kinds());
+  }
+
+  @Test
+  void aFoldThatCannotBeReadIsUnknown() {
+    gitHost.tree("refs/heads/main", Map.of("README.md", "no release.yml"));
+    gates.forget(repoId);
+    assertFalse(gates.resolveForFold(repoId, "no-such-fold").known());
+  }
+
+  @Test
   void anUnknownAnswerIsNeverHeldWhileAKnownOneIs() {
     // Unknown first: main cannot be read, so the resolve fails.
     gitHost.mainUnreadable();
