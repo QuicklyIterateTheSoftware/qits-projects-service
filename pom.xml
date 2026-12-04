@@ -291,6 +291,10 @@
              targethost/HttpSystemLeases calls (contracts/consumer/SystemContract), recorded for the
              DESK tenant. The same rule: a qits-maintenance bump moves it. -->
         <qits.system-golden-masters.version>2026.1202.61016</qits.system-golden-masters.version>
+        <!-- qits-toggles' golden masters (qits-3142): the githost toggle reads
+             wiring/HttpGitHostToggles makes (contracts/consumer/TogglesContract). The same rule: a
+             qits-maintenance bump moves it. -->
+        <qits.toggles-golden-masters.version>2026.1204.164512</qits.toggles-golden-masters.version>
         <!-- pact-jvm's JUnit 5 provider, the estate's first pact provider dependency. The SAME
              pact-jvm version the consumers write their pacts with (qits-workspaces: 4.6.21), so the
              model that reads a pact is the one that wrote it. Plain pact-jvm with an HttpTestTarget
@@ -713,6 +717,12 @@
                 <groupId>${project.groupId}</groupId>
                 <artifactId>qits-system-golden-masters</artifactId>
                 <version>${qits.system-golden-masters.version}</version>
+            </dependency>
+            <dependency>
+                <!-- Test scope at every declaration site: recordings a test reads, never code. -->
+                <groupId>${project.groupId}</groupId>
+                <artifactId>qits-toggles-golden-masters</artifactId>
+                <version>${qits.toggles-golden-masters.version}</version>
             </dependency>
             <!-- The reactor's own modules, so children depend on them version-less. -->
             <dependency>

@@ -98,6 +98,7 @@ class FrontDeskSpecsTest {
     expected.put("QITS_PROJECTS_DAEMON_PROJECT_ID", PROJECT_ID);
     expected.put("QITS_PROJECTS_DAEMON_REPO_NAME", "qits-qits");
     expected.put("QITS_PROJECTS_DAEMON_GIT_BASE", "https://githost.qits.example.test/git");
+    expected.put("QITS_PROJECTS_DAEMON_GIT_PUSH_URL", "https://githost.qits.example.test/git");
     expected.put("QITS_PROJECTS_DAEMON_API_TOKEN", "qits-projects-daemon");
     expected.put("QITS_PROJECTS_DAEMON_API_PORT", "13338");
     expected.put("QITS_PROJECTS_DAEMON_HOOKS_PORT", "13337");
@@ -238,32 +239,52 @@ class FrontDeskSpecsTest {
   }
 
   /**
-   * githost-go-agent-reads on at composition (qits-3142; removed with qits-3168): the clone base and
-   * the credential helper's host are the Go githost, and the helper still answers the public one.
-   * Off, nothing differs and no extra host is stated.
+   * The githost toggles at composition (qits-3142; removed with qits-3168): githost-go-agent-reads
+   * moves the clone base and the credential helper's host, githost-go-writes moves the push base
+   * alone. Whenever the two bases differ, the helper also answers the other host.
    */
   @Test
-  void theGoGithostIsTheGitBaseOnlyWhileAgentReadsIsOn() {
-    Map<String, String> off = compose("example.test", FrontDeskLifecycle.ON_DEMAND).spec().env();
-    assertEquals("https://githost.qits.example.test/git", off.get("QITS_PROJECTS_DAEMON_GIT_BASE"));
-    assertEquals("githost.qits.example.test", off.get("QITS_GIT_AUTH_HOST"));
+  void theTogglesMoveTheCloneAndThePushBaseApart() {
+    String java = "githost.qits.example.test";
+    String go = "githost-go.qits.example.test";
+
+    Map<String, String> off = env(false, false);
+    assertEquals("https://" + java + "/git", off.get("QITS_PROJECTS_DAEMON_GIT_BASE"));
+    assertEquals("https://" + java + "/git", off.get("QITS_PROJECTS_DAEMON_GIT_PUSH_URL"));
+    assertEquals(java, off.get("QITS_GIT_AUTH_HOST"));
     assertFalse(off.containsKey("QITS_GIT_AUTH_EXTRA_HOSTS"));
 
+    Map<String, String> reads = env(true, false);
+    assertEquals("https://" + go + "/git", reads.get("QITS_PROJECTS_DAEMON_GIT_BASE"));
+    assertEquals("https://" + java + "/git", reads.get("QITS_PROJECTS_DAEMON_GIT_PUSH_URL"));
+    assertEquals(go, reads.get("QITS_GIT_AUTH_HOST"));
+    assertEquals(java, reads.get("QITS_GIT_AUTH_EXTRA_HOSTS"));
+
+    Map<String, String> writes = env(false, true);
+    assertEquals("https://" + java + "/git", writes.get("QITS_PROJECTS_DAEMON_GIT_BASE"));
+    assertEquals("https://" + go + "/git", writes.get("QITS_PROJECTS_DAEMON_GIT_PUSH_URL"));
+    assertEquals(java, writes.get("QITS_GIT_AUTH_HOST"));
+    assertEquals(go, writes.get("QITS_GIT_AUTH_EXTRA_HOSTS"));
+
+    Map<String, String> both = env(true, true);
+    assertEquals("https://" + go + "/git", both.get("QITS_PROJECTS_DAEMON_GIT_BASE"));
+    assertEquals("https://" + go + "/git", both.get("QITS_PROJECTS_DAEMON_GIT_PUSH_URL"));
+    assertEquals(go, both.get("QITS_GIT_AUTH_HOST"));
+    assertEquals(java, both.get("QITS_GIT_AUTH_EXTRA_HOSTS"));
+  }
+
+  private static Map<String, String> env(boolean agentReads, boolean writes) {
     FrontDeskSpecs.Settings base = settings("example.test");
-    FrontDeskSpecs.Settings go =
+    FrontDeskSpecs.Settings toggled =
         new FrontDeskSpecs.Settings(
             base.domain(), base.imageRepo(), base.imageVersion(), base.timezone(), base.user(),
             base.memory(), base.pidsLimit(), base.cpus(), base.oomScoreAdj(),
             base.daemonApiToken(), base.daemonApiPort(), base.daemonHooksPort(),
-            base.agentConfigurationPath(), true);
-    Map<String, String> on =
-        FrontDeskSpecs.compose(go, project(FrontDeskLifecycle.ON_DEMAND), row(), identity(), DOCUMENT)
-            .spec()
-            .env();
-    assertEquals(
-        "https://githost-go.qits.example.test/git", on.get("QITS_PROJECTS_DAEMON_GIT_BASE"));
-    assertEquals("githost-go.qits.example.test", on.get("QITS_GIT_AUTH_HOST"));
-    assertEquals("githost.qits.example.test", on.get("QITS_GIT_AUTH_EXTRA_HOSTS"));
+            base.agentConfigurationPath(), agentReads, writes);
+    return FrontDeskSpecs.compose(
+            toggled, project(FrontDeskLifecycle.ON_DEMAND), row(), identity(), DOCUMENT)
+        .spec()
+        .env();
   }
 
   /** Blank, dotless and localhost domains refuse to compose: EDGE_PLANE_UNCONFIGURED. */

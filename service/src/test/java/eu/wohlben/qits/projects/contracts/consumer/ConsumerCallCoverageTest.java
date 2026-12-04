@@ -90,10 +90,7 @@ class ConsumerCallCoverageTest {
           "eu.wohlben.qits.projects.releasehost.HttpReleaseGitHost#tip",
           "qits-githost names no operation for GET …/branches/{name}, so it records no golden"
               + " master a row could stand on; the read only runs when a release retries over its"
-              + " own earlier bump commit (qits-1647)",
-          "eu.wohlben.qits.projects.wiring.HttpGitHostToggles#on",
-          "the githost toggle read has no pact until qits-toggles publishes the golden masters of"
-              + " its githost toggles (qits-3142); removed with qits-3168");
+              + " own earlier bump commit (qits-1647)");
 
   /**
    * Rows whose call stands in for a client the test cannot run itself: row description to the
