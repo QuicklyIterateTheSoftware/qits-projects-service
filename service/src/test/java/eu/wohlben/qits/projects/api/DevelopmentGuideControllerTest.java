@@ -232,6 +232,44 @@ public class DevelopmentGuideControllerTest {
     }
   }
 
+  /** qits-3118: every variant says how to build, test and set up a Go repository. */
+  @Test
+  public void everyVariantCoversGoRepositories() {
+    for (String variant : DevelopmentGuideDefaults.VARIANTS) {
+      String markdown = read(variant).getString("markdown");
+      assertTrue(markdown.contains("## Go repositories"), variant);
+      assertTrue(markdown.contains("`go vet ./...`"), variant);
+      assertTrue(markdown.contains("gotestsum --junitfile .qits-reports/go-<module>.xml"), variant);
+      assertTrue(markdown.contains("GOPROXY"), variant);
+      assertTrue(markdown.contains("qits registry-login --configure"), variant);
+      assertTrue(markdown.contains("-golib"), variant);
+      assertTrue(markdown.contains("`v0.20261204.81632`"), variant);
+      assertTrue(markdown.contains("pact-go"), variant);
+      assertFalse(markdown.contains("wohlben"), variant + ": the domain is never hardcoded");
+    }
+  }
+
+  /** qits-3118: an unedited row of the text before Go rolls forward on boot. */
+  @Test
+  public void uneditedPartsRollForwardFromQits3118() {
+    String flowKey = DevelopmentGuideDefaults.FLOW_KEY;
+    surfaces.save(
+        flowKey,
+        withText(surfaces.get(flowKey), DevelopmentGuideDefaults.QITS_3118_PREVIOUS_DEVELOPMENT_FLOW),
+        null);
+    String stationKey = DevelopmentGuideDefaults.key("workstation");
+    surfaces.save(
+        stationKey,
+        withText(
+            surfaces.get(stationKey), DevelopmentGuideDefaults.QITS_3118_PREVIOUS_WORKSTATION_GUIDE),
+        null);
+
+    assertTrue(guide.rollForward() >= 2);
+
+    assertTrue(read("agent").getString("markdown").contains("## Go repositories"));
+    assertTrue(read("workstation").getString("markdown").contains("## Go repositories"));
+  }
+
   @Test
   public void theAgentVariantIsItsBriefThenTheFlow() {
     String markdown = read("agent").getString("markdown");
@@ -488,7 +526,8 @@ public class DevelopmentGuideControllerTest {
             DevelopmentGuideDefaults.QITS_706_PREVIOUS_DEVELOPMENT_FLOW,
             DevelopmentGuideDefaults.QITS_1899_PREVIOUS_DEVELOPMENT_FLOW,
             DevelopmentGuideDefaults.QITS_1960_PREVIOUS_DEVELOPMENT_FLOW,
-            DevelopmentGuideDefaults.QITS_3131_PREVIOUS_DEVELOPMENT_FLOW),
+            DevelopmentGuideDefaults.QITS_3131_PREVIOUS_DEVELOPMENT_FLOW,
+            DevelopmentGuideDefaults.QITS_3118_PREVIOUS_DEVELOPMENT_FLOW),
         DevelopmentGuideDefaults.PREVIOUS.get(DevelopmentGuideDefaults.FLOW_KEY),
         "an unedited flow part rolls forward to the new text");
     assertTrue(
@@ -574,7 +613,8 @@ public class DevelopmentGuideControllerTest {
       if (previous.equals(DevelopmentGuideDefaults.QITS_706_PREVIOUS_DEVELOPMENT_FLOW)
           || previous.equals(DevelopmentGuideDefaults.QITS_1899_PREVIOUS_DEVELOPMENT_FLOW)
           || previous.equals(DevelopmentGuideDefaults.QITS_1960_PREVIOUS_DEVELOPMENT_FLOW)
-          || previous.equals(DevelopmentGuideDefaults.QITS_3131_PREVIOUS_DEVELOPMENT_FLOW)) {
+          || previous.equals(DevelopmentGuideDefaults.QITS_3131_PREVIOUS_DEVELOPMENT_FLOW)
+          || previous.equals(DevelopmentGuideDefaults.QITS_3118_PREVIOUS_DEVELOPMENT_FLOW)) {
         continue; // shipped after qits-1816, so it carries qits-1816's paragraph by right
       }
       assertFalse(previous.contains("A red automation"), "a previous text was rewritten");
@@ -705,7 +745,8 @@ public class DevelopmentGuideControllerTest {
             DevelopmentGuideDefaults.QITS_1679_WORKSTATION_GUIDE,
             DevelopmentGuideDefaults.QITS_1724_PREVIOUS_WORKSTATION_GUIDE,
             DevelopmentGuideDefaults.QITS_2082_PREVIOUS_WORKSTATION_GUIDE,
-            DevelopmentGuideDefaults.QITS_3131_PREVIOUS_WORKSTATION_GUIDE),
+            DevelopmentGuideDefaults.QITS_3131_PREVIOUS_WORKSTATION_GUIDE,
+            DevelopmentGuideDefaults.QITS_3118_PREVIOUS_WORKSTATION_GUIDE),
         DevelopmentGuideDefaults.PREVIOUS.get(DevelopmentGuideDefaults.key("workstation")),
         "an unedited workstation part rolls forward to the new text");
   }
