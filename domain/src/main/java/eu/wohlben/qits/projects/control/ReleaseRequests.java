@@ -6891,12 +6891,13 @@ public class ReleaseRequests {
                   // on the same commit neither rejects this request nor vouches for it, and a newer
                   // green of its own replaces an older red (and the reverse). No released tag is
                   // passed: before the tag only QA runs on the backing branch can be its own.
+                  // A RED OF ITS OWN REJECTS WHATEVER THE GATE SET SAYS (qits-3130). Its newest own
+                  // run is read even where no CI gate is configured: a QA run qits-ci composed for
+                  // this very fold that came back red is a verdict about it, and no reading of the
+                  // configuration may wave it through. Only the VOUCH below needs the CI gate.
                   CommitBuildStatusDto newest =
-                      gateSet.requires(ReleaseGates.Kind.CI)
-                          ? CiVerdicts.newestOwn(
-                                  ledger.verdictsOf(row.repoId, row.mergedSha), row, null)
-                              .orElse(null)
-                          : null;
+                      CiVerdicts.newestOwn(ledger.verdictsOf(row.repoId, row.mergedSha), row, null)
+                          .orElse(null);
                   CommitBuildStatusDto red =
                       newest != null && !CiVerdicts.success(newest) ? newest : null;
                   // A RED THAT IS BEING ANSWERED IS HELD, NOT ACTED ON (qits-1731). A newer QA run

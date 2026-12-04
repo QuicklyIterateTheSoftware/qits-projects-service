@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
  * Reads the development guide (qits-1679) out of the agent-surface store and composes a variant;
@@ -20,6 +22,17 @@ import java.util.Map;
 public class DevelopmentGuideService {
 
   @Inject AgentSurfaceConfigurationService surfaces;
+
+  /**
+   * The platform's domain ({@code QITS_DOMAIN}). The guide writes it as {@value #DOMAIN_PLACEHOLDER}
+   * (qits-3118: the Go module prefix {@code qits.<domain>/} must never be hardcoded); {@link
+   * #render} puts the domain in its place. Without one the placeholder stays.
+   */
+  @ConfigProperty(name = "qits.domain")
+  Optional<String> domain;
+
+  /** How the guide's texts write the platform's domain. */
+  public static final String DOMAIN_PLACEHOLDER = "<domain>";
 
   /**
    * The variant's markdown: the variant's own part, then, for an in-platform variant, the holder's
@@ -44,7 +57,16 @@ public class DevelopmentGuideService {
         parts.add(flow.strip());
       }
     }
-    return String.join("\n\n", parts) + "\n";
+    return withDomain(String.join("\n\n", parts) + "\n", domain);
+  }
+
+  /** {@code markdown} with every {@value #DOMAIN_PLACEHOLDER} replaced by {@code domain}, if set. */
+  static String withDomain(String markdown, Optional<String> domain) {
+    return domain
+        .map(String::strip)
+        .filter(value -> !value.isEmpty())
+        .map(value -> markdown.replace(DOMAIN_PLACEHOLDER, value))
+        .orElse(markdown);
   }
 
   /**

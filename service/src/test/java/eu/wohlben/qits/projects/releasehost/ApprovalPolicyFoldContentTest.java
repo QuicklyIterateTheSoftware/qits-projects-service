@@ -153,6 +153,40 @@ public class ApprovalPolicyFoldContentTest {
   }
 
   /**
+   * <b>A never-released repository's second fold still asks for its first fold's configuration</b>
+   * (qits-3134, seen on qits-integrations-golib-rr-1). The first fold adds {@code .config/qits/},
+   * the re-fold on top of it touches only code. With nothing released the base is the empty tree,
+   * so the re-fold still carries the configuration and the person it was held for is still asked —
+   * rather than {@code diff-tree --root} diffing the re-fold against its parent, the first fold, and
+   * the request going READY with nobody having looked.
+   */
+  @Test
+  public void aNeverReleasedRepositorysCodeOnlyRefoldStillRequiresTheConfigApproval()
+      throws Exception {
+    Repository repo = cloned("Config Approval Never Released");
+    Path work = checkout(repo);
+    git.exec(work.toFile(), "git", "checkout", "-q", "-b", "work");
+    write(work, ".config/qits/deployments.yml", "deploy: yes\n");
+    commitAll(work, "Configure");
+    String first = push(work, repo, "work");
+    write(work, "main.go", "package main\n");
+    write(work, "README.md", "not configuration\n");
+    commitAll(work, "Ordinary work");
+    String refold = push(work, repo, "work");
+
+    List<ApprovalRequirement> atFirst = policy.requirementsFor(repo.id, first);
+    List<ApprovalRequirement> atRefold = policy.requirementsFor(repo.id, refold);
+
+    assertEquals(List.of("config-directory"), ids(atFirst), atFirst.toString());
+    assertEquals(
+        List.of("config-directory"),
+        ids(atRefold),
+        "the re-fold adds code only, but nothing has shipped the configuration yet: " + atRefold);
+    assertEquals(List.of(ApprovalRole.PERSON), atRefold.get(0).admits());
+    assertEquals("changes .config/qits/: .config/qits/deployments.yml", detail(atRefold));
+  }
+
+  /**
    * A fold the mirror does not hold is fetched for once and then, still absent, is unreadable —
    * which requires approval rather than reading as "changes nothing".
    */
