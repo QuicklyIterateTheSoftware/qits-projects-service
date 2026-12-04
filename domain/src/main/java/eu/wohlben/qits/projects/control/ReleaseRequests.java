@@ -6011,7 +6011,7 @@ public class ReleaseRequests {
   /**
    * {@link #cancel(String, String, String)} with the word qits-ci records on each run it cancels
    * ({@code wireReason}, e.g. {@link QaRunCancellations#HELD_BY_PRE_RUN_GATE}); null sends none, which
-   * is every call site but gate 3's interrupt (qits-909).
+   * is every call site since gate 3's interrupt (qits-909) was removed (qits-3008).
    */
   private void cancel(String repoId, String requestId, String reason, String wireReason) {
     if (!cancellations.isResolvable()) {
@@ -6677,12 +6677,8 @@ public class ReleaseRequests {
     // Whether this evaluation REJECTED the request — with READY, a move its downstream requests'
     // gate 3 reads (epic qits-897), so they are evaluated again after the commit.
     AtomicReference<Boolean> rejected = new AtomicReference<>(false);
-    // The repository of a fold gate 3 just INTERRUPTED (qits-909): announced preRun=DONE, no QA
-    // verdict yet, and an upstream has started building since. Carried out so that its QA runs are
-    // cancelled after the commit that cleared the stamp; null on nearly every pass.
-    AtomicReference<String> interrupted = new AtomicReference<>();
     // Whether the request owed a re-fold when this evaluation began (qits-1570): an evaluation is
-    // what ends a fold's flight — a red verdict, a decline, gate 3's interrupt — so it is also what
+    // what ends a fold's flight — a red verdict, a decline — so it is also what
     // pays the re-fold an automation's commit was kept waiting for, after its commit.
     AtomicReference<Boolean> owedRefold = new AtomicReference<>(false);
     boolean ready =
@@ -6814,53 +6810,32 @@ public class ReleaseRequests {
                   // qits-ci builds nothing for it. Held PENDING with the upstream named; the
                   // upstream moving re-evaluates this request (DownstreamReevaluation) and the sweep
                   // re-asks besides.
-                  // THE INTERRUPT (qits-909): a fold ALREADY announced DONE that still has no QA
-                  // verdict of its own is held the same way — an upstream started building after
-                  // its QA was asked for, so the run in flight is building against an upstream that
-                  // is about to change. The stamp is cleared here, under the row lock and in this
-                  // transaction (@DynamicUpdate writes just that column), and the request's QA runs
-                  // are cancelled after the commit with HELD_BY_PRE_RUN_GATE — not a verdict, so the
-                  // request stays PENDING. When the hold clears, the stamp arm below finds the
-                  // column behind mergedSha and announces DONE once more at the same sha. A second
-                  // evaluation racing this one waits on the lock, then reads the stamp cleared and
-                  // is an ordinary hold: one cancel. A fold with a verdict (green and waiting on
-                  // approval, READY) is past the gate and upstreamHold never holds it.
-                  // AT MOST ONCE PER FOLD (qits-1570): the interrupt stamps the fold it cancelled QA
-                  // at, and a later upstream build at the same fold — the QA re-asked for once the
-                  // first hold cleared is the one running — interrupts nothing. Every upstream build
-                  // used to cancel it again, unbounded. Such a fold is not held at all — it goes on
-                  // to the CI gate and waits for the verdict of the run in flight, which is also how
-                  // the request's read already draws it (gateView reads a hold only on a fold not
-                  // announced) — and nothing is cleared and nothing is cancelled.
-                  // HELD ONLY BY ITS INTERRUPTERS (qits-1872): the interrupt records, beside the
-                  // stamp, the upstream requests that held at that moment, and until the fold is
-                  // announced again only those hold it — upstreamHold reads the rule from the gate,
-                  // so the read, preRunPending and this arm agree. Held against whatever happened
-                  // to be building at each evaluation, a fold with many upstreams was announced
-                  // again only when all of them were idle at once, and with releases leapfrogging
-                  // that took hours. Once none of its interrupters holds, the stamp arm below
-                  // announces DONE at the same sha and the arm above keeps that QA running. A row
-                  // interrupted before the column existed names nobody and is not held at all.
+                  // NO MORE INTERRUPT (qits-3008). A fold ALREADY announced DONE keeps its QA run
+                  // however many upstreams start building after it was asked for. The interrupt
+                  // (qits-909) cancelled that run with HELD_BY_PRE_RUN_GATE so the fold would be
+                  // built once, against the upstream about to release — but that release can no
+                  // longer change a fold in flight: qits-maintenance does not re-plan the bump of a
+                  // request whose QA runs (qits-3008), and an automation branch moving during QA is
+                  // owed, never made, and forgiven at READY (qits-1570). So the cancel bought
+                  // nothing and cost a run that was nearly done (qits-workspaces-service-rr-399:
+                  // 38 minutes in, all unit tests green). The upstream's bump goes to the next
+                  // request. Such a fold goes on to the CI gate and waits for its run's verdict,
+                  // which is also how the request's read draws it (gateView reads a hold only on a
+                  // fold not announced).
+                  // HELD ONLY BY ITS INTERRUPTERS (qits-1872), for folds interrupted before this
+                  // change: the interrupt recorded, beside its stamp, the upstream requests that held
+                  // at that moment, and until the fold is announced again only those hold it —
+                  // upstreamHold reads the rule from the gate, so the read, preRunPending and this
+                  // arm agree. Once none of its interrupters holds, the stamp arm below announces
+                  // DONE at the same sha. A row interrupted before that column existed names nobody
+                  // and is not held at all.
                   UpstreamHold upstreamHeld = upstreamHold(row);
-                  if (upstreamHeld != null
-                      && row.mergedSha.equals(row.qaAnnouncedSha)
-                      && row.mergedSha.equals(row.qaInterruptedSha)) {
+                  if (upstreamHeld != null && row.mergedSha.equals(row.qaAnnouncedSha)) {
                     LOG.debugf(
-                        "Release request %s: QA for %s was interrupted once already; it keeps"
-                            + " running although an upstream is building (%s)",
+                        "Release request %s: QA for %s was asked for already; it keeps running"
+                            + " although an upstream is building (%s)",
                         row.id, shortSha(row.mergedSha), upstreamHeld.detail());
                   } else if (upstreamHeld != null) {
-                    if (row.mergedSha.equals(row.qaAnnouncedSha)) {
-                      row.qaAnnouncedSha = null;
-                      row.qaInterruptedSha = row.mergedSha;
-                      row.qaInterruptedBy = String.join(",", upstreamHeld.holding());
-                      interrupted.set(row.repoId);
-                      LOG.infof(
-                          "Release request %s: QA for %s is interrupted, an upstream started"
-                              + " building (%s); its runs are cancelled and QA is asked for again"
-                              + " once the hold clears",
-                          row.id, shortSha(row.mergedSha), upstreamHeld.detail());
-                    }
                     waiting(row, upstreamHeld.detail());
                     return false;
                   }
@@ -7137,13 +7112,6 @@ public class ReleaseRequests {
       withdrawnEmpty(emptyWrapper.get());
       activateQueuedBehind(id);
     }
-    if (interrupted.get() != null) {
-      cancel(
-          interrupted.get(),
-          id,
-          "is held by an upstream release that started building",
-          QaRunCancellations.HELD_BY_PRE_RUN_GATE);
-    }
     Folded done = qaAnnouncement.get();
     if (done != null && !announce(done, ReleaseRequestAnnouncer.PRE_RUN_DONE)) {
       unstampQaAnnouncement(done.releaseRequestId(), done.mergedSha(), previousQaStamp.get());
@@ -7182,9 +7150,9 @@ public class ReleaseRequests {
    *
    * <p>Only a fold not yet answered is held: PENDING, no QA verdict of its own at the fold, outside
    * the estate wrapper — whether or not it was already announced {@code preRun=DONE}. An announced
-   * one is the interrupt's (qits-909), which {@link #evaluate} tells apart by the stamp; an
-   * interrupted one not announced again is held only by the upstreams that interrupted it
-   * (qits-1872), the rule {@link UpstreamInFlightGate#answer(List, ReleaseRequest)} reports.
+   * one keeps its QA run, which {@link #evaluate} tells apart by the stamp (qits-3008: there is no
+   * interrupt any more); one interrupted before that and not announced again is held only by the
+   * upstreams that interrupted it (qits-1872), the rule {@link UpstreamInFlightGate#answer(List, ReleaseRequest)} reports.
    * UNKNOWN never holds, and neither does a failure to read: the gate postpones, it never protects
    * content.
    */

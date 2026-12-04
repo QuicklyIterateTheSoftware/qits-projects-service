@@ -53,6 +53,8 @@ public class EntityBlockAnnouncer implements BlockAnnouncer {
         change.reason(),
         change.changedBy(),
         names.orNull(change.changedBy()),
-        change.changedAt());
+        change.changedAt(),
+        change.createdBy(),
+        change.neededBy());
   }
 }
