@@ -475,9 +475,10 @@ public final class DevelopmentGuideDefaults {
 
       - Write the queries as SQL files and generate typed Go from them with `sqlc generate`.
         `sqlc.yaml` sets `engine: postgresql` and `sql_package: pgx/v5`.
-      - The schema is the service's own `V<n>__<name>.sql` migrations, the files the
-        qits-integrations-golib migrator applies. sqlc reads a directory in name order, so list
-        the files in `schema` in version order: `V10__` sorts before `V2__`.
+      - The schema is the service's own migrations, the files the qits-integrations-golib
+        migrator applies. Name them with four digits, `V0001__<name>.sql`, and point `schema` at
+        their folder: sqlc reads a folder in name order, and the padding keeps that the version
+        order.
       - Commit the generated code. CI fails when it is stale: run `sqlc generate` again.
       - The CI image and the workspace image carry `sqlc`.
 
@@ -3715,9 +3716,10 @@ public final class DevelopmentGuideDefaults {
 
       - Write the queries as SQL files and generate typed Go from them with `sqlc generate`.
         `sqlc.yaml` sets `engine: postgresql` and `sql_package: pgx/v5`.
-      - The schema is the service's own `V<n>__<name>.sql` migrations, the files the
-        qits-integrations-golib migrator applies. sqlc reads a directory in name order, so list
-        the files in `schema` in version order: `V10__` sorts before `V2__`.
+      - The schema is the service's own migrations, the files the qits-integrations-golib
+        migrator applies. Name them with four digits, `V0001__<name>.sql`, and point `schema` at
+        their folder: sqlc reads a folder in name order, and the padding keeps that the version
+        order.
       - Commit the generated code. CI fails when it is stale: run `sqlc generate` again.
       - The CI image and the workspace image carry `sqlc`.
 
