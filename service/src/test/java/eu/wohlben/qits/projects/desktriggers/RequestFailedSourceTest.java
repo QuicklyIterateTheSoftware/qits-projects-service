@@ -20,6 +20,7 @@ import eu.wohlben.qits.projects.testsupport.RecordingWorkspaceAgentDispatch;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +36,8 @@ import org.junit.jupiter.api.Test;
  * qits-1694, only while that told agent is still ACTIVE, once per rejection, so a re-rejection at
  * the same fold is decided again rather than from the first rejection's outcome. Since qits-1725, a
  * conflict and a fold's missing source are decided from the notices of the request's current fold
- * attempt, never from what else shares its merged sha.
+ * attempt, never from what else shares its merged sha. Since qits-3096 a failure the desk was told
+ * of is told again every {@code reraise.every} while the request stays failed on that fold.
  */
 @QuarkusTest
 class RequestFailedSourceTest {
@@ -351,6 +353,84 @@ class RequestFailedSourceTest {
     assertEquals(1, lines.size(), "the told owner's request is silent: " + lines);
     assertEquals(nobody.id, lines.get(0).itemId);
     assertEquals("REJECTED: " + detail + "; no agent owns " + BRANCH, lines.get(0).label);
+  }
+
+  // ---- qits-3096: a failure that stays is told again ------------------------------------------
+
+  @Test
+  void aToldFailureOnAnUnmovedFoldIsToldAgainEveryTwoHours() {
+    String projectId = project();
+    ReleaseRequest row = request(projectId, "qits-maintenance");
+    EventFrame frame = changed(row, "REJECTED", "Run r10 finished FAILED");
+    Instant now = Instant.now();
+    listener.onFrame(frame);
+
+    sweep.sweep(now.plus(Duration.ofMinutes(30)));
+    sweep.sweep(now.plus(Duration.ofMinutes(121)));
+    sweep.sweep(now.plus(Duration.ofMinutes(122)));
+
+    List<DeskTriggerEvent> lines = DeskTriggerFixtures.eventsOf(projectId);
+    assertEquals(2, lines.size(), "one repeat at two hours, once: " + lines);
+    DeskTriggerEvent repeat = lines.get(1);
+    assertEquals(row.id, repeat.itemId);
+    assertEquals(row.qualifiedId, repeat.itemRef);
+    assertEquals("fold 412911eb", repeat.cause);
+    assertTrue(
+        repeat.label.matches(
+            "REJECTED: Run r10 finished FAILED; no agent owns it; still REJECTED for 2h 0m"),
+        repeat.label);
+    UUID base =
+        RequestFailedSource.repeatKey(
+            RequestFailedSource.foldKey(row.id, SHA), UUID.fromString(frame.id()));
+    assertEquals(DeskTriggerRaises.key(base, 1), repeat.eventId);
+
+    sweep.sweep(now.plus(Duration.ofMinutes(241)));
+
+    lines = DeskTriggerFixtures.eventsOf(projectId);
+    assertEquals(3, lines.size(), "the next raise restates the first line, not the repeat");
+    assertTrue(
+        lines.get(2).label.endsWith("; no agent owns it; still REJECTED for 4h 0m"),
+        lines.get(2).label);
+    assertEquals(DeskTriggerRaises.key(base, 2), lines.get(2).eventId);
+  }
+
+  @Test
+  void aFailureThatMovedOrThatTheDeskWasNeverToldIsNotToldAgain() {
+    String projectId = project();
+    ReleaseRequest moved = request(projectId, "qits-maintenance");
+    ReleaseRequest owned = request(projectId, "tok-workspace-agent-0123abcd-0000-4000-x");
+    notice(owned, "DELIVERED");
+    dispatch.willFind(agent(Agent.ACTIVE));
+    Instant now = Instant.now();
+    listener.onFrame(changed(moved, "REJECTED", "Run r11 finished FAILED"));
+    listener.onFrame(changed(owned, "REJECTED", "Run r12 finished FAILED"));
+    assertEquals(1, DeskTriggerFixtures.eventsOf(projectId).size(), "its agent owns the second");
+
+    // A push folded it again and the new fold failed too: that is a new failure, not this one.
+    QuarkusTransaction.requiringNew()
+        .run(() -> ReleaseRequest.<ReleaseRequest>findById(moved.id).mergedSha = "f".repeat(40));
+    sweep.sweep(now.plus(Duration.ofHours(3)));
+
+    assertEquals(1, DeskTriggerFixtures.eventsOf(projectId).size());
+  }
+
+  @Test
+  void noFailureIsToldAgainPastTheNoticeHorizon() {
+    String projectId = project();
+    ReleaseRequest row = request(projectId, "qits-maintenance");
+    QuarkusTransaction.requiringNew()
+        .run(
+            () ->
+                ReleaseRequest.<ReleaseRequest>findById(row.id).state =
+                    ReleaseRequest.State.FAILED);
+    Instant now = Instant.now();
+    listener.onFrame(changed(row, "FAILED", "the release worker could not push the tag"));
+    sweep.sweep(now.plus(Duration.ofHours(3)));
+    assertEquals(2, DeskTriggerFixtures.eventsOf(projectId).size(), "told again inside it");
+
+    sweep.sweep(now.plus(RequestFailedSource.NOTICE_HORIZON).plus(Duration.ofHours(1)));
+
+    assertEquals(2, DeskTriggerFixtures.eventsOf(projectId).size(), "nothing past two days");
   }
 
   @Test

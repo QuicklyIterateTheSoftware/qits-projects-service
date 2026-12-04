@@ -226,6 +226,33 @@ class HttpWorkspaceAgentLookupTest {
     assertTrue(second.waits().isEmpty());
   }
 
+  /**
+   * qits-3096: each entry's {@code phase} and {@code phaseSince}, read the same way — optional, an
+   * absent or unreadable member reading as null.
+   */
+  @Test
+  void theActiveListReadsThePhaseAndSinceWhen() throws Exception {
+    String base = startServer();
+    responseBody.set(
+        "{\"agents\":["
+            + "{\"agentId\":\"a-1\",\"workId\":\"w-1\",\"phase\":\"PROVISIONING\","
+            + "\"phaseSince\":\"2026-12-02T01:07:00Z\",\"phaseDetail\":null},"
+            + "{\"agentId\":\"a-2\",\"workId\":\"w-2\",\"phase\":null,"
+            + "\"phaseSince\":\"not an instant\"},"
+            + "{\"agentId\":\"a-3\",\"workId\":\"w-3\"}]}");
+
+    List<eu.wohlben.qits.projects.control.WorkspaceAgentLookup.ActiveAgent> agents =
+        against(base).active().orElseThrow();
+
+    assertEquals(3, agents.size());
+    assertEquals("PROVISIONING", agents.get(0).phase());
+    assertEquals(java.time.Instant.parse("2026-12-02T01:07:00Z"), agents.get(0).phaseSince());
+    assertEquals(null, agents.get(1).phase());
+    assertEquals(null, agents.get(1).phaseSince(), "unreadable reads as null");
+    assertEquals(null, agents.get(2).phase(), "a far side older than the field lists the agent");
+    assertEquals(null, agents.get(2).phaseSince());
+  }
+
   /** The two keys of every hop to qits-workspaces, in their order — no third address. */
   @Test
   void theReleaseKeyIsTheFallbackAddress() throws Exception {

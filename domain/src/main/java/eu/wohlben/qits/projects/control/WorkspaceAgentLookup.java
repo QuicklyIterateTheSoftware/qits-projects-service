@@ -28,8 +28,8 @@ public interface WorkspaceAgentLookup {
   Optional<String> workOf(String agentId);
 
   /**
-   * An ACTIVE agent, the work item it works on, what places it (qits-1722), and how long it has
-   * been quiet (qits-1756).
+   * An ACTIVE agent, the work item it works on, what places it (qits-1722), how long it has been
+   * quiet (qits-1756), and where it stands coming up (qits-3096).
    *
    * @param agentId the agent's uuid
    * @param workId the work item's row id, which a delivered turn names
@@ -44,6 +44,10 @@ public interface WorkspaceAgentLookup {
    * @param lastActivityAt the last turn boundary qits-workspaces stamped (a hook frame, a delivered
    *     turn, the start); null when it named none, and such an agent is never idle
    * @param waits the waits it declared, OPEN and closed alike; never null
+   * @param phase where it stands on its way to a running harness (qits-3096, qits-workspaces'
+   *     {@code AgentDto.phase}, qits-2007): {@code QUEUED}, {@code PROVISIONING}, {@code STARTING}
+   *     or {@code READY}; null when the far side named none
+   * @param phaseSince when it entered {@code phase}; null when the far side named none
    */
   record ActiveAgent(
       String agentId,
@@ -52,10 +56,26 @@ public interface WorkspaceAgentLookup {
       String wrapperBranch,
       String activity,
       Instant lastActivityAt,
-      List<AgentWait> waits) {
+      List<AgentWait> waits,
+      String phase,
+      Instant phaseSince) {
 
     public ActiveAgent {
       waits = waits == null ? List.of() : List.copyOf(waits);
+    }
+
+    /** An agent with its activity, last turn and waits, and nothing said of its phase. */
+    public ActiveAgent(
+        String agentId,
+        String workId,
+        String repositoryId,
+        String wrapperBranch,
+        String activity,
+        Instant lastActivityAt,
+        List<AgentWait> waits) {
+      this(
+          agentId, workId, repositoryId, wrapperBranch, activity, lastActivityAt, waits, null,
+          null);
     }
 
     /** An agent nothing places: it owns no branch. */

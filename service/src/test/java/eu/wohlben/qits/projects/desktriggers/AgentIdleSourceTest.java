@@ -30,8 +30,10 @@ import org.junit.jupiter.api.Test;
 
 /**
  * <b>agent-idle</b> (qits-1756): the sweep finds an ACTIVE agent that has had no turn for 2h and
- * tells the desk once per idle stretch — a new {@code lastActivityAt} is a new stretch, a BUSY agent
- * is never idle, and a stretch is measured from when the desk was turned on.
+ * tells the desk, and since qits-3096 again every {@code reraise.every} while the stretch lasts — a
+ * new {@code lastActivityAt} is a new stretch, a BUSY agent is never idle, and a stretch is measured
+ * from when the desk was turned on. Since qits-3096 an agent stuck QUEUED, PROVISIONING or STARTING
+ * for an hour is told too, under its own heading.
  */
 @QuarkusTest
 class AgentIdleSourceTest {
@@ -115,7 +117,7 @@ class AgentIdleSourceTest {
   }
 
   @Test
-  void oneStretchIsToldOnceHoweverOftenItIsScanned() {
+  void oneStretchIsToldOncePerRaiseHoweverOftenItIsScanned() {
     String projectId = project(true);
     WorkEntity item = ticket(projectId, "Quiet");
     Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
@@ -125,10 +127,117 @@ class AgentIdleSourceTest {
     sweep.sweep(now);
     sweep.sweep(last.plus(Duration.ofMinutes(135)));
     sweep.sweep(last.plus(Duration.ofHours(4)));
+    sweep.sweep(last.plus(Duration.ofMinutes(250)));
 
     List<DeskTriggerEvent> lines = DeskTriggerFixtures.eventsOf(projectId);
-    assertEquals(1, lines.size(), "2h15m and 4h into one stretch add nothing: " + lines);
+    assertEquals(2, lines.size(), "2h15m adds nothing, 4h is the next raise, once: " + lines);
     assertTrue(lines.get(0).label.endsWith("; no open wait"), lines.get(0).label);
+    assertTrue(lines.get(1).label.contains("; idle 4h 0m since "), lines.get(1).label);
+    assertEquals(
+        DeskTriggerRaises.key(AgentIdleSource.idleKey("agent-" + item.id, last), 1),
+        lines.get(1).eventId);
+  }
+
+  /** qits-3096, reproduction C: an idle agent is told again two hours later, and both lines hold. */
+  @Test
+  void anIdleAgentIsToldAgainTwoHoursLater() {
+    String projectId = project(true);
+    WorkEntity item = ticket(projectId, "Still quiet");
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    agents.stage(
+        agent("agent-" + item.id, item, "IDLE", now.minus(Duration.ofMinutes(121)), List.of()));
+
+    sweep.sweep(now);
+    sweep.sweep(now.plus(Duration.ofHours(2)));
+
+    List<DeskTriggerEvent> lines = DeskTriggerFixtures.eventsOf(projectId);
+    assertEquals(2, lines.size(), lines.toString());
+    assertTrue(lines.get(1).label.contains("; idle 4h 1m since "), lines.get(1).label);
+    assertTrue(
+        lines.stream().allMatch(line -> line.droppedReason == null),
+        "a raise is the same stretch: nothing resolved " + lines);
+  }
+
+  /**
+   * qits-3096, reproduction D: an agent PROVISIONING for 54h, with no turn ever, reaches the desk
+   * under its own heading, and again two hours later while the phase holds.
+   */
+  @Test
+  void anAgentStuckComingUpIsToldAndToldAgain() {
+    String projectId = project(true);
+    WorkEntity item = ticket(projectId, "Never started");
+    String agentId = "agent-" + item.id;
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    Instant since = now.minus(Duration.ofHours(54));
+    agents.stage(coming(agentId, item, "PROVISIONING", since));
+
+    sweep.sweep(now);
+
+    List<DeskTriggerEvent> lines = DeskTriggerFixtures.eventsOf(projectId);
+    assertEquals(1, lines.size(), lines.toString());
+    DeskTriggerEvent line = lines.get(0);
+    assertEquals("agent-idle", line.source);
+    assertEquals(agentId, line.itemId);
+    assertEquals(
+        "PROVISIONING for 54h 0m since " + minutes(since) + "; Never started; IMPLEMENTING",
+        line.label);
+    // Due at 1h, so 54h in is raise 26 of the cadence: its key names that ordinal.
+    assertEquals(AgentIdleSource.stuckKey(agentId, "PROVISIONING", since, 26), line.eventId);
+    assertEquals(
+        "Agents stuck coming up:\n- " + line.itemRef + " (" + line.label + ")",
+        new AgentIdleSource().render("p", List.of(DeskTriggerEventRow.of(line))));
+
+    sweep.sweep(now.plus(Duration.ofMinutes(30)));
+    sweep.sweep(now.plus(Duration.ofHours(2)));
+
+    lines = DeskTriggerFixtures.eventsOf(projectId);
+    assertEquals(2, lines.size(), "30m adds nothing, 2h is the next raise: " + lines);
+    assertTrue(lines.get(1).label.startsWith("PROVISIONING for 56h 0m since "), lines.get(1).label);
+    assertTrue(lines.stream().allMatch(l -> l.droppedReason == null), lines.toString());
+  }
+
+  /** qits-3096: an agent that came up is not told again, and its open line is resolved. */
+  @Test
+  void anAgentThatCameUpIsNotToldAgain() {
+    String projectId = project(true);
+    WorkEntity item = ticket(projectId, "Came up");
+    String agentId = "agent-" + item.id;
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    agents.stage(coming(agentId, item, "STARTING", now.minus(Duration.ofMinutes(61))));
+    WorkEntity fresh = ticket(projectId, "Just queued");
+    agents.stage(coming("agent-" + fresh.id, fresh, "QUEUED", now.minus(Duration.ofMinutes(59))));
+
+    sweep.sweep(now);
+    assertEquals(1, DeskTriggerFixtures.eventsOf(projectId).size(), "59m is not stuck yet");
+
+    agents.stage(
+        new ActiveAgent(agentId, item.id, null, null, null, null, List.of(), "READY", now));
+    agents.unstage("agent-" + fresh.id);
+    sweep.sweep(now.plus(Duration.ofMinutes(5)));
+    sweep.sweep(now.plus(Duration.ofHours(3)));
+
+    List<DeskTriggerEvent> lines = DeskTriggerFixtures.eventsOf(projectId);
+    assertEquals(1, lines.size(), lines.toString());
+    assertEquals(DeskTriggerEvent.RESOLVED, lines.get(0).droppedReason);
+  }
+
+  /** qits-3096: no raise past the max age, for a stretch or a stuck phase. */
+  @Test
+  void nothingIsRaisedPastTheMaxAge() {
+    String projectId = project(true);
+    WorkEntity idle = ticket(projectId, "Idle for a week");
+    WorkEntity stuck = ticket(projectId, "Stuck for a week");
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    Instant old = now.minus(Duration.ofDays(7)).plus(Duration.ofHours(1));
+    agents.stage(agent("agent-" + idle.id, idle, "IDLE", old, List.of()));
+    agents.stage(coming("agent-" + stuck.id, stuck, "QUEUED", old));
+
+    sweep.sweep(now);
+    assertEquals(2, DeskTriggerFixtures.eventsOf(projectId).size());
+
+    sweep.sweep(now.plus(Duration.ofHours(3)));
+
+    assertEquals(2, DeskTriggerFixtures.eventsOf(projectId).size(), "7d 2h is past the max age");
   }
 
   @Test
@@ -276,6 +385,11 @@ class AgentIdleSourceTest {
   private static ActiveAgent agent(
       String agentId, WorkEntity item, String activity, Instant last, List<AgentWait> waits) {
     return new ActiveAgent(agentId, item.id, null, null, activity, last, waits);
+  }
+
+  /** An agent on its way up: {@code phase} since {@code since}, no activity and no turn yet. */
+  private static ActiveAgent coming(String agentId, WorkEntity item, String phase, Instant since) {
+    return new ActiveAgent(agentId, item.id, null, null, null, null, List.of(), phase, since);
   }
 
   /** {@code 2026-10-30T07:03Z}. */

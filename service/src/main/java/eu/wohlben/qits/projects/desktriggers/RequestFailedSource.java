@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 /**
@@ -86,6 +88,17 @@ import org.jboss.logging.Logger;
  * a claim that then rolled back), and that costs one redundant line rather than a silent failure.
  * {@link #scan} still reports only folds none of whose notices told an agent, under {@link #foldKey}.
  *
+ * <p><b>Raised again while it stays failed</b> (qits-3096). A failure the desk was told of is told
+ * again by {@link #scan} every {@code qits.projects.desk-triggers.reraise.every} ({@link
+ * DeskTriggerRaises}) while the request still stands failed on the same fold — no new push: the
+ * newest first line of the request that still {@link #holds}, admitted since the request was last
+ * armed (and, for a state read by attempt, since its current attempt was recorded), is the anchor;
+ * the repeat restates its label with {@code ; still <state> for 4h 0m}, measured from the anchor's
+ * {@code admitted_at}. Only lines already admitted are repeated, so a failure an ACTIVE told agent
+ * owns, never told to the desk, stays untold. Nothing is repeated past {@link #NOTICE_HORIZON}.
+ * A repeat's id is {@link #foldKey} of the current fold and the anchor's id, keyed by the raise
+ * ordinal: a re-rejection at the same fold is its own line, so its repeats are its own too.
+ *
  * <p>The label is {@code <state>: <detail>; <why no agent>}. The principal is the person or desk
  * whose decline rejected the fold, so the desk's own decline is dropped; a build, an automation or a
  * conflict has none. The cause is that principal, else {@code fold <sha8>}.
@@ -112,8 +125,15 @@ public class RequestFailedSource implements DeskTriggerSource {
 
   @Inject Instance<WorkspaceAgentDispatch> dispatch;
 
-  /** How old a notice the sweep still looks at: the delivery gives up on older ones anyway. */
+  /**
+   * How old a notice the sweep still looks at: the delivery gives up on older ones anyway. Also
+   * how long a failure the desk was told of is raised again (qits-3096).
+   */
   static final Duration NOTICE_HORIZON = Duration.ofDays(2);
+
+  /** How often a failure that stays is raised again (qits-3096). */
+  @ConfigProperty(name = DeskTriggerRaises.EVERY, defaultValue = "PT2H")
+  Duration every = DeskTriggerRaises.DEFAULT_EVERY;
 
   /** A detail is cut here, so a long log line stays one line. */
   static final int DETAIL_MAX = 300;
@@ -202,7 +222,7 @@ public class RequestFailedSource implements DeskTriggerSource {
   /**
    * The folds whose notices have all settled since the event, with none told: the case {@link
    * #qualify} left open. A request that has since left its failed state, or moved to another fold,
-   * is not reported.
+   * is not reported. Then the failures already told that still stand, raised again (qits-3096).
    */
   @Override
   public List<DeskTrigger> scan(Instant now) {
@@ -229,7 +249,128 @@ public class RequestFailedSource implements DeskTriggerSource {
     List<DeskTrigger> triggers = new ArrayList<>();
     scanByFold(byFold, now, triggers);
     scanByAttempt(byAttempt, now, triggers);
+    scanRepeats(now, triggers);
     return triggers;
+  }
+
+  /**
+   * The failures the desk was told of within {@link #NOTICE_HORIZON} whose request still stands
+   * failed on the same fold, each at its current raise when no window holds that yet (qits-3096).
+   */
+  private void scanRepeats(Instant now, List<DeskTrigger> triggers) {
+    // The requests told within the horizon; each with every line of it, so a repeat whose first
+    // line is older than the horizon is still known for a repeat and never anchors one.
+    List<String> told =
+        DeskTriggerEvent.<DeskTriggerEvent>list(
+                "source = ?1 and itemId is not null and admittedAt > ?2",
+                ID,
+                now.minus(NOTICE_HORIZON))
+            .stream()
+            .map(event -> event.itemId)
+            .distinct()
+            .toList();
+    for (String requestId : told) {
+      List<DeskTriggerEventRow> lines =
+          DeskTriggerEvent.<DeskTriggerEvent>list(
+                  "source = ?1 and itemId = ?2 order by admittedAt", ID, requestId)
+              .stream()
+              .map(DeskTriggerEventRow::of)
+              .toList();
+      ReleaseRequest row = ReleaseRequest.findById(requestId);
+      if (row == null
+          || row.projectId == null
+          || row.state == null
+          || !FAILED_STATES.contains(row.state.name())) {
+        continue;
+      }
+      String state = row.state.name();
+      boolean attempted = byAttempt(state, row);
+      String fold = attempted ? currentAttempt(row.id, noticeStep(state)) : row.mergedSha;
+      if (fold == null) {
+        continue;
+      }
+      UUID foldKey = foldKey(row.id, fold);
+      DeskTriggerEventRow anchor = anchorOf(row, foldKey, attempted, lines, now);
+      if (anchor == null || !anchor.admittedAt().plus(NOTICE_HORIZON).isAfter(now)) {
+        continue;
+      }
+      long raise = DeskTriggerRaises.ordinal(anchor.admittedAt(), now, every);
+      if (raise < 1) {
+        continue;
+      }
+      UUID key = DeskTriggerRaises.key(repeatKey(foldKey, anchor.eventId()), raise);
+      if (admitted(key)) {
+        continue;
+      }
+      triggers.add(
+          new DeskTrigger(
+              row.projectId,
+              anchor.itemRef(),
+              row.id,
+              anchor.cause(),
+              anchor.label()
+                  + "; still "
+                  + state
+                  + " for "
+                  + RequestStalledSource.human(Duration.between(anchor.admittedAt(), now)),
+              key,
+              now,
+              null,
+              null));
+    }
+  }
+
+  /**
+   * The line a repeat restates: the newest of {@code lines} (oldest first) that is no repeat
+   * itself, was admitted since the request was last armed (and, read by attempt, since its current
+   * attempt was recorded), and still holds; null when none does.
+   */
+  private DeskTriggerEventRow anchorOf(
+      ReleaseRequest row,
+      UUID foldKey,
+      boolean attempted,
+      List<DeskTriggerEventRow> lines,
+      Instant now) {
+    Set<UUID> repeats = new HashSet<>();
+    for (DeskTriggerEventRow line : lines) {
+      UUID base = repeatKey(foldKey, line.eventId());
+      repeats.addAll(
+          DeskTriggerRaises.keys(base, DeskTriggerRaises.ordinal(line.admittedAt(), now, every)));
+      repeats.remove(base);
+    }
+    Instant since = row.armedAt;
+    if (attempted) {
+      BranchDelivery newest =
+          BranchDelivery.<BranchDelivery>find(
+                  "requestId = ?1 and step = ?2 and foldAttempt is not null"
+                      + " order by changedAt desc",
+                  row.id,
+                  noticeStep(row.state.name()))
+              .firstResult();
+      if (newest != null
+          && newest.changedAt != null
+          && (since == null || newest.changedAt.isAfter(since))) {
+        since = newest.changedAt;
+      }
+    }
+    DeskTriggerEventRow anchor = null;
+    for (DeskTriggerEventRow line : lines) {
+      if (!repeats.contains(line.eventId())
+          && (since == null || !line.admittedAt().isBefore(since))
+          && holdsNow(line)) {
+        anchor = line;
+      }
+    }
+    return anchor;
+  }
+
+  /**
+   * The base of a told failure's repeats (qits-3096): {@link #foldKey} of the fold or attempt the
+   * request stands at, and the id of the line repeated.
+   */
+  static UUID repeatKey(UUID foldKey, UUID anchorEventId) {
+    return UUID.nameUUIDFromBytes(
+        (foldKey + "|" + anchorEventId).getBytes(StandardCharsets.UTF_8));
   }
 
   /** A build's or a release's failed fold, its notices keyed by the fold sha. */
