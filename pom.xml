@@ -249,7 +249,6 @@
         <qits.projects-frontend-pacts-qits-projects-service.version>2026.1202.223258</qits.projects-frontend-pacts-qits-projects-service.version>
         <qits.platform-access-monorepo-pacts-qits-projects-service.version>2026.1204.1813</qits.platform-access-monorepo-pacts-qits-projects-service.version>
         <qits.maintenance-service-pacts-qits-projects-service.version>2026.1111.173803</qits.maintenance-service-pacts-qits-projects-service.version>
-        <qits.githost-service-pacts-qits-projects-service.version>2026.1018.160706</qits.githost-service-pacts-qits-projects-service.version>
         <qits.artifacts-service-pacts-qits-projects-service.version>2026.1018.153037</qits.artifacts-service-pacts-qits-projects-service.version>
         <qits.bootstrap-cli-pacts-qits-projects-service.version>2026.1103.103841</qits.bootstrap-cli-pacts-qits-projects-service.version>
         <qits.ci-service-pacts-qits-projects-service.version>2026.1125.45201</qits.ci-service-pacts-qits-projects-service.version>
@@ -358,11 +357,6 @@
                 <groupId>${project.groupId}</groupId>
                 <artifactId>qits-eventstream-contracts</artifactId>
                 <version>${qits.eventstream.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>${project.groupId}</groupId>
-                <artifactId>qits-githost-events</artifactId>
-                <version>${qits.githost-events.version}</version>
             </dependency>
             <dependency>
                 <groupId>${project.groupId}</groupId>
@@ -499,13 +493,6 @@
                 <groupId>eu.wohlben.qits</groupId>
                 <artifactId>qits-maintenance-service-pacts-qits-projects-service</artifactId>
                 <version>${qits.maintenance-service-pacts-qits-projects-service.version}</version>
-            </dependency>
-            <dependency>
-                <!-- Test scope at every declaration site: a consumer's pact, verified by
-                     ConsumerPactVerificationTest. -->
-                <groupId>eu.wohlben.qits</groupId>
-                <artifactId>qits-githost-service-pacts-qits-projects-service</artifactId>
-                <version>${qits.githost-service-pacts-qits-projects-service.version}</version>
             </dependency>
             <dependency>
                 <!-- Test scope at every declaration site: a consumer's pact, verified by
@@ -744,7 +731,7 @@
     </dependencyManagement>
 
     <repositories>
-        <!-- The platform's own Maven repository, where qits-eventstream and qits-githost-events are
+        <!-- The platform's own Maven repository, where qits-eventstream and the other qits libraries are
              published. The id is what a locally cached copy is recorded under, so it has to stay
              `qits-maven` or an offline build refuses an artifact it already has. -->
         <repository>

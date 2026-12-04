@@ -192,8 +192,8 @@ COPY . .
 # not a tidier one of its own — a layer boundary is exactly what it is undoing.
 #
 # --- the platform's Maven repository, which this stage has to be TOLD ------------------------------
-# `domain` and `epics` depend on qits-eventstream, `service` on qits-githost-events, and the test
-# tree on qits-arch-rules — three jars published nowhere but the platform's own Maven repository.
+# `domain`, `epics` and `service` depend on qits-eventstream, and the test tree on qits-arch-rules —
+# jars published nowhere but the platform's own Maven repository.
 # Both platform hosts are code plus one input, the public domain:
 #
 #   https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven   hosted Maven (qits-artifacts)

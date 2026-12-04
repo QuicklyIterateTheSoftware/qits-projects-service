@@ -4,10 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.wohlben.qits.eventstream.QitsDurableEventListener;
 import eu.wohlben.qits.eventstream.control.EventFrame;
-import eu.wohlben.qits.githost.events.SCMDeleteBranch;
-import eu.wohlben.qits.githost.events.SCMDeleteTag;
-import eu.wohlben.qits.githost.events.SCMPublishCommit;
-import eu.wohlben.qits.githost.events.SCMPublishTag;
 import eu.wohlben.qits.projects.control.BackupPushService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -26,7 +22,7 @@ import org.jboss.logging.Logger;
  *
  * <h2>All four events, and every one of them owed a backup</h2>
  *
- * <p>The vocabulary is the git host's {@code githost-events} jar and it has four records. Each one
+ * <p>The git host has four push events ({@link GitHostEvents}). Each one
  * says the same thing to <em>this</em> service: refs in {@code repoId} are not what the twin holds.
  * So all four map to the one call, and the mapping is deliberately total rather than clever.
  *
@@ -98,10 +94,10 @@ public class ScmBackupTriggerListener implements QitsDurableEventListener {
   @Override
   public Set<String> signatures() {
     return Set.of(
-        SCMPublishCommit.class.getSimpleName(),
-        SCMPublishTag.class.getSimpleName(),
-        SCMDeleteBranch.class.getSimpleName(),
-        SCMDeleteTag.class.getSimpleName());
+        GitHostEvents.SCM_PUBLISH_COMMIT,
+        GitHostEvents.SCM_PUBLISH_TAG,
+        GitHostEvents.SCM_DELETE_BRANCH,
+        GitHostEvents.SCM_DELETE_TAG);
   }
 
   @Override

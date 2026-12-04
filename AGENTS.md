@@ -362,8 +362,9 @@ wrapper.
 ## The event bus
 
 `service/…/bus/` is the whole of the bus's **SEAMS**. The machinery is the published
-`qits-eventstream` jar; the consumed vocabulary is `qits-githost-events`, the git host's four
-records. Its rules live in that library's own repository and are not restated here.
+`qits-eventstream` jar. The git host's four push events are read as JSON by name
+(`bus/GitHostEvents`), with no vocabulary jar (qits-3177). The bus's rules live in that library's
+own repository and are not restated here.
 
 **This service publishes exactly one event, and it stopped being consume-only for it.**
 `RepositoryRenamed` — projectId, repositoryId, oldName, newName, occurredAt — announced by
