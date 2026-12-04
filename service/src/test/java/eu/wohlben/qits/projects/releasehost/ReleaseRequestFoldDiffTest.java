@@ -206,12 +206,75 @@ public class ReleaseRequestFoldDiffTest {
 
     ReleaseRequestChangesDto changes = releaseRequests.foldChanges(repo.id, request(repo, fold));
 
-    assertNull(changes.base(), "no tag, so no base: --root against the empty tree");
+    assertNull(changes.base(), "no tag, so no base: the empty tree");
     assertNull(changes.baseTag());
     assertTrue(paths(changes).contains("first.txt"));
     assertTrue(
         changes.files().stream().allMatch(file -> "ADDED".equals(file.changeType())),
         "every path of the history reads as added against the empty tree: " + changes.files());
+  }
+
+  /**
+   * <b>A never-released repository's request is its whole tree, however many commits deep</b>
+   * (qits-3134). The first commit adds {@code .config/qits/}, the second touches only code, and the
+   * fold is the second: {@code diff-tree --root} diffs a non-root commit against its first parent,
+   * so the changes view (and every approval read through the same base) saw the code alone and the
+   * configuration change was never put in front of anybody.
+   */
+  @Test
+  public void aNeverReleasedMultiCommitRequestStillListsItsFirstCommitsConfiguration()
+      throws Exception {
+    Repository repo = cloned("Never Released Multi Commit Project");
+    Path work = checkout(repo);
+
+    git.exec(work.toFile(), "git", "checkout", "-q", "-b", "work", repo.mainBranch);
+    Files.createDirectories(work.resolve(".config/qits"));
+    commit(work, ".config/qits/release.yml", "Configure the release");
+    commit(work, "main.go", "Write the code");
+    String fold = push(work, repo, "work");
+
+    String requestId = request(repo, fold);
+    ReleaseRequestChangesDto changes = releaseRequests.foldChanges(repo.id, requestId);
+
+    assertNull(changes.base(), "never released: the empty tree, not the fold's parent");
+    assertTrue(paths(changes).contains("main.go"), paths(changes).toString());
+    assertTrue(
+        paths(changes).contains(".config/qits/release.yml"),
+        "the first commit's configuration is part of what the first release ships: "
+            + paths(changes));
+    assertTrue(
+        paths(changes).contains("hello.txt"), "and so is everything main held: " + paths(changes));
+    CommitFileDiffDto patch =
+        releaseRequests.foldFileDiff(repo.id, requestId, ".config/qits/release.yml");
+    assertEquals("ADDED", patch.changeType());
+    assertTrue(
+        patch.diff().contains("+Configure the release"),
+        "the file's patch is taken against the same empty tree: " + patch.diff());
+  }
+
+  /**
+   * <b>No merge base with any release fails closed</b> (qits-3134): a fold on history unrelated to
+   * the release tag is diffed against the empty tree, so it over-reports — every path it holds,
+   * across all of its commits — rather than shrinking to what its last commit touched.
+   */
+  @Test
+  public void aFoldWithNoMergeBaseWithAnyReleaseListsItsWholeTree() throws Exception {
+    Repository repo = cloned("Unrelated History Project");
+    Path work = checkout(repo);
+
+    git.exec(work.toFile(), "git", "tag", "2026.900.100000", repo.mainBranch);
+    git.exec(work.toFile(), "git", "checkout", "-q", "--orphan", "unrelated");
+    git.exec(work.toFile(), "git", "rm", "-rq", "--cached", ".");
+    git.exec(work.toFile(), "git", "clean", "-fdq");
+    Files.createDirectories(work.resolve(".config/qits"));
+    commit(work, ".config/qits/release.yml", "Configure the release");
+    commit(work, "main.go", "Write the code");
+    String fold = push(work, repo, "unrelated");
+
+    ReleaseRequestChangesDto changes = releaseRequests.foldChanges(repo.id, request(repo, fold));
+
+    assertNull(changes.base(), "no merge base: the empty tree");
+    assertEquals(List.of(".config/qits/release.yml", "main.go"), paths(changes));
   }
 
   /**

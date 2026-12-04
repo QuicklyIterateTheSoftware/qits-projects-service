@@ -273,7 +273,7 @@ public class CommitService {
    * @param present whether the mirror holds the fold object — same ordinary answer as {@link
    *     MergeRange#present()}, for the same reasons (a withdrawn request's branch is deleted, and a
    *     fold nothing references is pruned)
-   * @param base the commit to diff against, or null for "the empty tree" ({@code --root}) — a
+   * @param base the commit to diff against, or null for the empty tree ({@link #EMPTY_TREE}) — a
    *     repository that has never released has no earlier release to stand on
    * @param baseTag the release the base was resolved from, by its version, so a page can say "since
    *     2026.910.180413" rather than print a sha — whether or not that tag still exists. Null
@@ -314,7 +314,8 @@ public class CommitService {
    *
    * <p>Unrelated histories are the one case where a release exists and no merge base does ({@code
    * merge-base} exits non-zero); that answers the empty tree too, which is what a fold sharing no
-   * history with any release has in fact added.
+   * history with any release has in fact added. It is also the failing-closed answer (qits-3134):
+   * the empty tree over-reports, so a fold-reading approval is asked rather than skipped.
    */
   public MergeDiffBase resolveDiffBase(String repoId, String mergedSha) {
     requireRef(mergedSha, "commit");
@@ -354,6 +355,12 @@ public class CommitService {
    * @param at when it was cut — the row's {@code releasedAt}, or the tag's {@code creatordate}
    */
   private record Shipped(String rev, String version, Instant at) {}
+
+  /**
+   * Git's empty tree ({@code git hash-object -t tree /dev/null}), which every SHA-1 repository
+   * knows without storing it: the base a null diff base stands for (qits-3134).
+   */
+  static final String EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
   /** A full object id, the only shape a recorded sha is handed to git in. */
   private static final Pattern FULL_SHA = Pattern.compile("[0-9a-f]{40}");
@@ -509,11 +516,17 @@ public class CommitService {
 
   /**
    * Lists the files a commit changed relative to its diff base. The base is the explicit {@code
-   * parent} when given, otherwise {@code --root} with no base: the commit's own first parent for an
-   * ordinary commit, the empty tree for a root commit — and <b>nothing at all</b> for a merge. That
-   * is the internal callers' contract, where a null base means "never released"; {@code parent} in
-   * the result is the base as passed, so {@code null} here. The endpoint resolves the first parent
-   * first, through {@link #listCommitChanges}.
+   * parent} when given, otherwise <b>the empty tree</b> ({@link #EMPTY_TREE}), so every path the
+   * commit holds reads as added. That is the internal callers' contract, where a null base means
+   * "never released" (or no merge base with any release); {@code parent} in the result is the base
+   * as passed, so {@code null} here. The endpoint resolves the first parent first, through {@link
+   * #listCommitChanges}, and passes null only for a root commit, where the empty tree is its parent.
+   *
+   * <p><b>Never {@code --root}</b> (qits-3134). {@code git diff-tree --root <commit>} means the empty
+   * tree only when the commit IS a root; for any other commit it diffs against the first parent,
+   * and for a merge it prints nothing. A never-released repository's re-fold was read that way, so
+   * its approvals saw only the last push and a {@code .config/qits/} change from an earlier fold
+   * went unapproved.
    */
   public CommitChangesDto listChanges(String repoId, String commit, String parent) {
     return listChanges(repoId, commit, parent, null);
@@ -564,11 +577,7 @@ public class CommitService {
 
     List<String> cmd =
         new ArrayList<>(List.of("git", "diff-tree", "-r", "--raw", "-M", "-z", "--no-commit-id"));
-    if (base != null) {
-      cmd.add(base);
-    } else {
-      cmd.add("--root");
-    }
+    cmd.add(base != null ? base : EMPTY_TREE);
     cmd.add(commit);
     cmd.add("--"); // terminate options so refs/paths can't be read as flags
     if (pathspec != null) {
@@ -900,7 +909,7 @@ public class CommitService {
 
   /**
    * The unified diff of a single {@code path} in {@code commit}, relative to the same base as
-   * {@link #listChanges} — a null base included, which is {@code --root} and so empty for a merge.
+   * {@link #listChanges} — a null base included, which is the empty tree.
    * The endpoint resolves the first parent first, through {@link #commitFileDiff}. The diff text is
    * empty when the file has no textual change (binary or pure rename).
    */
@@ -913,11 +922,7 @@ public class CommitService {
     RepoMirror mirror = requireMirror(repoId);
 
     List<String> cmd = new ArrayList<>(List.of("git", "diff-tree", "-p", "-M", "--no-commit-id"));
-    if (base != null) {
-      cmd.add(base);
-    } else {
-      cmd.add("--root");
-    }
+    cmd.add(base != null ? base : EMPTY_TREE);
     cmd.add(commit);
     cmd.add("--");
     cmd.add(path);
@@ -939,7 +944,7 @@ public class CommitService {
     }
   }
 
-  /** Null/blank parent means "no explicit base" ({@code --root}); otherwise validate it. */
+  /** Null/blank parent means "no explicit base" (the empty tree); otherwise validate it. */
   private String normalizeParent(String parent) {
     if (parent == null || parent.isBlank()) {
       return null;
