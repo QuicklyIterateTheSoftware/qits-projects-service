@@ -228,6 +228,7 @@ public class DevelopmentGuideControllerTest {
       assertTrue(markdown.contains("## Go services on Postgres"), variant);
       assertTrue(markdown.contains("sqlc generate"), variant);
       assertTrue(markdown.contains("sql_package: pgx/v5"), variant);
+      assertTrue(markdown.contains("`V0001__<name>.sql`"), variant);
     }
   }
 
