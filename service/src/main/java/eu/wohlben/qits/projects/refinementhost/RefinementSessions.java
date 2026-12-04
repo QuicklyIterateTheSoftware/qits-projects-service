@@ -117,6 +117,9 @@ public class RefinementSessions {
 
   @Inject RefinementChangePublisher changes;
 
+  /** A room's session command moving, on qits-events (qits-3088); null in a hand-built instance. */
+  @Inject RefinementRoomEvents roomEvents;
+
   /** The session's idle window — the desk's own key, deliberately: one idle rule for the desk. */
   @ConfigProperty(name = "qits.projects.agent-idle-timeout", defaultValue = "PT4H")
   Duration idleTimeout;
@@ -490,8 +493,10 @@ public class RefinementSessions {
       return;
     }
     List<Long> moved;
+    List<Refinement> commandMoved = new ArrayList<>();
     try {
-      moved = QuarkusTransaction.requiringNew().call(() -> apply(projectId, report));
+      moved =
+          QuarkusTransaction.requiringNew().call(() -> apply(projectId, report, commandMoved));
     } catch (RuntimeException e) {
       LOG.warnf(
           "Could not record project %s's session report: %s", projectId, e.getMessage());
@@ -500,10 +505,24 @@ public class RefinementSessions {
     for (Long id : moved) {
       changes.fire(id, RefinementChangeHint.Topic.PROCESS);
     }
+    // The conversation now runs on another command (or none): a page's chat re-attaches (qits-3088).
+    if (roomEvents != null) {
+      for (Refinement room : commandMoved) {
+        roomEvents.announce(room, RefinementRoomEvents.Kind.CHAT);
+      }
+    }
   }
 
   /** The write half of {@link #onReport}, inside its transaction; answers the rows that moved. */
   List<Long> apply(String projectId, SessionReport report) {
+    return apply(projectId, report, new ArrayList<>());
+  }
+
+  /**
+   * {@link #apply(String, SessionReport)}, adding each row whose session command moved to {@code
+   * commandMoved}.
+   */
+  List<Long> apply(String projectId, SessionReport report, List<Refinement> commandMoved) {
     applyDesk(projectId, report);
     applyNamedAgents(projectId, report);
     List<Long> moved = new ArrayList<>();
@@ -521,6 +540,9 @@ public class RefinementSessions {
               || (session != null && !session.equals(room.sessionId));
       if (!changed) {
         continue;
+      }
+      if (!Objects.equals(room.sessionCommandId, command)) {
+        commandMoved.add(room);
       }
       room.sessionState = state;
       room.sessionDetail = detail;

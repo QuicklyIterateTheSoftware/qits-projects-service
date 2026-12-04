@@ -5,6 +5,7 @@ import io.smallrye.mutiny.operators.multi.processors.BroadcastProcessor;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.ObservesAsync;
+import jakarta.inject.Inject;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,6 +21,10 @@ import org.jboss.logging.Logger;
  * The in-JVM fan-out from {@link RefinementChangeHint}s to per-refinement SSE streams — the same
  * shape as {@code api/ProjectEventBroadcaster} (leading-edge + trailing debounce per (row, topic),
  * hot ref-counted {@link BroadcastProcessor} per row, overflow dropped), keyed by refinement row id.
+ *
+ * <p>Every hint the debounce lets through is also handed to {@link RefinementRoomEvents} (qits-3088),
+ * watched or not, so the room's change reaches qits-events as {@code RefinementRoomChanged} at the
+ * same places and the same rate as it reaches this stream.
  */
 @ApplicationScoped
 public class RefinementEventBroadcaster {
@@ -28,6 +33,8 @@ public class RefinementEventBroadcaster {
 
   @ConfigProperty(name = "qits.projects.refinement.events.debounce-ms", defaultValue = "1000")
   long debounceMillis;
+
+  @Inject RefinementRoomEvents roomEvents;
 
   private final Map<Long, BroadcastProcessor<String>> processors = new ConcurrentHashMap<>();
   private final Map<Long, AtomicInteger> subscriberCounts = new ConcurrentHashMap<>();
@@ -120,6 +127,9 @@ public class RefinementEventBroadcaster {
   }
 
   private void emit(Long refinementId, RefinementChangeHint.Topic topic) {
+    if (roomEvents != null) {
+      roomEvents.onHint(refinementId, topic); // never throws, never blocks
+    }
     BroadcastProcessor<String> processor = processors.get(refinementId);
     if (processor == null) {
       return; // nobody watching — the hint self-heals on connect

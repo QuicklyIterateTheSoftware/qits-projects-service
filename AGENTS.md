@@ -4207,6 +4207,21 @@ Tests: `RefinementSessionsComposeTest` (pure), `RefinementSessionsTest` (the fra
 every change, capability gating, credential-first ordering, the report, the doors, the desk demand,
 the cap), `RefinementTokenTest`, `EpicResolutionCleanupTest`.
 
+**Event** `RefinementRoomChanged` (qits-3088: `projectId, workId, qualifiedId, refinementId, kind
+ROOM|SESSION|CHAT|DRAFT|IMAGES|DESIGNS, changedAt` — no bodies; a page re-reads through the room's
+doors). It exists because the landing app holds only the one shared domain-event subscription and
+cannot read the room's own stream (`/refinements/{id}/events`). `refinementhost/RefinementRoomEvents`
+decides and reads the row; `bus/RefinementRoomAnnouncer` (`@DefaultBean`) renders the qualified id
+and publishes; the suite records through `RecordingRefinementRoomAnnouncer`. **Two ways in:**
+`RefinementEventBroadcaster.emit` hands it every hint its debounce lets through, watched or not —
+so the event goes out wherever the room's stream emits and at its rate (`PROCESS` → `SESSION`,
+`PROMPT_DRAFT` → `DRAFT`, `PROMPT_ATTACHMENTS` → `IMAGES`, `DESIGNS`; `GIT_STATUS`/`FILES` announce
+nothing) — and `RefinementService` (open of a new room, discard) and `RefinementSessions.onReport`
+(the session's command moved: the chat re-attaches) announce `ROOM` and `CHAT` directly, which the
+stream never carried. The work item is `workId`, not `entityId`, because that is the key the landing
+app's payload reader collects. Off-thread (a virtual thread), never throws. Not matchable by `qits
+wait` yet. `RefinementRoomEventsTest`, `EventWireReflectionTest`.
+
 ### The refine action, for any archetype (qits-395)
 
 **Opening a refinement room is one action for an epic or a ticket**, beside the dispatch
