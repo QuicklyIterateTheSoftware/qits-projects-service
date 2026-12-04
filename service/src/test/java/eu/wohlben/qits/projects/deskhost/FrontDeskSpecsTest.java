@@ -237,6 +237,35 @@ class FrontDeskSpecsTest {
     assertEquals("Europe/Berlin", spec.env().get("TZ"));
   }
 
+  /**
+   * githost-go-agent-reads on at composition (qits-3142; removed with qits-3168): the clone base and
+   * the credential helper's host are the Go githost, and the helper still answers the public one.
+   * Off, nothing differs and no extra host is stated.
+   */
+  @Test
+  void theGoGithostIsTheGitBaseOnlyWhileAgentReadsIsOn() {
+    Map<String, String> off = compose("example.test", FrontDeskLifecycle.ON_DEMAND).spec().env();
+    assertEquals("https://githost.qits.example.test/git", off.get("QITS_PROJECTS_DAEMON_GIT_BASE"));
+    assertEquals("githost.qits.example.test", off.get("QITS_GIT_AUTH_HOST"));
+    assertFalse(off.containsKey("QITS_GIT_AUTH_EXTRA_HOSTS"));
+
+    FrontDeskSpecs.Settings base = settings("example.test");
+    FrontDeskSpecs.Settings go =
+        new FrontDeskSpecs.Settings(
+            base.domain(), base.imageRepo(), base.imageVersion(), base.timezone(), base.user(),
+            base.memory(), base.pidsLimit(), base.cpus(), base.oomScoreAdj(),
+            base.daemonApiToken(), base.daemonApiPort(), base.daemonHooksPort(),
+            base.agentConfigurationPath(), true);
+    Map<String, String> on =
+        FrontDeskSpecs.compose(go, project(FrontDeskLifecycle.ON_DEMAND), row(), identity(), DOCUMENT)
+            .spec()
+            .env();
+    assertEquals(
+        "https://githost-go.qits.example.test/git", on.get("QITS_PROJECTS_DAEMON_GIT_BASE"));
+    assertEquals("githost-go.qits.example.test", on.get("QITS_GIT_AUTH_HOST"));
+    assertEquals("githost.qits.example.test", on.get("QITS_GIT_AUTH_EXTRA_HOSTS"));
+  }
+
   /** Blank, dotless and localhost domains refuse to compose: EDGE_PLANE_UNCONFIGURED. */
   @Test
   void anUnconfiguredEdgeRefusesToCompose() {
