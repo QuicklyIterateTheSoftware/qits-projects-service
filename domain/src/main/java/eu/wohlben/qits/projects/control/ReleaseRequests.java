@@ -624,6 +624,23 @@ public class ReleaseRequests {
   java.time.Duration unreachableRefoldBackoff;
 
   /**
+   * <b>How long a fold announced {@code preRun=DONE} may wait with no run at all before the sweep
+   * announces it again</b> (qits-3184). DONE is announced once per sha, and nothing used to ask
+   * again: on 2026-12-04 qits-githost-goservice-rr-2's announcement at c5ca09e was taken by a
+   * qits-ci that could not read its release.yml and settled without a run, the qits-ci that could
+   * read it deployed twenty-five minutes later, and the request waited for a CI verdict until a
+   * person pushed an empty commit. The same silence follows the window the stamp names as
+   * unrecoverable — a process dying between the stamp's commit and the publish. Past this interval,
+   * a fold with no verdict of its own and nothing queued or running in qits-ci is announced again,
+   * and every re-announcement restarts the interval. Configuration so a deployment can tune it; the
+   * suite backdates {@code qa_announced_at} instead.
+   */
+  @ConfigProperty(
+      name = "qits.projects.release-requests.qa-reannounce-after",
+      defaultValue = "PT10M")
+  java.time.Duration qaReannounceAfter;
+
+  /**
    * The {@link ReleaseRequest#refoldOwedReason} prefix of a re-fold owed because the git host could
    * not make the last one (qits-1850), followed by what it answered. Owed this way the re-fold is,
    * like {@link #AWAITING_PUSH}, not held for a fold in flight — the fold that failed was asked for
@@ -4604,6 +4621,70 @@ public class ReleaseRequests {
   }
 
   /**
+   * <b>The fold to announce {@code preRun=DONE} again, or null</b> (qits-3184) — asked by {@link
+   * #evaluate} inside its transaction, under the row lock, for a request the CI gate holds with no
+   * verdict of its own at its fold. A fold qualifies when QA was announced at it ({@code
+   * qa_announced_sha}), longer than {@link #qaReannounceAfter} ago ({@code qa_announced_at}), and
+   * qits-ci answers that nothing is queued or running at that commit. The announcement is evidently
+   * gone — published and settled by a qits-ci that could not read the repository's files, or never
+   * published at all — and a qits-ci that has been deployed since may build it now.
+   *
+   * <p>The stamp moves to now in the same write, so the next re-announcement is one more interval
+   * away however often the sweep passes and however many evaluations race: they serialise on the
+   * lock. A probe that could not answer (qits-ci restarting, the ordinary case during its own
+   * deploy) re-announces nothing — the run may be queued there — and is asked again on the next
+   * pass. A row announced before {@code qa_announced_at} existed is stamped here and counted from
+   * now rather than re-announced at once.
+   */
+  private Folded reannouncement(ReleaseRequest row) {
+    if (row.mergedSha == null || !row.mergedSha.equals(row.qaAnnouncedSha)) {
+      return null;
+    }
+    Instant now = Instant.now();
+    if (row.qaAnnouncedAt == null) {
+      row.qaAnnouncedAt = now;
+      return null;
+    }
+    if (now.isBefore(row.qaAnnouncedAt.plus(qaReannounceAfter))) {
+      return null;
+    }
+    ActiveBuilds probe = activeBuilds.isResolvable() ? activeBuilds.get() : null;
+    Optional<Integer> asked =
+        probe == null ? Optional.empty() : probe.activeFor(row.repoId, row.mergedSha);
+    Integer active = asked == null ? null : asked.orElse(null);
+    if (active == null || active > 0) {
+      LOG.debugf(
+          "Release request %s: QA for %s has no verdict after %s, but qits-ci %s; not announced"
+              + " again",
+          row.id,
+          shortSha(row.mergedSha),
+          java.time.Duration.between(row.qaAnnouncedAt, now),
+          active == null ? "could not be asked about active runs" : "has " + active + " active");
+      return null;
+    }
+    LOG.infof(
+        "Release request %s (%s): QA for %s was announced %s ago and nothing has built it — no"
+            + " verdict of its own and no run queued or running in qits-ci; announcing preRun=DONE"
+            + " again",
+        row.id,
+        row.qualifiedId,
+        shortSha(row.mergedSha),
+        java.time.Duration.between(row.qaAnnouncedAt, now).withNanos(0));
+    row.qaAnnouncedAt = now;
+    return new Folded(
+        row.id,
+        row.qualifiedId,
+        row.projectId,
+        row.repoId,
+        row.repoName,
+        row.backingBranch(),
+        row.mergedSha,
+        null,
+        now,
+        effectivePriorityOf(row.id).name());
+  }
+
+  /**
    * Whether this request's current fold is IN FLIGHT (qits-1570) — the state an automation's
    * re-fold would throw away: PENDING, folded, its pre-run done at {@code mergedSha} and QA asked for
    * there ({@code qa_announced_sha}), and either no verdict of its own yet (QA is building it) or a
@@ -6855,6 +6936,7 @@ public class ReleaseRequests {
                   if (!row.mergedSha.equals(row.qaAnnouncedSha)) {
                     previousQaStamp.set(row.qaAnnouncedSha);
                     row.qaAnnouncedSha = row.mergedSha;
+                    row.qaAnnouncedAt = Instant.now();
                     qaAnnouncement.set(
                         new Folded(
                             row.id,
@@ -6974,6 +7056,16 @@ public class ReleaseRequests {
                       // which is the correct answer and not a stall. A repository that declares
                       // NONE is not here at all — no verdict is coming for it and holding it for
                       // one is the wait this epic removed.
+                      // ...but a fold that QA was asked for and NOTHING ever built is asked for again
+                      // (qits-3184): no verdict of its own, announced longer ago than
+                      // qa-reannounce-after, and nothing queued or running in qits-ci. It never
+                      // passes the gate — only the run it starts can do that.
+                      if (newest == null && qaAnnouncement.get() == null) {
+                        Folded again = reannouncement(row);
+                        if (again != null) {
+                          qaAnnouncement.set(again);
+                        }
+                      }
                       waiting(row, "Waiting for a CI verdict for " + shortSha(row.mergedSha));
                       return false;
                     }

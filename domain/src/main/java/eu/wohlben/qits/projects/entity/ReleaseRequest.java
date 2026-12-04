@@ -263,6 +263,19 @@ public class ReleaseRequest extends PanacheEntityBase implements CausedRow {
   public String qaAnnouncedSha;
 
   /**
+   * When {@code preRun=DONE} was last announced at {@link #qaAnnouncedSha} (qits-3184, V85): the
+   * first announcement and every re-announcement the sweep makes. A fold announced this long ago
+   * with no verdict of its own and nothing queued or running in qits-ci was evidently never built —
+   * the announcement lost between the stamp and the publish, or taken by a qits-ci that could not
+   * read the repository's files and settled it — so the sweep announces it again once {@code
+   * qits.projects.release-requests.qa-reannounce-after} has passed. Null on a row announced before
+   * the column existed, which the first sweep that sees it waiting stamps rather than re-announces.
+   * Meaningful only while {@link #qaAnnouncedSha} names {@link #mergedSha}.
+   */
+  @Column(name = "qa_announced_at")
+  public Instant qaAnnouncedAt;
+
+  /**
    * The fold gate 3's interrupt (qits-909) has already cancelled QA at — at most once per fold
    * (qits-1570, V53). The interrupt clears {@link #qaAnnouncedSha} and cancels the request's QA runs
    * when an upstream starts building; with nothing to stop it, every upstream build did that again

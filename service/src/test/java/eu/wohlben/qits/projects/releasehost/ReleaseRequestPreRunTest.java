@@ -236,6 +236,81 @@ public class ReleaseRequestPreRunTest {
     assertNull(request(id).get("pipeline"), "nothing to wait for and no run yet: no block");
   }
 
+  // -----------------------------------------------------------------------------------------
+  // A DONE nothing built is announced again (qits-3184)
+  // -----------------------------------------------------------------------------------------
+
+  /**
+   * qits-githost-goservice-rr-2 at c5ca09e: DONE was announced, the qits-ci of the day settled it
+   * without a run, and nothing asked again until a person pushed an empty commit. Past {@code
+   * qa-reannounce-after}, with no verdict of its own and nothing active in qits-ci, the sweep
+   * announces DONE again at the same fold — once per interval, however often it passes.
+   */
+  @Test
+  public void aDoneFoldNothingBuiltIsAnnouncedAgainOncePerInterval() {
+    automations.answer(repoName, BUMP, "FRESH");
+    String id = create("work");
+    String merged = mergedShaOf(id);
+    assertEquals(List.of("DONE"), preRuns(id));
+    assertTrue(qaAnnouncedAtOf(id) != null, "the announcement is timed");
+
+    releaseRequests.sweep();
+    assertEquals(List.of("DONE"), preRuns(id), "inside the interval nothing is announced again");
+
+    backdateQaAnnouncement(id);
+    Instant before = Instant.now();
+    releaseRequests.sweep();
+    releaseRequests.sweep();
+    releaseRequests.sweep();
+
+    assertEquals(List.of("DONE", "DONE"), preRuns(id), "once, however many sweeps");
+    assertEquals(merged, announcer.announcedFor(id).get(1).mergedSha(), "at the same fold");
+    assertTrue(
+        !announcer.announcedFor(id).get(1).changedAt().isBefore(before),
+        "stamped now, so it lands above qits-ci's catch-up watermark (qits-1177)");
+    assertTrue(!qaAnnouncedAtOf(id).isBefore(before), "the interval restarts");
+    assertEquals(merged, qaAnnouncedShaOf(id));
+    assertEquals("Waiting for a CI verdict for " + merged.substring(0, 10), request(id).getString("detail"));
+
+    verdict(merged);
+    awaitState(id, "RELEASED");
+  }
+
+  /**
+   * A run queued or running at the fold is the announcement's answer on its way, and a qits-ci that
+   * cannot be asked (restarting for its own deploy) may hold one: neither is announced again.
+   */
+  @Test
+  public void aDoneFoldIsNotAnnouncedAgainWhileQitsCiHasARunOrCannotBeAsked() {
+    automations.answer(repoName, BUMP, "FRESH");
+    String id = create("work");
+    backdateQaAnnouncement(id);
+
+    activeBuilds.answer(Optional.of(1));
+    releaseRequests.sweep();
+    activeBuilds.answer(Optional.empty());
+    releaseRequests.sweep();
+    assertEquals(List.of("DONE"), preRuns(id));
+
+    activeBuilds.answer(Optional.of(0));
+    releaseRequests.sweep();
+    assertEquals(List.of("DONE", "DONE"), preRuns(id));
+  }
+
+  /** A fold announced before {@code qa_announced_at} existed counts from the first sweep. */
+  @Test
+  public void aFoldAnnouncedBeforeTheColumnIsCountedFromTheFirstSweep() {
+    automations.answer(repoName, BUMP, "FRESH");
+    String id = create("work");
+    QuarkusTransaction.requiringNew()
+        .run(() -> ReleaseRequest.update("qaAnnouncedAt = null where id = ?1", id));
+
+    releaseRequests.sweep();
+
+    assertEquals(List.of("DONE"), preRuns(id), "not announced again on an unknown past");
+    assertTrue(qaAnnouncedAtOf(id) != null, "stamped by the sweep that saw it waiting");
+  }
+
   /** A repository no automation gates announces DONE straight away. */
   @Test
   public void aRepositoryTheAutomationsDoNotGateAnnouncesDoneStraightAway() {
@@ -1162,6 +1237,18 @@ public class ReleaseRequestPreRunTest {
   private String qaAnnouncedShaOf(String id) {
     return QuarkusTransaction.requiringNew()
         .call(() -> ReleaseRequest.<ReleaseRequest>findById(id).qaAnnouncedSha);
+  }
+
+  private Instant qaAnnouncedAtOf(String id) {
+    return QuarkusTransaction.requiringNew()
+        .call(() -> ReleaseRequest.<ReleaseRequest>findById(id).qaAnnouncedAt);
+  }
+
+  /** Past {@code qa-reannounce-after}, so the sweep's next pass may announce again (qits-3184). */
+  private void backdateQaAnnouncement(String id) {
+    Instant longAgo = Instant.now().minus(java.time.Duration.ofHours(1));
+    QuarkusTransaction.requiringNew()
+        .run(() -> ReleaseRequest.update("qaAnnouncedAt = ?1 where id = ?2", longAgo, id));
   }
 
   private String rejectingRunIdOf(String id) {
