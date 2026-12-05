@@ -43,6 +43,14 @@
           "frozen": { "ids": [], "instants": [], "strings": [] }
         },
         {
+          "operationId": "getFlag",
+          "method": "GET",
+          "path": "/fixture/api/flag",
+          "status": 200,
+          "file": "a-thing-with-parts/getFlag.json",
+          "frozen": { "ids": [], "instants": [], "strings": [] }
+        },
+        {
           "operationId": "listEntries",
           "method": "GET",
           "path": "/fixture/api/entries",

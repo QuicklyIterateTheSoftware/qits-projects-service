@@ -21,8 +21,8 @@ import java.util.Optional;
  * </ul>
  *
  * <p>The client sends {@code Bearer <token>}: the state's {@code authorization} names the token.
- * The answer is a bare JSON boolean, which a consumed path cannot name, so the pact binds the
- * status alone; the client reads anything but {@code true} as off.
+ * The answer is a bare JSON boolean, bound by consuming {@code $}: a boolean by type, the recorded
+ * {@code false} as its example (qits-3173); the client reads anything but {@code true} as off.
  */
 final class TogglesContract {
 
@@ -52,7 +52,7 @@ final class TogglesContract {
             "/toggles/api/toggle/{slug}/boolean",
             Map.of(),
             null,
-            List.of(),
+            List.of("$"),
             200,
             trigger,
             (base, p) -> assertFalse(toggles(base, p).on(p.get("slug"))),

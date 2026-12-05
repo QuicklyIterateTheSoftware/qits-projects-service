@@ -37,7 +37,9 @@ import java.util.regex.Pattern;
  * renames or drops that this service never looks at cannot break the pact. Paths are written
  * {@code $.a.b}, {@code $.list[*].field} and {@code $[*].field} for a root array; a path that ends
  * on an object or array binds all of it. A lone {@code $} binds "a JSON object" and nothing in it,
- * for a client that decodes the answer into a type but reads no field of it. A row that consumes nothing binds the status only, with no
+ * for a client that decodes the answer into a type but reads no field of it; on a bare scalar
+ * answer (a JSON boolean, number or string) it binds that value under a type matcher, the only path
+ * that can (qits-3173). A row that consumes nothing binds the status only, with no
  * body and no content type.
  *
  * <p><b>The matchers</b>, on what is left:
@@ -291,11 +293,28 @@ public final class ConsumerInteractions {
     return responseBody(op, consumes, List.of());
   }
 
-  /** As above, {@code nullable} matching type-or-null whatever the recording holds there. */
+  /**
+   * As above, {@code nullable} matching type-or-null whatever the recording holds there. A bare
+   * scalar answer (a JSON boolean, number or string, such as qits-toggles' {@code false}) binds
+   * only when {@code consumes} names {@code $}: the value as the example under a type matcher at
+   * {@code $} (qits-3173). Any other consumed path on a scalar is refused, since there is no field
+   * to cut it to.
+   */
   static DslPart responseBody(
       ConsumerGoldenMasters.Recorded op, List<String> consumes, List<String> nullable) {
-    Need need = Need.of(consumes, op);
     JsonNode recorded = op.body();
+    if (recorded.isValueNode() && !recorded.isNull()) {
+      if (!consumes.contains("$")) {
+        throw unsupported(
+            op, "$", "a " + recorded.getNodeType() + " body, which only a consumed $ can bind");
+      }
+      if (consumes.size() > 1) {
+        throw unsupported(
+            op, "$", "a " + recorded.getNodeType() + " body, which has no field to consume below $");
+      }
+      return rootLeaf(recorded, "$", op);
+    }
+    Need need = Need.of(consumes, op);
     Unordered unordered = new Unordered(nullable);
     if (recorded.isObject()) {
       PactDslJsonBody root = new PactDslJsonBody();
@@ -467,7 +486,8 @@ public final class ConsumerInteractions {
     if (example.isBoolean()) {
       return PactDslJsonRootValue.booleanType(example.asBoolean());
     }
-    throw unsupported(op, path, "a " + example.getNodeType() + " array element");
+    throw unsupported(
+        op, path, "a " + example.getNodeType() + ("$".equals(path) ? " body" : " array element"));
   }
 
   /** {@code value} with only the fields {@code need} reaches. */
@@ -663,7 +683,9 @@ public final class ConsumerInteractions {
       Need root = new Need(false);
       for (String path : consumes) {
         if ("$".equals(path)) {
-          // A JSON object the client must be able to read, no field of it read: binds "{}".
+          // On an object answer: a JSON object the client must be able to read, no field of it
+          // read, so it binds "{}". A scalar answer never gets here: responseBody binds it whole
+          // at $ (qits-3173).
           continue;
         }
         if (!path.startsWith("$")) {

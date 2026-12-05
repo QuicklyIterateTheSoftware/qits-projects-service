@@ -14,7 +14,9 @@ import java.util.Optional;
  * <p>A row names the provider (by REPOSITORY name, which is what a pact names), the provider's
  * operation, the provider state whose recorded answer it is bound to, the request exactly as this
  * service sends it, and the response paths this service reads ({@link #consumes}). Empty {@code
- * consumes} means the call reads nothing but the status, so the pact binds the status alone.
+ * consumes} means the call reads nothing but the status, so the pact binds the status alone. A lone
+ * {@code $} binds an object answer as "a JSON object", none of its fields, and a bare scalar answer
+ * (a JSON boolean, number or string) as that value by type (qits-3173).
  *
  * <p>The request is this consumer's OWN expectation. A {@code {name}} anywhere in the path, a query
  * value or a request-body string is a provider-state parameter: the state's recorded example in the

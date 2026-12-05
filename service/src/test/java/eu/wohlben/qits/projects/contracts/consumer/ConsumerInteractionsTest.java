@@ -432,6 +432,49 @@ class ConsumerInteractionsTest {
         interaction.path("request").path("generators").path("body").path("$.thing").path("expression").asText());
   }
 
+  /**
+   * qits-3173: a bare scalar answer (qits-toggles' {@code false}) binds when the row consumes
+   * {@code $} — the value as the example, a type matcher at {@code $}, a JSON content type — so
+   * another boolean verifies and a string does not.
+   */
+  @Test
+  void aBareBooleanAnswerBindsByTypeAtTheRoot() throws Exception {
+    ConsumerRow flag =
+        row(
+            "getFlag",
+            "GET",
+            "/fixture/api/flag",
+            Map.of(),
+            null,
+            List.of("$"),
+            200,
+            (base, p) -> assertEquals("false", get(base + "/fixture/api/flag").body().trim()));
+    ConsumerPactsTest.run(FIXTURE, flag);
+    JsonNode response = pactOf(flag).path("interactions").path(0).path("response");
+    JsonNode content = response.path("body").path("content");
+    assertTrue(content.isBoolean() && !content.asBoolean(), "the recorded false: " + response);
+    assertEquals(
+        "type",
+        response.path("matchingRules").path("body").path("$").path("matchers").path(0).path("match").asText(),
+        "a type matcher at $: " + response);
+    assertTrue(
+        response.path("headers").path("Content-Type").toString().contains("application/json"),
+        "a JSON content type: " + response);
+    assertTrue(ConsumerPactsTest.against(FIXTURE, flag, "true").isEmpty(), "another boolean verifies");
+    assertFalse(ConsumerPactsTest.against(FIXTURE, flag, "\"false\"").isEmpty(), "a string does not");
+  }
+
+  /** A bare scalar answer with no consumed {@code $} has nothing to bind and is refused. */
+  @Test
+  void aBareScalarAnswerWithoutAConsumedRootIsRefused() {
+    ConsumerRow flag =
+        row("getFlag", "GET", "/fixture/api/flag", Map.of(), null, List.of("$.on"), 200, (b, p) -> {});
+    IllegalStateException refused =
+        assertThrows(IllegalStateException.class, () -> ConsumerInteractions.pact(FIXTURE, List.of(flag)));
+    assertTrue(refused.getMessage().contains("BOOLEAN body"), refused.getMessage());
+    assertTrue(refused.getMessage().contains("consumed $"), refused.getMessage());
+  }
+
   @Test
   void aRowWhoseStateIsNotRecordedIsPendingWithTheStateItNeeds() {
     ConsumerRow missing =
