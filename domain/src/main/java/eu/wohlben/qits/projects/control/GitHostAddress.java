@@ -37,14 +37,4 @@ public interface GitHostAddress extends GitRemotes {
   /** The same remote, asked once immediately before a push. */
   @Override
   String pushUrl(String repoId);
-
-  /**
-   * The address of a repository-changing API call on {@code /git/<repoId>} (create, delete,
-   * names). The same remote as {@link #fetchUrl} unless the {@code githost-go-writes} toggle sends
-   * writes elsewhere (qits-3142; removed with qits-3168). Not {@link #pushUrl}, which a test double
-   * may treat as the instant before a push.
-   */
-  default String writeUrl(String repoId) {
-    return fetchUrl(repoId);
-  }
 }

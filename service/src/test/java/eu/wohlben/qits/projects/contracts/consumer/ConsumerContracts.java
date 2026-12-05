@@ -29,8 +29,7 @@ final class ConsumerContracts {
             IdpContract.ROWS,
             ContainersContract.ROWS,
             ProjectsDaemonContract.ROWS,
-            SystemContract.ROWS,
-            TogglesContract.ROWS)) {
+            SystemContract.ROWS)) {
       for (ConsumerRow row : rows) {
         all.computeIfAbsent(row.provider(), k -> new ArrayList<>()).add(row);
       }

@@ -35,9 +35,6 @@ public class ConfiguredGitHostAddress implements GitHostAddress {
 
   @Inject Instance<GitHostBearer> bearer;
 
-  /** Picks the Java or the Go githost per call (qits-3142; removed with qits-3168). */
-  @Inject GitHostRouting routing;
-
   /**
    * Scheme, host and port with <b>no path</b> — the shape {@code qits.observability.url} already
    * uses, so one value works whether the call goes direct on qits-net or through the gateway.
@@ -55,25 +52,15 @@ public class ConfiguredGitHostAddress implements GitHostAddress {
    */
   private static final Pattern SEGMENT = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
 
-  /** Follows {@code githost-go-api-reads}: the mirror's clone, fetch, ls-remote and REST reads. */
   @Override
   public String fetchUrl(String repoId) {
-    return base(GitHostRouting.Stage.API_READS) + "/git/" + repoId;
+    return base() + "/git/" + repoId;
   }
 
-  /**
-   * Follows {@code githost-go-writes}. With every toggle off it is the same address as {@link
-   * #fetchUrl}.
-   */
+  /** One address, so reads and writes cannot drift apart in a deployment. */
   @Override
   public String pushUrl(String repoId) {
-    return base(GitHostRouting.Stage.WRITES) + "/git/" + repoId;
-  }
-
-  /** Follows {@code githost-go-writes}, like {@link #pushUrl}, without being a push. */
-  @Override
-  public String writeUrl(String repoId) {
-    return base(GitHostRouting.Stage.WRITES) + "/git/" + repoId;
+    return fetchUrl(repoId);
   }
 
   /**
@@ -86,19 +73,19 @@ public class ConfiguredGitHostAddress implements GitHostAddress {
     if (!isSegment(projectSlug) || !isSegment(repositoryName)) {
       return pushUrl(repoId);
     }
-    return base(GitHostRouting.Stage.WRITES) + "/git/" + projectSlug + "/" + repositoryName;
+    return base() + "/git/" + projectSlug + "/" + repositoryName;
   }
 
   private static boolean isSegment(String value) {
     return value != null && SEGMENT.matcher(value).matches() && !value.contains("..");
   }
 
-  private String base(GitHostRouting.Stage stage) {
+  private String base() {
     String base = gitHostUrl == null ? "" : gitHostUrl.trim();
     while (base.endsWith("/")) {
       base = base.substring(0, base.length() - 1);
     }
-    return GitHostRouting.base(routing, stage, base);
+    return base;
   }
 
   /** The mirror turns this into git's one-request {@code Authorization} extra header. */

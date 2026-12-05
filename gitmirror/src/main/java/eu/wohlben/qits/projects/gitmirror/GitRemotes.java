@@ -10,8 +10,7 @@ import java.util.Optional;
  * ignorant of rows.
  *
  * <p><b>Two methods for one string, and the split is load-bearing.</b> A deployment returns the same
- * url from both (except while the githost toggles of qits-3142 send reads and writes to different
- * hosts; removed with qits-3168). A test double returns the same url from both too — but {@link #pushUrl} is asked
+ * url from both. A test double returns the same url from both too — but {@link #pushUrl} is asked
  * <em>once, immediately before a push</em>, which is the only instant a lost race is about, so a
  * double can stage a second writer there. Reads and fetches must not consume that hook, which is why
  * they ask {@link #fetchUrl} instead.
