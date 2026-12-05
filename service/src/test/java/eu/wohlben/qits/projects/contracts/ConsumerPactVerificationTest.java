@@ -180,19 +180,8 @@ class ConsumerPactVerificationTest {
    * for is named by its state, and the reads they pin the retired fields in by their description
    * — the board's and the item page's {@code milestones}, {@code unmetMilestones} and {@code
    * dependsOn}, the members read, the registry's CAMPAIGN row and the schema's one-entry tag enum.
-   * qits-projects-frontend's 2026.1106.155548 (qits-1907, pinned once qits-maintenance's bump
-   * lands; the frontend has no deployed version of its own) still pins the CAMPAIGN row of {@code an
-   * epic in detail}'s listing (pact-jvm reads an {@code arrayContains} variant by its position, not
-   * its {@code index}, so the skipped index 0 is the CAMPAIGN row) and each kind's {@code
-   * permitted} list at its length with {@code DEPENDS_ON}; it re-records them. Each entry goes once
-   * its version is neither pinned, deployed nor a rollback target.
-   *
-   * <p>qits-projects-frontend's 2026.1106.155548 (pinned) carries {@code @qits/ui-components}'
-   * {@code WORK_BRIEFS} block, whose query lost its provider-state generator: it sends the golden
-   * master's example ids as a literal query instead of the state's generated ids
-   * ({@code @qits/ui-components} 2026.1106.153549 {@code masters.ts} {@code queryFromParams}), so
-   * the briefs answer comes back empty. qits-1897 fixes the library and re-records it. Each entry
-   * stays until its version is neither pinned, deployed nor a rollback target.
+   * Each entry goes once its version is neither pinned, deployed nor a rollback target.
+   * qits-projects-frontend's entries went with that frontend's retirement (epic qits-3038).
    *
    * <p><b>qits-2496: every work item holds a priority now, 0 by default.</b> qits-landing-app's pact
    * {@value #LANDING_NULL_PRIORITY} (the pact of its rollback 2026.1121.163543) pins {@code
@@ -330,35 +319,7 @@ class ConsumerPactVerificationTest {
               CLI_ROLLBACK,
               "qits work status: listWorkArchetypes",
               "the archetype registry",
-              RETIRED + ": pins the CAMPAIGN row of the registry"),
-          // qits-projects-frontend's qits-1907 pact, pinned once the bump lands.
-          new KnownWrong(
-              "qits-projects-frontend",
-              "2026.1106.181420",
-              "show-work-item-actions: listWorkArchetypes",
-              "the archetype registry",
-              RETIRED + ": pins each kind's permitted list at its length with DEPENDS_ON"),
-          new KnownWrong(
-              "qits-projects-frontend",
-              "2026.1106.155548",
-              "show-work-desk: listProjectWork",
-              "an epic in detail",
-              RETIRED + ": pins the CAMPAIGN row of the listing (arrayContains by position)"),
-          new KnownWrong(
-              "qits-projects-frontend",
-              "2026.1106.155548",
-              "show-work-item-actions: listWorkArchetypes",
-              "the archetype registry",
-              RETIRED + ": pins each kind's permitted list at its length with DEPENDS_ON"),
-          // qits-1897: @qits/ui-components' WORK_BRIEFS block lost its query generator.
-          new KnownWrong(
-              "qits-projects-frontend",
-              "2026.1106.155548",
-              "show-work-brief: listProjectWorkBriefs",
-              "a project with work to brief",
-              "sends the golden master's example ids as a literal query instead of the state's"
-                  + " generated ids (@qits/ui-components 2026.1106.153549 masters.ts"
-                  + " queryFromParams), so the briefs answer is empty"));
+              RETIRED + ": pins the CAMPAIGN row of the registry"));
 
   @Inject ProviderStates states;
 
