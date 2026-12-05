@@ -1860,8 +1860,20 @@ started four release builds for one change. Now:
   WARN logged), so the next 30s sweep announces it again. `QitsEventBus.publish` itself never throws
   — an undelivered event goes to its durable outbox, and only an unserializable event or an outbox
   write that failed is logged and dropped — so the remaining window is a crash between the stamp's
-  commit and the publish, or that silent drop: either loses one DONE (never duplicates it) until a
-  push or re-run re-folds.
+  commit and the publish, or that silent drop: either loses one DONE (never duplicates it) until
+  the sweep re-announces it (below).
+- **A DONE that nothing built is announced again** (qits-3184). `release_request.qa_announced_at`
+  (V85) is written with the stamp. Where the CI gate holds a fold with no verdict of its own,
+  `evaluate` (`reannouncement`) announces `preRun: "DONE"` again at the same sha once
+  `qits.projects.release-requests.qa-reannounce-after` (PT10M) has passed since it, and only when
+  `ActiveBuilds` answers 0 for the commit — a run queued or running, or a qits-ci that cannot be
+  asked, re-announces nothing. Each re-announcement restarts the interval under the row lock and is
+  logged at INFO. It covers the lost-publish window above and the case that filed it: on 2026-12-04
+  qits-githost-goservice-rr-2's DONE at c5ca09e was taken by a qits-ci that could not read its
+  `release.yml` and settled without a run, and the qits-ci that could read it deployed 25 minutes
+  later. A row stamped before V85 (null) is stamped by the first sweep that sees it waiting, not
+  re-announced at once. qits-ci answers a repeated fold with its gating run (qits-1250), so a
+  re-announcement starts a run only where the fold has none, or only a cancelled one.
 - **A FRESH note is confirmed before QA is announced at its fold** (qits-1249). The pre-run is
   decided over two sweeps — the holding one's tail re-reads the note FRESH, the next passes on it —
   and in between qits-maintenance can open a new run at the same fold (an upstream re-plan), which

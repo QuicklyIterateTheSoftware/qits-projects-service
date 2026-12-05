@@ -1,0 +1,12 @@
+-- A FOLD ANNOUNCED preRun=DONE THAT NOTHING EVER BUILT IS ANNOUNCED AGAIN (qits-3184).
+--
+-- On 2026-12-04 qits-githost-goservice-rr-2 was announced preRun=DONE at c5ca09e; the qits-ci of
+-- the day could not read its release.yml and settled the event without a run, and the qits-ci that
+-- could was deployed twenty-five minutes later. qits-projects announces DONE once per sha, so the
+-- request waited for a CI verdict until a person pushed an empty commit.
+--
+--   qa_announced_at  when preRun=DONE was last announced at qa_announced_sha. The sweep announces a
+--                    fold again once it is older than qa-reannounce-after with no verdict of its own
+--                    and no run queued or running. Null on rows announced before this column: the
+--                    first sweep that finds such a fold waiting stamps it, and counts from there.
+alter table release_request add column qa_announced_at timestamp with time zone;
