@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.jboss.logging.Logger;
 
 /**
  * <b>Create, read, update, lifecycle and delete for every archetype of the merged {@link WorkEntity}
@@ -91,6 +92,8 @@ import java.util.stream.Collectors;
  */
 @ApplicationScoped
 public class WorkEntityService {
+
+  private static final Logger LOG = Logger.getLogger(WorkEntityService.class);
 
   @Inject WorkEntityRepository entities;
 
@@ -178,6 +181,12 @@ public class WorkEntityService {
    * edits and announces nothing. Told by {@link #update}, after the hold, only when the title moved.
    */
   @Inject Instance<RetitleAnnouncer> retitles;
+
+  /**
+   * The creation seam (qits-2976), optional for the same reason: with no implementation a create
+   * still creates and announces nothing. Told by {@link #create}, after the hold, once per row.
+   */
+  @Inject Instance<CreationAnnouncer> creations;
 
   /**
    * The quality gates on a move (qits-887) — every {@link TransitionGate} bean, judged on a FORWARD,
@@ -432,11 +441,13 @@ public class WorkEntityService {
     requireIntake(archetype, write);
     TicketType type = parseType(write.type());
     List<IdeaChange> ideaChanges = new ArrayList<>(1);
+    String[] root = {null};
     Nested made =
         writes.hold(
         kind.label("create"),
         () -> {
           ideaChanges.clear();
+          root[0] = null;
           String projectId = under;
           String rootId = null;
           if (!kind.isRoot()) {
@@ -471,12 +482,29 @@ public class WorkEntityService {
             attach(under, row);
           }
           WorkEntity created = settled(row);
-          audit(created, rootId == null ? created.id : rootId, AuditOperation.CREATE, changedBy);
+          root[0] = rootId == null ? created.id : rootId;
+          audit(created, root[0], AuditOperation.CREATE, changedBy);
           ideaChanges.addAll(ideaStatus.recompute(null, created.inspiredByIdeaId, changedBy));
           return new Nested(created, kind.isRoot() ? null : under);
         });
     ideaAnnouncements.announce(ideaChanges);
+    announceCreated(made.entity(), root[0], changedBy);
     return made;
+  }
+
+  /**
+   * Tells the {@link CreationAnnouncer} about a committed create (qits-2976) — after the hold, never
+   * inside it, and never failing the create: the row is written whatever the announcement does.
+   */
+  private void announceCreated(WorkEntity created, String rootId, String changedBy) {
+    if (creations.isUnsatisfied()) {
+      return;
+    }
+    try {
+      creations.get().onCreated(created, rootId == null ? created.id : rootId, changedBy);
+    } catch (RuntimeException e) {
+      LOG.warnf(e, "Could not announce the creation of %s %s", created.archetype, created.id);
+    }
   }
 
   /**
