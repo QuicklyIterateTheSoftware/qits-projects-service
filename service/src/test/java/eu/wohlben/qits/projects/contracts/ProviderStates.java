@@ -98,6 +98,13 @@ public class ProviderStates {
   public static final String AN_APPROVED_RELEASE_REQUEST = "an approved release request";
   public static final String A_DECLINED_RELEASE_REQUEST = "a declined release request";
   public static final String A_RELEASED_RELEASE_REQUEST = "a released release request";
+
+  /**
+   * {@link #A_RELEASED_RELEASE_REQUEST} whose release also published the service's image
+   * (qits-2146): a consumer shows an image's link only from a recording that holds one.
+   */
+  public static final String A_RELEASED_RELEASE_REQUEST_THAT_PUBLISHED_AN_IMAGE =
+      "a released release request that published an image";
   public static final String A_RELEASE_REQUEST_WHOSE_PUBLISH_FAILED =
       "a release request whose publish failed";
   public static final String A_RELEASE_REQUEST_REJECTED_BY_ITS_BUILD =
@@ -155,6 +162,7 @@ public class ProviderStates {
           AN_APPROVED_RELEASE_REQUEST,
           A_DECLINED_RELEASE_REQUEST,
           A_RELEASED_RELEASE_REQUEST,
+          A_RELEASED_RELEASE_REQUEST_THAT_PUBLISHED_AN_IMAGE,
           A_RELEASE_REQUEST_WHOSE_PUBLISH_FAILED,
           A_RELEASE_REQUEST_REJECTED_BY_ITS_BUILD,
           A_RELEASE_REQUEST_HELD_BY_A_FAILED_AUTOMATION,
@@ -3393,8 +3401,11 @@ public class ProviderStates {
             id, fold, eu.wohlben.qits.projects.entity.ReleaseRequestApproval.Decision.DECLINED,
             note, 13);
       }
-      case A_RELEASED_RELEASE_REQUEST, A_RELEASE_REQUEST_WHOSE_PUBLISH_FAILED -> {
-        boolean published = state.equals(A_RELEASED_RELEASE_REQUEST);
+      case A_RELEASED_RELEASE_REQUEST,
+          A_RELEASED_RELEASE_REQUEST_THAT_PUBLISHED_AN_IMAGE,
+          A_RELEASE_REQUEST_WHOSE_PUBLISH_FAILED -> {
+        boolean image = state.equals(A_RELEASED_RELEASE_REQUEST_THAT_PUBLISHED_AN_IMAGE);
+        boolean published = image || state.equals(A_RELEASED_RELEASE_REQUEST);
         repoId = service;
         fold = serviceFold;
         id =
@@ -3429,16 +3440,27 @@ public class ProviderStates {
                     DEPLOYMENTS));
         fakesTouched = true;
         if (published) {
+          var decisions =
+              new java.util.ArrayList<eu.wohlben.qits.projects.control.ReleaseDecisions.Decision>();
+          if (image) {
+            decisions.add(
+                new eu.wohlben.qits.projects.control.ReleaseDecisions.Decision(
+                    "docker", "qits/contract-service", "published", null));
+          }
+          decisions.add(
+              new eu.wohlben.qits.projects.control.ReleaseDecisions.Decision(
+                  "maven", "eu.wohlben.qits:contract-service", "published", null));
+          decisions.add(
+              new eu.wohlben.qits.projects.control.ReleaseDecisions.Decision(
+                  "npm", "@contract/service-golden-masters", "published", null));
+          decisions.add(
+              new eu.wohlben.qits.projects.control.ReleaseDecisions.Decision(
+                  "maven", "eu.wohlben.qits:contract-service-pacts", "unchanged", BASE_VERSION));
           releaseDecisions
               .get()
               .decisions(
-                  new eu.wohlben.qits.projects.control.ReleaseDecisions.Decision(
-                      "maven", "eu.wohlben.qits:contract-service", "published", null),
-                  new eu.wohlben.qits.projects.control.ReleaseDecisions.Decision(
-                      "npm", "@contract/service-golden-masters", "published", null),
-                  new eu.wohlben.qits.projects.control.ReleaseDecisions.Decision(
-                      "maven", "eu.wohlben.qits:contract-service-pacts", "unchanged",
-                      BASE_VERSION));
+                  decisions.toArray(
+                      new eu.wohlben.qits.projects.control.ReleaseDecisions.Decision[0]));
           deploymentRequests.get().answerStatus(UUID.randomUUID().toString(), "STARTING");
         } else {
           releaseDecisions
