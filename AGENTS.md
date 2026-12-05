@@ -332,9 +332,9 @@ and `domain.seeding.*` to break cycles that do not exist here.
 
 ## Paths
 
-**The client is served at `/`** on this service's own host (`projects.<env>.<domain>`); every
-machine surface keeps the segment `/projects` — see the table in the README. Three things about
-that are easy to get wrong:
+**This service serves no web UI** (qits-3038: the platform's one UI is qits-landing-app), so the
+root of its own host (`projects.<env>.<domain>`) answers 404; every surface keeps the segment
+`/projects` — see the table in the README. Two things about that are easy to get wrong:
 
 - **`@WebSocket` does not follow `quarkus.rest.path`.** The remote-login socket spells
   `/projects/api/...` out as a literal and has to be kept in step with the key by hand. Anything new
@@ -342,16 +342,6 @@ that are easy to get wrong:
 - **This service serves no MCP server.** qits-1174 deleted the `repository` server and the
   `quarkus-mcp-server` dependencies. Agents reach this service through the central `qits` server
   (see "The agent harness"), which calls the REST doors.
-- **A machine surface outside `/projects` needs a line in
-  `quarkus.quinoa.ignored-path-prefixes`.** Quinoa's SPA fallback is a catch-all at `/*` now, so a
-  real route still wins — but a path matching *no* route is rerouted to `index.html` and answers
-  `200 text/html`, which a machine client parses as data. The values are **absolute request paths**
-  since `ui-root-path` became `/` (they used to be tails relative to it, which is why the old list
-  read `/api,/q,/mcp,/daemon,/container`), so the whole list is one prefix: `/projects` covers
-  `/projects/api`, `/projects/q` and both daemon harnesses. This service owns no
-  route outside that segment; one that did — `/v2`, `/git` — would list it beside. Setting the key
-  **replaces** Quinoa's derivation rather than extending it, and the derivation never named the
-  harnesses' raw routes anyway.
 
 Path parameters naming a repository are `{repoId}` everywhere. Parameter names are visible in the
 generated client, so keep them uniform. Note the two reconciles under a project are deliberately
@@ -4954,7 +4944,7 @@ a pass landing in a story's window is an arrow nobody drew, and the 7s waits abo
 
 **Running them:**
 
-    ./mvnw -pl service -am -DskipITs=false -Dquarkus.quinoa=false verify \
+    ./mvnw -pl service -am -DskipITs=false verify \
       -Dtest=SKIPNONE -Dsurefire.failIfNoSpecifiedTests=false \
       -Dit.test=TokenValidationBootstrapIT,ProjectCatalogueIT,EpicPlanningIT,AccessRefusalIT,CatalogueReviewIT,ProjectAgentDaemonPinIT
 

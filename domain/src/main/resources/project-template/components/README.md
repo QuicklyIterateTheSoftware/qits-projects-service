@@ -52,7 +52,7 @@ a name that carries it has to be changed whenever that answer does.
 A project's landing page lives in the component `<project>-landing`, and any role may serve it —
 this is not a frontend feature. `<project>-landing-app` and `<project>-landing-service` claim the
 door identically: a landing page that wants an SSR runtime reaches for an `-app`, one that is a view
-over the project's own data reaches for a `-service` with a Quinoa client, and both take the door on
+over the project's own data reaches for a `-service` that serves it, and both take the door on
 the same terms.
 
 The door itself is a label, not the name. What puts a deployable on the project's own address,

@@ -1071,9 +1071,7 @@ for the write surface of the merged model would have to know the answer before f
 grows under as it arrives. (Superseded: the same argument, carried one step further, is why the
 surface became `/work` — epic qits-965 — and qits-976 deleted `/entities` outright.)
 
-It is under `/projects` like every other machine surface here, so **`quarkus.quinoa.ignored-path-prefixes`
-needs no change**: that key already carries the one prefix, and the SPA fallback cannot swallow a path
-a real route answers. The class is `@RolesAllowed("qits:admin")` and nothing else — a transition is a
+It is under `/projects` like every other machine surface here. The class is `@RolesAllowed("qits:admin")` and nothing else — a transition is a
 write, an agent keeps every read and gains no write, and there is nothing here to bind a re-shaping
 of a project's whole plan to.
 

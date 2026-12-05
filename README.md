@@ -70,12 +70,11 @@ The `--enable-native-access` flag on the JVM line is for the sign-in terminal: i
 PTY through `java.lang.foreign`, and a runner jar cannot add its own JVM flags. The native binary
 needs nothing — it resolved native access at build time.
 
-**The client is served at `/` on this service's own host**, `projects.<env>.<domain>`, and every
-machine surface keeps the segment `/projects`:
+**This service serves no web UI** — the platform's one UI is qits-landing-app, so the root of its
+own host answers 404 — and every surface keeps the segment `/projects`:
 
 | | |
 |---|---|
-| `/` | the Angular SPA, built from `service/src/main/webui` by Quinoa and served by this process (`quarkus.quinoa.ui-root-path=/`); unmatched paths fall back to `index.html`, so the client's own router gets its deep links — except under the prefix below. This is also the platform's landing page: the edge sends `/` on the environment host here |
 | `/projects/api/…` | the REST surface (`quarkus.rest.path`) |
 | `/projects/api/projects/{projectId}/repositories/by-name/{repoName}` | `(project, name) → repositoryId`, what the git host resolves its name-addressed route `/git/<projectId>/<repoName>` through. Requires `qits:system` — the only route the git host calls, now that the post-receive intake has become a domain event |
 | `/projects/api/pins` | the images a container launch by this process would pull — `{generatedAt, pins:[{image, version, launches}]}`, one row per configured pair (`agent`, `refinement`), the image registry-relative and a blank version omitted. A pin source for qits-artifacts' registry GC, read by qits-platform-orchestrator; `qits:admin` \| `qits:system`. It answers the **effective** version — what this process resolved at boot — where qits-configuration answers the configured one, and the two differ until this service is deployed again; a launch pulls cold, so the lagging value is the one the GC must keep. Read from the container factories themselves, dialling nobody — the agent row's version is the pom pin `eu.wohlben.qits:qits-projects-daemon-protocol` carries into the process, the refinement row's is still a configuration key |
@@ -84,29 +83,15 @@ machine surface keeps the segment `/projects`:
 | `/projects/q/openapi`, `/projects/q/swagger-ui` | the API document and its UI (`quarkus.http.non-application-root-path`) |
 
 The edge path-routes `/projects/*` here from **every** vhost, verbatim and with no rewriting, so a
-same-origin API call works from any application's host. The client's own addresses start at the
-first path segment — `/<projectSlug>/`, `/<projectSlug>/<category>/<repoName>/` — which is what
-leaves no segment to spend on naming the application.
-
-The SPA now takes the *whole root*, so it is the one that can swallow everything else: the deep-link
-fallback answers anything that matched no route with `200 text/html`. That is right for a person and
-wrong for a machine, which parses `index.html` as garbage data — so
-`quarkus.quinoa.ignored-path-prefixes=/projects` says what the fallback may not reach. **The values
-are absolute request paths** now that `ui-root-path` is `/`, and one prefix covers the lot:
-`/projects/api`, `/projects/q` and both daemon harnesses are all under it. Setting the key replaces
-Quinoa's derivation rather than extending it, and the derivation is incomplete here anyway — it
-reads `quarkus.rest.path` and `quarkus.http.non-application-root-path` and knows nothing of the
-daemon harnesses' raw routes.
+same-origin API call works from any application's host.
 
 This service serves no MCP server (qits-1174). Agents reach it through the central `qits` MCP server
 (qits-platform-access-mcp-service), which calls the REST doors with the agent's own bearer.
 
 It was extracted as a library jar, on the reasoning that packaging it would need an auth variant, a
-webui and a main class. All three have lapsed: authentication terminates at `qits-gateway` and this
-service reads a header, Quarkus supplies the main class, and the webui is now
-[qits-projects-frontend](https://github.com/QuicklyIterateTheSoftware/qits-projects-frontend) —
-a repository of its own, checked out as a submodule at `service/src/main/webui` and built into this process by
-Quinoa.
+web UI and a main class. All three have lapsed: authentication terminates at `qits-gateway` and this
+service reads a header, Quarkus supplies the main class, and the platform's one UI is
+qits-landing-app, so this process serves none.
 
 Coordinates are namespaced (`eu.wohlben.qits:qits-projects-*`) because the directories are the
 generic `domain`/`service`/`entities` and installing `eu.wohlben:domain` would clobber the monorepo jar
@@ -334,18 +319,6 @@ Green from a clone of this repo alone — no monorepo, no docker, no credentials
 opt in); the `native` profile flips that, so a `-Dnative` build exercises the binary rather than
 skipping past it. The git fixtures the suite clones from are built at test time by `GitFixtures`,
 not committed as submodules.
-
-The **webui is the one submodule**, and it is what a `package` needs beyond a clone:
-
-    git submodule update --init                        # service/src/main/webui
-    git -C service/src/main/webui switch main          # --init leaves it detached
-
-Quinoa runs `npm install && npm run build` in that directory during augmentation, so a **node and an
-npm have to be on `PATH`** — the Angular CLI at 21 wants node `^20.19 || ^22.12 || >=24`. Neither the
-submodule nor node reaches `./mvnw verify`: Quinoa is disabled in test mode by default, so the suite
-stays green from a bare clone on a machine with no node at all. Only building the artifact builds the
-UI. Note `docker/Dockerfile`'s Mandrel builder stage ships no node, so the image build needs one
-installed there.
 
 The native build needs a `native-image`, which `sdk env` provides from `.sdkmanrc`. Do **not** set
 `GRAALVM_HOME` to something else: Quarkus does not fail when it cannot find one, it logs `Cannot

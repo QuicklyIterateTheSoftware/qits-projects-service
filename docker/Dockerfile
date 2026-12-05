@@ -10,14 +10,7 @@
 #
 # Build from the repo root:
 #
-#     git submodule update --init service/src/main/webui
-#     (cd service/src/main/webui && npm ci && npm run build)
 #     docker build -t qits/projects:latest -f docker/Dockerfile .
-#
-# The first two lines are not optional and are not a convenience: this image carries the projects
-# client (service/src/main/webui = the qits-spa-projects submodule), and the builder stage below
-# packages a bundle that was ALREADY BUILT rather than building one. See the Quinoa flags on the
-# mvnw line for why the build cannot happen inside that stage.
 #
 # --- git and setsid are part of this image, not an optional extra ---------------------------------
 # Unlike the gateway (which shells nothing) this service's job IS git on disk: GitExecutor,
@@ -133,8 +126,8 @@ COPY . .
 # exactly what Quarkus' own `NativeImageBuildStep` does when it runs native-image itself. `6g` stays
 # (the analysis OOMed at `4g`, commit 97fab636) and the 8 GiB cap stays — do not raise either.
 #
-# It has to stay inside the SAME `RUN` as the Maven call, for the same two reasons as the Quinoa `cp`
-# below: the secret mounts are scoped to this `RUN` alone, and a second `RUN` would be a second layer.
+# It has to stay inside the SAME `RUN` as the Maven call, for two reasons:
+# the secret mounts are scoped to this `RUN` alone, and a second `RUN` would be a second layer.
 #
 # -DskipTests skips execution, not compilation: test sources still compile here, and `service`'s
 # testResources copy domain's committed bare git fixtures, so neither is droppable from the context.
@@ -142,54 +135,6 @@ COPY . .
 # ForeignPtyTest/RemoteLoginSessionTest open real pseudo-terminals, and PackagedSurfaceIT (which the
 # `native` profile un-skips) launches the binary against a datasource. `./mvnw verify` on a clone is
 # the gate for all of those.
-#
-# --- the Quinoa flags, and why this stage no longer builds the client -----------------------------
-#
-# package-manager-install: the Mandrel builder image ships no node at all, so this stage installs its
-# own — from nodejs.org, which a docker build can reach. It lives here rather than in
-# application.properties on purpose: a local or CI `mvnw` build must use the node on PATH, so that no
-# build silently downloads a toolchain. 22.22.0 is the PLATFORM pin
-# (docs/project-setup-quinoa-angular.md in the qits monorepo).
-#
-# The three command overrides are the load-bearing part, and the reason this file now deviates from
-# that recipe (which has the builder run the client's real install and build):
-#
-#   service/src/main/webui is qits-spa-projects, and it depends on @qits/ui-components. That package
-#   exists ONLY on the platform's own npm registry (qits-artifacts). A RUN step in a docker build
-#   reaches the public internet — Maven Central, npmjs.org, nodejs.org — and reached the platform
-#   registry by no address at all: not the qits-net alias, not registry.dev.localhost:8080, not
-#   host.docker.internal. So the install could not happen here, and an install that "worked" here
-#   would have resolved the @qits scope against npmjs.org, where that name does not exist and never
-#   will. Before the client took that dependency this stage did run the real install; it died on
-#   `npm error Exit handler never called!` the first time the webui's own .npmrc pointed at a
-#   registry with no route from here.
-#
-# The bundle is therefore built BEFORE this image, by the pipeline step in
-# .config/qits/ci-post-receive.yml, which runs on qits-net where the registry is reachable, and
-# arrives in the build context as service/src/main/webui/dist/ (see .dockerignore). `--version` is
-# the null command: it proves the package manager is really there and does nothing else.
-#
-# THE "NO ADDRESS" IS PAST TENSE SINCE THE MAVEN FIX. Both pipelines now build with
-# `--network qits-net`, so the platform's aliases do resolve in here — that is what makes the Maven
-# repository below reachable. It does not undo the split: the bundle still arrives pre-built, and
-# moving that install back into this stage is a change to weigh on its own, not a fix.
-#
-# THIS DOES NOT FAIL QUIETLY. The `test -f` below stops a context with no bundle before the
-# multi-minute native compile, and Quinoa's own build-dir check would stop it after. A forgotten
-# `npm run build` in the step is a red build, not a service that ships without its client. (The same
-# guard covers the case this comment used to describe on its own: an uninitialised submodule, which
-# git leaves as an empty directory and Quinoa rejects with `No package.json found in Web UI
-# directory`.)
-#
-# --- and why the bundle is copied onto itself first -----------------------------------------------
-# Quinoa does not copy build-dir into target/quinoa/build, it MOVES it, and overlayfs cannot rename a
-# directory that still lives in a LOWER image layer. It answers EXDEV, the JDK falls back to its
-# cross-file-store path, and that path refuses a non-empty directory — the build dies seconds in with
-# `DirectoryNotEmptyException: …/dist/qits-spa-projects/browser`, which names the source and explains
-# nothing. A builder stage that *creates* dist itself is immune by accident; ours arrives by COPY.
-#
-# One `cp` re-materialises it in the layer that is about to move it. It has to be in THIS `RUN` and
-# not a tidier one of its own — a layer boundary is exactly what it is undoing.
 #
 # --- the platform's Maven repository, which this stage has to be TOLD ------------------------------
 # `domain`, `epics` and `service` depend on qits-eventstream, and the test tree on qits-arch-rules —
@@ -234,13 +179,6 @@ RUN --mount=type=secret,id=qits-client-id \
     export QITS_MAVEN_AUTH_PSW="$(cat /run/secrets/qits-client-secret 2>/dev/null || true)"; \
     export QITS_MAVEN_REPOSITORY_URL="https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven"; \
     export QITS_MAVEN_CENTRAL_URL="https://mirror.qits.$QITS_DOMAIN/mirror/maven/central"; \
-    d=service/src/main/webui/dist/qits-spa-projects/browser; \
-    test -f "$d/index.html" || { \
-      echo "No built client at $d." >&2; \
-      echo "The build context must carry one: run 'npm ci && npm run build'" >&2; \
-      echo "in service/src/main/webui first — this stage cannot, see the Quinoa flags above." >&2; \
-      exit 1; }; \
-    cp -a "$d" "$d.layer" && rm -rf "$d" && mv "$d.layer" "$d" && \
     ./mvnw -B -ntp -s .qits-maven-settings.xml -pl service -am package -Dnative -DskipTests \
       -Dqits.maven.repository.url="$QITS_MAVEN_REPOSITORY_URL" \
       -Daether.enhancedLocalRepository.split=true \
@@ -250,11 +188,6 @@ RUN --mount=type=secret,id=qits-client-id \
       -Daether.syncContext.named.basedir.locksDir=/root/.m2/repository/cached/.locks \
       -Dquarkus.native.native-image-xmx=6g \
       -Dquarkus.native.sources-only=true \
-      -Dquarkus.quinoa.package-manager-install=true \
-      -Dquarkus.quinoa.package-manager-install.node-version=22.22.0 \
-      -Dquarkus.quinoa.package-manager-command.install=--version \
-      -Dquarkus.quinoa.package-manager-command.ci=--version \
-      -Dquarkus.quinoa.package-manager-command.build=--version \
       org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom \
       -DoutputFormat=json -DoutputName=sbom -DschemaVersion=1.6 \
       -Dcyclonedx.skipNotDeployed=false && \

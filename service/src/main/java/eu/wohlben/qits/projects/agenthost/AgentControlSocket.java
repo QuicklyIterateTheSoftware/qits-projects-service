@@ -24,9 +24,7 @@ import org.jboss.logging.Logger;
  * DaemonProtocol#CONTROL_SOCKET_PATH_PREFIX}, and both repos read it from there.
  *
  * <p>Note a {@code @WebSocket} path is a literal that does <b>not</b> follow {@code
- * quarkus.rest.path}, so it carries the {@code /projects} segment itself — and, being outside
- * {@code /projects/api}, it needs its own entry in {@code quarkus.quinoa.ignored-path-prefixes} or
- * a plain GET on it answers the SPA's {@code index.html} with a 200.
+ * quarkus.rest.path}, so it carries the {@code /projects} segment itself.
  *
  * <p>Unlike qits-workspaces' equivalent the path parameter needs no parsing: a project id is
  * already a String, which is the only type websockets-next accepts for a {@code @PathParam}.

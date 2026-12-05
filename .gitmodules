@@ -1,6 +1,0 @@
-[submodule "qits-projects-frontend"]
-	path = service/src/main/webui
-	url = ../qits-projects-frontend.git
-	ignore = all
-	update = merge
-	branch = main
