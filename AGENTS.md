@@ -3183,7 +3183,6 @@ belts).
 | `QITS_DOMAIN` | `<d>` |
 | `GIT_CONFIG_GLOBAL` | `/etc/qits-gitconfig` |
 | `QITS_GIT_AUTH_HOST` | `githost.qits.<d>` |
-| `QITS_GIT_AUTH_EXTRA_HOSTS` | the other githost (`githost-go.qits.<d>`, or `githost.qits.<d>` while agent reads go to Go), always; removed with qits-3168 |
 | `QITS_PLATFORM_MCP_URL` | `https://mcp.qits.<d>/mcp` |
 | `GIT_AUTHOR_NAME/EMAIL`, `GIT_COMMITTER_NAME/EMAIL` | `GitIdentity` |
 | `KIMI_CODE_HOME` | `/claude-home/.kimi-code` (`CLAUDE_CONFIG_DIR`, `/claude-home/.claude`, is the DESK slot policy's since qits-1551) |

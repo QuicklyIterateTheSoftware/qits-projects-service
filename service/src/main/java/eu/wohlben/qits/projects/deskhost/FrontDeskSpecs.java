@@ -25,10 +25,12 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -471,12 +473,19 @@ public class FrontDeskSpecs {
     env.put("QITS_DOMAIN", d);
     env.put("GIT_CONFIG_GLOBAL", "/etc/qits-gitconfig");
     env.put("QITS_GIT_AUTH_HOST", gitHost);
-    // The credential helper answers one host plus a list. While the two githosts run side by side
-    // it answers both, always, whatever the toggles say: a toggle that flips after creation, or the
-    // node mirror, may send this container's git to either host (qits-3220). Removed with
-    // qits-3168.
-    String otherHost = host(settings.gitHostGo() ? "githost" : "githost-go", d);
-    env.put("QITS_GIT_AUTH_EXTRA_HOSTS", otherHost);
+    // The credential helper answers one host; it also answers the others this container reaches
+    // (qits-3153). The checkout follows the Go githost, but agents still reach the public githost
+    // address (clone urls); and a push base apart from the clone base needs its host too.
+    Set<String> extraHosts = new LinkedHashSet<>();
+    if (settings.gitHostGo()) {
+      extraHosts.add(host("githost", d));
+    }
+    if (!pushHost.equals(gitHost)) {
+      extraHosts.add(pushHost);
+    }
+    if (!extraHosts.isEmpty()) {
+      env.put("QITS_GIT_AUTH_EXTRA_HOSTS", String.join(",", extraHosts));
+    }
     env.put("QITS_PLATFORM_MCP_URL", "https://" + host("mcp", d) + "/mcp");
     if (identity != null) {
       identity.forEach(env::put);
