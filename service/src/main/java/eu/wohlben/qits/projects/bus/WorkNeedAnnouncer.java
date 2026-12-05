@@ -62,7 +62,7 @@ public class WorkNeedAnnouncer {
       try {
         publish(
             new WorkNeedMet(
-                need.projectId(),
+                slug == null ? need.projectId() : slug,
                 need.entityId(),
                 slug == null ? null : QualifiedEntityIds.render(slug, need.number()),
                 need.neededEntityId(),

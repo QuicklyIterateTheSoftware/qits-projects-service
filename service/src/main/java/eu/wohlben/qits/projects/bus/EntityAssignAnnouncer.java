@@ -30,9 +30,11 @@ public class EntityAssignAnnouncer implements AssigneeAnnouncer {
 
   @Inject UserNames names;
 
+  @Inject ProjectSlugs slugs;
+
   @Override
   public void onAssigneeChanged(AssigneeChange change) {
-    publish(event(change, names));
+    publish(event(change, names, slugs));
   }
 
   /** The bus half. Overridden by the suite's recording double, and by nothing else. */
@@ -50,11 +52,16 @@ public class EntityAssignAnnouncer implements AssigneeAnnouncer {
    * UserNames#displayName}).
    */
   static EntityAssigned event(AssigneeChange change, UserNames names) {
+    return event(change, names, ProjectSlugs.NONE);
+  }
+
+  /** The event with {@code projectId} as the project's slug (qits-2952), where it can be read. */
+  static EntityAssigned event(AssigneeChange change, UserNames names, ProjectSlugs slugs) {
     String changedByName = names.displayName(change.changedByName(), change.changedBy());
     return new EntityAssigned(
         null,
         change.entityId(),
-        change.projectId(),
+        slugs.orId(change.projectId()),
         change.archetype() == null ? null : change.archetype().name(),
         change.number(),
         change.qualifiedId(),

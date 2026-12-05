@@ -528,7 +528,7 @@ class WorkNeedApiTest {
     List<WorkNeedMet> met = announced.metFor(waiting);
     assertEquals(1, met.size(), "one event per need that flipped: " + met);
     WorkNeedMet firstMet = met.get(0);
-    assertEquals(project.id(), firstMet.projectId());
+    assertEquals(project.slug(), firstMet.projectId(), "the project named by its slug (qits-2952)");
     assertEquals(EntityFixtures.qualifiedId(waiting), firstMet.qualifiedId());
     assertEquals(first, firstMet.neededEntityId());
     assertEquals(EntityFixtures.qualifiedId(first), firstMet.neededQualifiedId());

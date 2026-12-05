@@ -36,6 +36,8 @@ public class ReleaseRequestChangedAnnouncer implements ReleaseRequestAnnouncer {
 
   @Inject QitsEventBus bus;
 
+  @Inject ProjectSlugs slugs;
+
   @Override
   public void onReleaseRequestChanged(
       String projectId,
@@ -51,7 +53,7 @@ public class ReleaseRequestChangedAnnouncer implements ReleaseRequestAnnouncer {
       String preRun) {
     bus.publish(
         new ReleaseRequestChanged(
-            projectId,
+            slugs.orId(projectId),
             repoId,
             repoName,
             releaseRequestId,

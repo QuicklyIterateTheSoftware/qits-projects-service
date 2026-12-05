@@ -21,9 +21,11 @@ public class ApprovalRequirementChangedAnnouncer implements ApprovalRequirementA
 
   @Inject UserNames names;
 
+  @Inject ProjectSlugs slugs;
+
   @Override
   public void onRequirementChanged(RequirementChange change) {
-    bus.publish(event(change, names));
+    bus.publish(event(change, names, slugs));
   }
 
   static ApprovalRequirementChanged event(RequirementChange change) {
@@ -35,6 +37,12 @@ public class ApprovalRequirementChangedAnnouncer implements ApprovalRequirementA
    * order; an author whose name could not be had is left out of it, and the field when none could.
    */
   static ApprovalRequirementChanged event(RequirementChange change, UserNames names) {
+    return event(change, names, ProjectSlugs.NONE);
+  }
+
+  /** The event with {@code projectId} as the project's slug (qits-2952), where it can be read. */
+  static ApprovalRequirementChanged event(
+      RequirementChange change, UserNames names, ProjectSlugs slugs) {
     List<String> authorNames =
         change.authors() == null
             ? null
@@ -46,7 +54,7 @@ public class ApprovalRequirementChangedAnnouncer implements ApprovalRequirementA
         null,
         change.releaseRequestId(),
         change.releaseRequestQualifiedId(),
-        change.projectId(),
+        slugs.orId(change.projectId()),
         change.repoId(),
         change.repoName(),
         change.mergedSha(),

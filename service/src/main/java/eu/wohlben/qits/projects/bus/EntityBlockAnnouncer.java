@@ -25,9 +25,11 @@ public class EntityBlockAnnouncer implements BlockAnnouncer {
 
   @Inject UserNames names;
 
+  @Inject ProjectSlugs slugs;
+
   @Override
   public void onBlockChanged(BlockChange change) {
-    publish(event(change, names));
+    publish(event(change, names, slugs));
   }
 
   /** The bus half. Overridden by the suite's recording double, and by nothing else. */
@@ -41,10 +43,15 @@ public class EntityBlockAnnouncer implements BlockAnnouncer {
 
   /** The event with {@code changedByName}, the readable twin of {@code changedBy} (qits-2952). */
   static EntityBlockChanged event(BlockChange change, UserNames names) {
+    return event(change, names, ProjectSlugs.NONE);
+  }
+
+  /** The event with {@code projectId} as the project's slug (qits-2952), where it can be read. */
+  static EntityBlockChanged event(BlockChange change, UserNames names, ProjectSlugs slugs) {
     return new EntityBlockChanged(
         null,
         change.entityId(),
-        change.projectId(),
+        slugs.orId(change.projectId()),
         change.archetype() == null ? null : change.archetype().name(),
         change.number(),
         change.qualifiedId(),

@@ -23,9 +23,11 @@ public class PitchEventAnnouncer implements PitchAnnouncer {
 
   @Inject QitsEventBus bus;
 
+  @Inject ProjectSlugs slugs;
+
   @Override
   public void onPitchChanged(PitchChange change) {
-    publish(event(change));
+    publish(event(change, slugs));
   }
 
   protected void publish(QitsEvent event) {
@@ -34,10 +36,15 @@ public class PitchEventAnnouncer implements PitchAnnouncer {
 
   /** The wire event of {@code change}. */
   static PitchChanged event(PitchChange change) {
+    return event(change, ProjectSlugs.NONE);
+  }
+
+  /** The event with {@code projectId} as the project's slug (qits-2952), where it can be read. */
+  static PitchChanged event(PitchChange change, ProjectSlugs slugs) {
     Instant at = change.changedAt() == null ? Instant.now() : change.changedAt();
     return new PitchChanged(
         null,
-        change.projectId(),
+        slugs.orId(change.projectId()),
         change.pitchId(),
         change.agentName(),
         change.repositoryId(),

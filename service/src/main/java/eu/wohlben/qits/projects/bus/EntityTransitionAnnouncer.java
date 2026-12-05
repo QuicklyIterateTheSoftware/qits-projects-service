@@ -70,6 +70,8 @@ public class EntityTransitionAnnouncer implements TransitionAnnouncer {
 
   @Inject UserNames names;
 
+  @Inject ProjectSlugs slugs;
+
   @Inject Instance<EntityQualifier> qualifier;
 
   @Override
@@ -136,10 +138,12 @@ public class EntityTransitionAnnouncer implements TransitionAnnouncer {
           }
         }
         twinned.add(
-            entity.withTwins(
-                qualifiedId(entity.projectId(), entity.number()),
-                parentQualifiedId,
-                names.orNull(entity.changedBy())));
+            entity
+                .withTwins(
+                    qualifiedId(entity.projectId(), entity.number()),
+                    parentQualifiedId,
+                    names.orNull(entity.changedBy()))
+                .withProjectId(slugs.orId(entity.projectId())));
       }
       return new EntityTransitioned(event.eventId(), twinned, event.transitionedAt());
     } catch (RuntimeException e) {

@@ -38,6 +38,8 @@ public class EntityCommentAnnouncer {
 
   @Inject UserNames names;
 
+  @Inject ProjectSlugs slugs;
+
   @Inject Instance<EntityQualifier> qualifier;
 
   /**
@@ -59,7 +61,8 @@ public class EntityCommentAnnouncer {
             names.displayName(authorName, changedBy),
             changedBy,
             qualifiedId(entity),
-            names.orNull(changedBy)));
+            names.orNull(changedBy),
+            slugs));
   }
 
   /** {@code <project-slug>-<number>}, or null: a decoration, never a failure. */
@@ -85,7 +88,8 @@ public class EntityCommentAnnouncer {
       CommentDto comment,
       String authorName,
       String changedBy) {
-    return event(entity, rootEntityId, comment, authorName, changedBy, null, null);
+    return event(
+        entity, rootEntityId, comment, authorName, changedBy, null, null, ProjectSlugs.NONE);
   }
 
   /**
@@ -100,12 +104,33 @@ public class EntityCommentAnnouncer {
       String changedBy,
       String qualifiedId,
       String changedByName) {
+    return event(
+        entity,
+        rootEntityId,
+        comment,
+        authorName,
+        changedBy,
+        qualifiedId,
+        changedByName,
+        ProjectSlugs.NONE);
+  }
+
+  /** The event with {@code projectId} as the project's slug (qits-2952), where it can be read. */
+  static EntityCommented event(
+      WorkEntity entity,
+      String rootEntityId,
+      CommentDto comment,
+      String authorName,
+      String changedBy,
+      String qualifiedId,
+      String changedByName,
+      ProjectSlugs slugs) {
     return new EntityCommented(
         null,
         comment.id(),
         entity.id,
         rootEntityId == null ? entity.id : rootEntityId,
-        entity.projectId,
+        slugs.orId(entity.projectId),
         entity.archetype == null ? null : entity.archetype.name(),
         entity.number,
         entity.title,

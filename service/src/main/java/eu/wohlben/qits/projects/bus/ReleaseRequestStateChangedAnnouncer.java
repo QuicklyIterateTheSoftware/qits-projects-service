@@ -21,17 +21,24 @@ public class ReleaseRequestStateChangedAnnouncer implements ReleaseRequestStateA
 
   @Inject QitsEventBus bus;
 
+  @Inject ProjectSlugs slugs;
+
   @Override
   public void onStateChanged(StateChange change) {
-    bus.publish(event(change));
+    bus.publish(event(change, slugs));
   }
 
   /** The event for one change — package-visible so the contract test reads the real mapping. */
   static ReleaseRequestStateChanged event(StateChange change) {
+    return event(change, ProjectSlugs.NONE);
+  }
+
+  /** The event with {@code projectId} as the project's slug (qits-2952), where it can be read. */
+  static ReleaseRequestStateChanged event(StateChange change, ProjectSlugs slugs) {
     return new ReleaseRequestStateChanged(
         change.releaseRequestId(),
         change.releaseRequestQualifiedId(),
-        change.projectId(),
+        slugs.orId(change.projectId()),
         change.repoId(),
         change.repoName(),
         change.backingBranch(),

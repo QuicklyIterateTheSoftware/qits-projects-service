@@ -563,6 +563,20 @@ merely its only occupant. Six things about it are rules:
   the release), and crash-safety is the **catch-up** half of `ReleaseFinalization.sweep()`, which
   re-asks the deployability question of every ungated `released_tag_pending_merge` row — one cheap
   tree listing per release in flight, and the thing that heals anything stranded.
+- **Every event names its project by the slug (qits-2952, epic qits-2909)**, except the project's
+  own lifecycle below. `projectId` on the work-item, idea, pitch, refinement, named-agent, release
+  request, branch delivery, `SCMRelease` and `RepositoryRenamed` events, and
+  `EntityTransitioned`'s `entities[].projectId`, carry the slug; each announcer turns the id the
+  port hands it into the slug through `bus/ProjectSlugs` (`DomainProjectSlugs`: a `requiringNew`
+  read of the project row, kept for good because a slug never changes). When the slug cannot be
+  read the id goes out unchanged and the event is still published, because every consumer reads
+  `projectId` as a UUID or a slug (qits-3077 to qits-3083, qits-3095, qits-3160). Every other UUID
+  field stays a machine id beside its readable twin (owner ruling qits-2983). The static `event(…)`
+  builders keep their shape for the contract tests, with `ProjectSlugs.NONE`; the recording doubles
+  match a project by its id or its slug.
+  - **`ProjectCreated`/`ProjectChanged`/`ProjectDeleted` keep the id.** They are where a consumer
+    learns which slug an id has (qits-edge `EdgeProjects`, qits-events `ProjectNames`), and they
+    carry `slug` beside it already.
 - **`ProjectCreated` / `ProjectDeleted` are the project's own lifecycle, and the slug is the whole
   point of them.** `bus/ProjectLifecycleAnnouncer` over the `control/ProjectAnnouncer` port, from
   `ProjectService.create` and `.delete`. Payloads are `{projectId, slug, projectName, createdAt}`
