@@ -88,9 +88,21 @@ public class EntityResolutions {
     WorkEntityService.PlannedTransition planned =
         entities.planTransition(archetype, id, target, mover, stated);
     if (planned.resolving()) {
-      discardHeldBy(id, noun(archetype), planned.target().name());
+      discardHeldBy(id, noun(archetype), "resolving to " + planned.target().name());
     }
     return entities.transition(archetype, id, target, mover, stated);
+  }
+
+  /**
+   * The delete's half of the same rule (qits-3219): the room {@code entityId} holds is discarded
+   * before the entity row goes. The room's row is keyed by the entity id with no foreign key across
+   * the two persistence units, so nothing else removes it, and once the entity is gone every
+   * entity-addressed refinement door 404s and the room can no longer be reached. The caller runs its
+   * own refusals first, so a refused delete has discarded nothing; a failure here throws and the
+   * entity stays, still reachable to retry from.
+   */
+  public void beforeDelete(Archetype archetype, String entityId) {
+    discardHeldBy(entityId, noun(archetype), "deleted");
   }
 
   /** "Epic" / "Ticket", for the log line. */
@@ -103,7 +115,7 @@ public class EntityResolutions {
     Optional<Refinement> refinement = refinements.findByEntity(entityId);
     if (refinement.isPresent()) {
       LOG.infof(
-          "%s %s resolves to %s — discarding refinement %s first",
+          "%s %s is %s — discarding refinement %s first",
           noun, entityId, target, refinement.get().id);
       refinements.discard(refinement.get().id);
     }

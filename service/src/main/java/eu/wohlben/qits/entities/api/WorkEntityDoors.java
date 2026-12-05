@@ -175,7 +175,10 @@ public class WorkEntityDoors {
   /** The project slug a drop's answer qualifies its ids with. */
   @Inject ProjectService projects;
 
-  /** The only way a door moves a lifecycle: discards a refinement a resolving move would strand. */
+  /**
+   * The only way a door moves a lifecycle: discards a refinement a resolving move would strand, and
+   * the one a delete would (qits-3219).
+   */
   @Inject EntityResolutions resolutions;
 
   /** The next phase after a move, delivered outside the move's transaction. */
@@ -1341,6 +1344,8 @@ public class WorkEntityDoors {
               + " is qits:admin alone: deleting is on no agent's surface.");
     }
     EntitiesAgentAccess.requireProject(identity, row.projectId);
+    // After every refusal, before the row goes: a deleted entity's room is unreachable (qits-3219).
+    resolutions.beforeDelete(archetype, row.id);
     entities.delete(archetype, row.id, EntitiesPrincipal.changedBy(identity));
     publisher.fire(row.projectId, ProjectChangeHint.Topic.of(archetype));
   }
