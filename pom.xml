@@ -237,6 +237,7 @@
         <qits.agents-daemon-pacts-qits-projects-service.version>2026.1124.114205</qits.agents-daemon-pacts-qits-projects-service.version>
         <qits.toggles-service-pacts-qits-projects-service.version>2026.1127.64618</qits.toggles-service-pacts-qits-projects-service.version>
         <qits.system-service-pacts-qits-projects-service.version>2026.1201.81624</qits.system-service-pacts-qits-projects-service.version>
+        <qits.projects-frontend-pacts-qits-projects-service.version>2026.1205.125617</qits.projects-frontend-pacts-qits-projects-service.version>
         <!-- THE PROVIDERS' GOLDEN MASTERS this repository's OWN consumer pacts read (ticket
              qits-1149): what qits-githost, qits-workspaces, qits-maintenance, qits-events, qits-ci,
              qits-idp, qits-deployments, qits-containers and
@@ -515,6 +516,13 @@
                 <groupId>eu.wohlben.qits</groupId>
                 <artifactId>qits-system-service-pacts-qits-projects-service</artifactId>
                 <version>${qits.system-service-pacts-qits-projects-service.version}</version>
+            </dependency>
+            <dependency>
+                <!-- Test scope at every declaration site: a consumer's pact, verified by
+                     ConsumerPactVerificationTest. -->
+                <groupId>eu.wohlben.qits</groupId>
+                <artifactId>qits-projects-frontend-pacts-qits-projects-service</artifactId>
+                <version>${qits.projects-frontend-pacts-qits-projects-service.version}</version>
             </dependency>
             <dependency>
                 <!-- Test scope at every declaration site. -->
