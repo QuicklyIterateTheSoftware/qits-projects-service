@@ -25,6 +25,8 @@ public class RefinementRoomAnnouncer {
 
   @Inject QitsEventBus bus;
 
+  @Inject ProjectSlugs slugs;
+
   @Inject Instance<EntityQualifier> qualifier;
 
   /**
@@ -37,7 +39,7 @@ public class RefinementRoomAnnouncer {
       String projectId, String workId, WorkEntity entity, long refinementId, String kind) {
     publish(
         new RefinementRoomChanged(
-            null, projectId, workId, qualifiedId(entity), refinementId, kind, Instant.now()));
+            null, slugs.orId(projectId), workId, qualifiedId(entity), refinementId, kind, Instant.now()));
   }
 
   /** {@code <project-slug>-<number>}, or null: a decoration, never a failure. */

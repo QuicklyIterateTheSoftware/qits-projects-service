@@ -36,9 +36,11 @@ public class RepositoryRenamedAnnouncer implements RepositoryAnnouncer {
 
   @Inject QitsEventBus bus;
 
+  @Inject ProjectSlugs slugs;
+
   @Override
   public void onRepositoryRenamed(
       String projectId, String repositoryId, String oldName, String newName, Instant renamedAt) {
-    bus.publish(new RepositoryRenamed(projectId, repositoryId, oldName, newName, renamedAt));
+    bus.publish(new RepositoryRenamed(slugs.orId(projectId), repositoryId, oldName, newName, renamedAt));
   }
 }

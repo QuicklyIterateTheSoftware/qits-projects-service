@@ -261,7 +261,7 @@ public class PitchControllerTest {
     PitchChanged event = events.get(0);
     assertEquals("CREATED", event.change());
     assertEquals(1, event.version());
-    assertEquals(projectId, event.projectId());
+    assertEquals(projectSlug, event.projectId(), "the project named by its slug (qits-2952)");
     assertEquals("ui-builder", event.agentName());
     assertEquals(appRepoId, event.repositoryId());
     assertEquals(route("home"), event.route());

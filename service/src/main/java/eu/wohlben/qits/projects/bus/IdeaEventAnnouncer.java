@@ -26,9 +26,11 @@ public class IdeaEventAnnouncer implements IdeaAnnouncer {
 
   @Inject UserNames names;
 
+  @Inject ProjectSlugs slugs;
+
   @Override
   public void onIdeaChanged(IdeaChange change) {
-    publish(event(change, names));
+    publish(event(change, names, slugs));
   }
 
   protected void publish(QitsEvent event) {
@@ -42,6 +44,12 @@ public class IdeaEventAnnouncer implements IdeaAnnouncer {
 
   /** The event with {@code changedByName}, the readable twin of {@code changedBy} (qits-2952). */
   static QitsEvent event(IdeaChange change, UserNames names) {
+    return event(change, names, ProjectSlugs.NONE);
+  }
+
+  /** The event with {@code projectId} as the project's slug (qits-2952), where it can be read. */
+  static QitsEvent event(IdeaChange change, UserNames names, ProjectSlugs slugs) {
+    String projectId = slugs.orId(change.projectId());
     String changedByName = names.orNull(change.changedBy());
     Instant at = change.occurredAt() == null ? Instant.now() : change.occurredAt();
     return switch (change.kind()) {
@@ -49,7 +57,7 @@ public class IdeaEventAnnouncer implements IdeaAnnouncer {
           new IdeaCreated(
               null,
               change.ideaId(),
-              change.projectId(),
+              projectId,
               change.title(),
               change.status(),
               change.statusBefore(),
@@ -62,7 +70,7 @@ public class IdeaEventAnnouncer implements IdeaAnnouncer {
           new IdeaUpdated(
               null,
               change.ideaId(),
-              change.projectId(),
+              projectId,
               change.title(),
               change.status(),
               change.statusBefore(),
@@ -75,7 +83,7 @@ public class IdeaEventAnnouncer implements IdeaAnnouncer {
           new IdeaArchived(
               null,
               change.ideaId(),
-              change.projectId(),
+              projectId,
               change.title(),
               change.status(),
               change.statusBefore(),
@@ -88,7 +96,7 @@ public class IdeaEventAnnouncer implements IdeaAnnouncer {
           new IdeaUnarchived(
               null,
               change.ideaId(),
-              change.projectId(),
+              projectId,
               change.title(),
               change.status(),
               change.statusBefore(),

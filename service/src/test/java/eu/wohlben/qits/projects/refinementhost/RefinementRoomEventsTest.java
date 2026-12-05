@@ -11,7 +11,9 @@ import eu.wohlben.qits.projects.api.ProjectController;
 import eu.wohlben.qits.projects.api.ProjectRequests;
 import eu.wohlben.qits.projects.bus.RecordingRefinementRoomAnnouncer;
 import eu.wohlben.qits.projects.bus.RefinementRoomChanged;
+import eu.wohlben.qits.projects.control.ProjectService;
 import eu.wohlben.qits.projectsdaemon.protocol.SessionReport;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
@@ -42,6 +44,8 @@ class RefinementRoomEventsTest {
   @Inject RefinementPromptAttachments attachments;
 
   @Inject RefinementSessions sessions;
+
+  @Inject ProjectService projects;
 
   private String createProject(String name) {
     return given()
@@ -99,7 +103,8 @@ class RefinementRoomEventsTest {
 
     long room = open(epicId);
     RefinementRoomChanged opened = awaitKind(room, "ROOM");
-    assertEquals(projectId, opened.projectId());
+    String slug = QuarkusTransaction.requiringNew().call(() -> projects.get(projectId).slug);
+    assertEquals(slug, opened.projectId(), "the project named by its slug (qits-2952)");
     assertEquals(epicId, opened.workId());
     assertEquals(room, opened.refinementId());
     assertNotNull(opened.qualifiedId(), "the item's qualified id rides along");
@@ -150,7 +155,7 @@ class RefinementRoomEventsTest {
         "the discard's ROOM");
 
     for (RefinementRoomChanged event : announced.of(room)) {
-      assertEquals(projectId, event.projectId(), event.toString());
+      assertEquals(slug, event.projectId(), event.toString());
       assertEquals(epicId, event.workId(), event.toString());
     }
   }

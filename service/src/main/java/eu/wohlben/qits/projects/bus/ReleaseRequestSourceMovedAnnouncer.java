@@ -23,9 +23,11 @@ public class ReleaseRequestSourceMovedAnnouncer implements ReleaseRequestSourceM
 
   @Inject UserNames names;
 
+  @Inject ProjectSlugs slugs;
+
   @Override
   public void onSourceMoved(SourceMove move) {
-    bus.publish(event(move, names));
+    bus.publish(event(move, names, slugs));
   }
 
   /** The event for one move — package-visible so a test reads the real mapping. */
@@ -35,9 +37,14 @@ public class ReleaseRequestSourceMovedAnnouncer implements ReleaseRequestSourceM
 
   /** The event with {@code movedByName}, the readable twin of {@code movedBy} (qits-2952). */
   static ReleaseRequestSourceMoved event(SourceMove move, UserNames names) {
+    return event(move, names, ProjectSlugs.NONE);
+  }
+
+  /** The event with {@code projectId} as the project's slug (qits-2952), where it can be read. */
+  static ReleaseRequestSourceMoved event(SourceMove move, UserNames names, ProjectSlugs slugs) {
     return new ReleaseRequestSourceMoved(
         null,
-        move.projectId(),
+        slugs.orId(move.projectId()),
         move.repoId(),
         move.repoName(),
         move.branch(),

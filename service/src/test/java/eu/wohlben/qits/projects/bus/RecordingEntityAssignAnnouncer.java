@@ -19,9 +19,16 @@ public class RecordingEntityAssignAnnouncer extends EntityAssignAnnouncer {
     published.add(event);
   }
 
-  /** Every {@link EntityAssigned} recorded about {@code projectId}, in order. */
+  /**
+   * Every {@link EntityAssigned} recorded about {@code projectId}, in order: named by the
+   * project's slug since qits-2952, so an id is matched by its slug too.
+   */
   public synchronized List<EntityAssigned> of(String projectId) {
-    return published.stream().filter(event -> projectId.equals(event.projectId())).toList();
+    return published.stream().filter(event -> named(projectId, event.projectId())).toList();
+  }
+
+  private boolean named(String projectId, String eventProjectId) {
+    return projectId.equals(eventProjectId) || slugs.orId(projectId).equals(eventProjectId);
   }
 
   public synchronized void reset() {

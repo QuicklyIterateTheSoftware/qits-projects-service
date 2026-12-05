@@ -21,12 +21,18 @@ public class RecordingNamedAgentStateEventAnnouncer extends NamedAgentStateEvent
     published.add(event);
   }
 
-  /** Every {@link NamedAgentStateChanged} recorded about {@code projectId}, in order. */
+  /**
+   * Every {@link NamedAgentStateChanged} recorded about {@code projectId}, in order: named by the
+   * project's slug since qits-2952, so an id is matched by its slug too.
+   */
   public synchronized List<NamedAgentStateChanged> of(String projectId) {
     return published.stream()
         .filter(NamedAgentStateChanged.class::isInstance)
         .map(NamedAgentStateChanged.class::cast)
-        .filter(event -> event.projectId().equals(projectId))
+        .filter(
+            event ->
+                projectId.equals(event.projectId())
+                    || slugs.orId(projectId).equals(event.projectId()))
         .toList();
   }
 

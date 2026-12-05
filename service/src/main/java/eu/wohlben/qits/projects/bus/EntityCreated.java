@@ -12,8 +12,8 @@ import java.util.UUID;
  * <p>Published once per create, after the commit — what lets a reader keyed on a project's open
  * issues (the landing app's desk badge) re-read when a new one appears, where until now only a move
  * said anything. Ids are strings and the archetype is its declared word, for {@link
- * EntityTransitioned}'s reason; {@code projectId} is the project's id, as on every other work-item
- * event here. {@code createdAt} is the record's {@link #occurredAt}, named for the fact so {@code
+ * EntityTransitioned}'s reason; {@code projectId} names the project by its slug, as on every other
+ * work-item event here (qits-2952), and by its id only when the slug could not be read. {@code createdAt} is the record's {@link #occurredAt}, named for the fact so {@code
  * CanonicalJson}'s mix-in does not drop it. Registered in {@link EventWireReflection}.
  *
  * @param entityId the item

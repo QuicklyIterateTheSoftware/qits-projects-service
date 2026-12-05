@@ -23,9 +23,11 @@ public class NamedAgentStateEventAnnouncer implements NamedAgentStateAnnouncer {
 
   @Inject QitsEventBus bus;
 
+  @Inject ProjectSlugs slugs;
+
   @Override
   public void onNamedAgentStateChanged(NamedAgentStateChange change) {
-    publish(event(change));
+    publish(event(change, slugs));
   }
 
   protected void publish(QitsEvent event) {
@@ -34,10 +36,15 @@ public class NamedAgentStateEventAnnouncer implements NamedAgentStateAnnouncer {
 
   /** The wire event of {@code change}. */
   static NamedAgentStateChanged event(NamedAgentStateChange change) {
+    return event(change, ProjectSlugs.NONE);
+  }
+
+  /** The event with {@code projectId} as the project's slug (qits-2952), where it can be read. */
+  static NamedAgentStateChanged event(NamedAgentStateChange change, ProjectSlugs slugs) {
     Instant at = change.changedAt() == null ? Instant.now() : change.changedAt();
     return new NamedAgentStateChanged(
         null,
-        change.projectId(),
+        slugs.orId(change.projectId()),
         change.agentName(),
         change.state(),
         change.commandId(),

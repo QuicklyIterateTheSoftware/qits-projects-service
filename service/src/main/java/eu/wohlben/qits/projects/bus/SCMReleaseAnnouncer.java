@@ -35,6 +35,8 @@ public class SCMReleaseAnnouncer implements ReleaseAnnouncer {
 
   @Inject QitsEventBus bus;
 
+  @Inject ProjectSlugs slugs;
+
   @Override
   public void onReleased(
       String projectId,
@@ -80,7 +82,7 @@ public class SCMReleaseAnnouncer implements ReleaseAnnouncer {
       boolean deployHold) {
     bus.publish(
         new SCMRelease(
-            projectId,
+            slugs.orId(projectId),
             repoId,
             repoName,
             branch,

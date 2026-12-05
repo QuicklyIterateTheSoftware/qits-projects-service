@@ -22,16 +22,23 @@ public class BranchDeliveryChangedAnnouncer implements BranchDeliveryAnnouncer {
 
   @Inject QitsEventBus bus;
 
+  @Inject ProjectSlugs slugs;
+
   @Override
   public void onStep(BranchDeliveryStep step) {
-    bus.publish(event(step));
+    bus.publish(event(step, slugs));
   }
 
   /** The event for one step — package-visible so the contract test reads the real mapping. */
   static BranchDeliveryChanged event(BranchDeliveryStep step) {
+    return event(step, ProjectSlugs.NONE);
+  }
+
+  /** The event with {@code projectId} as the project's slug (qits-2952), where it can be read. */
+  static BranchDeliveryChanged event(BranchDeliveryStep step, ProjectSlugs slugs) {
     return new BranchDeliveryChanged(
         null,
-        step.projectId(),
+        slugs.orId(step.projectId()),
         step.repoId(),
         step.repository(),
         step.branch(),

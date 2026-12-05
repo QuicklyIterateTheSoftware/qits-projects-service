@@ -105,6 +105,13 @@ public record EntityTransitioned(UUID eventId, List<Entity> entities, Instant tr
           changedBy, number, null, null, null);
     }
 
+    /** This entry with {@code projectId} named otherwise: the project's slug (qits-2952). */
+    public Entity withProjectId(String projectId) {
+      return new Entity(
+          entityId, projectId, archetype, parentId, position, slug, title, status, statusBefore,
+          changedBy, number, qualifiedId, parentQualifiedId, changedByName);
+    }
+
     /** This entry with its readable twins (qits-2952). */
     public Entity withTwins(String qualifiedId, String parentQualifiedId, String changedByName) {
       return new Entity(

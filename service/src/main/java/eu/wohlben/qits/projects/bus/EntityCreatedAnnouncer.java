@@ -33,6 +33,8 @@ public class EntityCreatedAnnouncer implements CreationAnnouncer {
 
   @Inject UserNames names;
 
+  @Inject ProjectSlugs slugs;
+
   @Inject Instance<EntityQualifier> qualifier;
 
   @Override
@@ -41,7 +43,14 @@ public class EntityCreatedAnnouncer implements CreationAnnouncer {
       return;
     }
     try {
-      publish(event(entity, rootEntityId, changedBy, qualifiedId(entity), names.orNull(changedBy)));
+      publish(
+          event(
+              entity,
+              rootEntityId,
+              changedBy,
+              qualifiedId(entity),
+              names.orNull(changedBy),
+              slugs));
     } catch (RuntimeException e) {
       LOG.warnf(e, "Could not announce the creation of %s %s", entity.archetype, entity.id);
     }
@@ -74,11 +83,22 @@ public class EntityCreatedAnnouncer implements CreationAnnouncer {
       String changedBy,
       String qualifiedId,
       String changedByName) {
+    return event(entity, rootEntityId, changedBy, qualifiedId, changedByName, ProjectSlugs.NONE);
+  }
+
+  /** The event with {@code projectId} as the project's slug (qits-2952), where it can be read. */
+  static EntityCreated event(
+      WorkEntity entity,
+      String rootEntityId,
+      String changedBy,
+      String qualifiedId,
+      String changedByName,
+      ProjectSlugs slugs) {
     return new EntityCreated(
         null,
         entity.id,
         rootEntityId == null ? entity.id : rootEntityId,
-        entity.projectId,
+        slugs.orId(entity.projectId),
         entity.archetype == null ? null : entity.archetype.name(),
         entity.number,
         qualifiedId,
