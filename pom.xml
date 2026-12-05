@@ -244,14 +244,14 @@
              scope at the declaration site; a pin in <properties> like every other qits jar, so
              qits-maintenance bumps it when the consumer releases a changed pact (its PomParser
              reads pins regardless of scope). -->
-        <qits.workspaces-service-pacts-qits-projects-service.version>2026.1204.11925</qits.workspaces-service-pacts-qits-projects-service.version>
+        <qits.workspaces-service-pacts-qits-projects-service.version>2026.1205.101144</qits.workspaces-service-pacts-qits-projects-service.version>
         <qits.landing-app-pacts-qits-projects-service.version>2026.1205.75507</qits.landing-app-pacts-qits-projects-service.version>
         <qits.projects-frontend-pacts-qits-projects-service.version>2026.1202.223258</qits.projects-frontend-pacts-qits-projects-service.version>
         <qits.platform-access-monorepo-pacts-qits-projects-service.version>2026.1205.1939</qits.platform-access-monorepo-pacts-qits-projects-service.version>
         <qits.maintenance-service-pacts-qits-projects-service.version>2026.1111.173803</qits.maintenance-service-pacts-qits-projects-service.version>
         <qits.artifacts-service-pacts-qits-projects-service.version>2026.1018.153037</qits.artifacts-service-pacts-qits-projects-service.version>
         <qits.bootstrap-cli-pacts-qits-projects-service.version>2026.1103.103841</qits.bootstrap-cli-pacts-qits-projects-service.version>
-        <qits.ci-service-pacts-qits-projects-service.version>2026.1125.45201</qits.ci-service-pacts-qits-projects-service.version>
+        <qits.ci-service-pacts-qits-projects-service.version>2026.1205.90209</qits.ci-service-pacts-qits-projects-service.version>
         <qits.orchestrator-service-pacts-qits-projects-service.version>2026.1018.172917</qits.orchestrator-service-pacts-qits-projects-service.version>
         <qits.agents-service-pacts-qits-projects-service.version>2026.1123.194720</qits.agents-service-pacts-qits-projects-service.version>
         <qits.agents-daemon-pacts-qits-projects-service.version>2026.1124.114205</qits.agents-daemon-pacts-qits-projects-service.version>
