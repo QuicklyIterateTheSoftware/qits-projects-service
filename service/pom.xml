@@ -87,15 +87,6 @@
             <artifactId>qits-eventstream</artifactId>
         </dependency>
         <dependency>
-            <!-- The git host's event vocabulary: the four SCM records bus/ScmBackupTriggerListener
-                 subscribes to. Declared explicitly rather than taken transitively through the bus,
-                 because this module uses the classes by name (the signature set and the reflection
-                 registration both spell them) and a compile-time use belongs in the pom that makes
-                 it. -->
-            <groupId>${project.groupId}</groupId>
-            <artifactId>qits-githost-events</artifactId>
-        </dependency>
-        <dependency>
             <!-- The orchestrator's client jar: how this service starts, stops and lists project
                  agent containers now that it holds no docker socket. A client rather than a
                  vocabulary, so "Adding a dependency on another context" in CLAUDE.md has to be read

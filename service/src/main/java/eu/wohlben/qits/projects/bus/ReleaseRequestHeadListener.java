@@ -4,8 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.wohlben.qits.eventstream.QitsDurableEventListener;
 import eu.wohlben.qits.eventstream.control.EventFrame;
-import eu.wohlben.qits.githost.events.SCMDeleteBranch;
-import eu.wohlben.qits.githost.events.SCMPublishCommit;
 import eu.wohlben.qits.projects.control.ReleaseRequests;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -73,7 +71,7 @@ public class ReleaseRequestHeadListener implements QitsDurableEventListener {
   @Override
   public Set<String> signatures() {
     return Set.of(
-        SCMPublishCommit.class.getSimpleName(), SCMDeleteBranch.class.getSimpleName());
+        GitHostEvents.SCM_PUBLISH_COMMIT, GitHostEvents.SCM_DELETE_BRANCH);
   }
 
   @Override
@@ -89,7 +87,7 @@ public class ReleaseRequestHeadListener implements QitsDurableEventListener {
     }
     String repoId = payload.path("repoId").asText(null);
     String branch = payload.path("branch").asText(null);
-    if (SCMDeleteBranch.class.getSimpleName().equals(frame.name())) {
+    if (GitHostEvents.SCM_DELETE_BRANCH.equals(frame.name())) {
       if (isBlank(repoId) || isBlank(branch)) {
         LOG.warnf(
             "%s %s names no (repoId, branch); no request can drop a source on it",

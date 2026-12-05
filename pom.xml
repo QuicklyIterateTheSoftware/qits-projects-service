@@ -364,11 +364,6 @@
             </dependency>
             <dependency>
                 <groupId>${project.groupId}</groupId>
-                <artifactId>qits-githost-events</artifactId>
-                <version>${qits.githost-events.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>${project.groupId}</groupId>
                 <artifactId>qits-containers-client</artifactId>
                 <version>${qits.containers-client.version}</version>
             </dependency>
@@ -746,7 +741,7 @@
     </dependencyManagement>
 
     <repositories>
-        <!-- The platform's own Maven repository, where qits-eventstream and qits-githost-events are
+        <!-- The platform's own Maven repository, where qits-eventstream and the other qits libraries are
              published. The id is what a locally cached copy is recorded under, so it has to stay
              `qits-maven` or an offline build refuses an artifact it already has. -->
         <repository>

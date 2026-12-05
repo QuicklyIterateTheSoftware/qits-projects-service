@@ -3,10 +3,7 @@ package eu.wohlben.qits.projects.bus;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import eu.wohlben.qits.eventstream.control.CanonicalJson;
-import eu.wohlben.qits.eventstream.control.EventEnvelope;
 import eu.wohlben.qits.eventstream.control.EventFrame;
-import eu.wohlben.qits.githost.events.SCMPublishCommit;
 import eu.wohlben.qits.projects.entity.Project;
 import eu.wohlben.qits.projects.entity.ReleasedTagPendingMerge;
 import eu.wohlben.qits.projects.entity.Repository;
@@ -106,12 +103,8 @@ class ReleaseRequestHeadListenerTest {
                 ReleasedTagPendingMerge.<ReleasedTagPendingMerge>findById(rowId).mergedAt);
   }
 
-  /**
-   * Built by decoding wire JSON that omits the retired boolean flag — see {@code
-   * ScmPushFrames.commit} in qits-ci-service for the identical argument — so this fixture stays
-   * correct whether the pinned githost-events jar still carries that component or has dropped it.
-   */
-  private SCMPublishCommit commit(String branch, String sha) {
+  /** A push of {@code sha} to {@code branch}, with every field the git host sends. */
+  private EventFrame commit(String branch, String sha) {
     Instant now = Instant.now();
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("repoId", repoId);
@@ -128,19 +121,11 @@ class ReleaseRequestHeadListenerTest {
     fields.put("committedAt", now);
     fields.put("message", "a hand push");
     fields.put("receivedAt", now);
-    return CanonicalJson.payloadTo(CanonicalJson.canonicalize(fields), SCMPublishCommit.class);
+    return GitHostFrames.frame(GitHostEvents.SCM_PUBLISH_COMMIT, now, fields);
   }
 
-  /** The event as it really arrives: canonicalized into an envelope, then read back as a frame. */
-  private static EventFrame frameOf(SCMPublishCommit event) {
-    EventEnvelope envelope = EventEnvelope.of(event);
-    return new EventFrame(
-        UUID.randomUUID().toString(),
-        envelope.name(),
-        envelope.occurredAt(),
-        envelope.payload(),
-        null,
-        envelope.parentId(),
-        null);
+  /** The frame as it arrives; the commit is built as a frame already. */
+  private static EventFrame frameOf(EventFrame frame) {
+    return frame;
   }
 }

@@ -2,10 +2,6 @@ package eu.wohlben.qits.projects.bus;
 
 import eu.wohlben.qits.eventstream.control.EventEnvelope;
 import eu.wohlben.qits.eventstream.control.EventFrame;
-import eu.wohlben.qits.githost.events.SCMDeleteBranch;
-import eu.wohlben.qits.githost.events.SCMDeleteTag;
-import eu.wohlben.qits.githost.events.SCMPublishCommit;
-import eu.wohlben.qits.githost.events.SCMPublishTag;
 import eu.wohlben.qits.projects.desktriggers.CapacityOpenedSource;
 import eu.wohlben.qits.projects.desktriggers.TargetOomKilledSource;
 import eu.wohlben.qits.projects.desktriggers.WaitBrokenSource;
@@ -35,11 +31,11 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
  * behaviour.
  *
  * <p><b>Why these types.</b> {@link EventFrame} is what arrives on {@code /events/stream} and what
- * the catch-up sweep reads out of the log; {@link EventEnvelope} is the PUT body. The four SCM
- * records are what {@link ScmBackupTriggerListener} subscribes to. That listener reads its one field
- * with {@code readTree} rather than binding, so it would survive without them — but the registration
- * is about the <em>types on the wire</em>, not about this consumer's technique, and the technique is
- * free to change.
+ * the catch-up sweep reads out of the log; {@link EventEnvelope} is the PUT body. The git host's four
+ * push events are not here: {@link ScmBackupTriggerListener} and {@link ReleaseRequestHeadListener}
+ * read them with {@code readTree} and bind no type, and this service has no record of them
+ * (qits-3177 dropped the git host's vocabulary jar). A listener that starts to BIND one declares a
+ * local record and registers it here.
  *
  * <p>{@link RepositoryRenamed} is the seventh, and the first one this service <em>publishes</em>.
  * The envelope was already here for the day something did; the payload record is what turns "an
@@ -146,10 +142,6 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
  */
 @RegisterForReflection(
     targets = {
-      SCMPublishCommit.class,
-      SCMPublishTag.class,
-      SCMDeleteBranch.class,
-      SCMDeleteTag.class,
       RepositoryRenamed.class,
       ReleaseRequestChanged.class,
       ReleaseRequestStateChanged.class,

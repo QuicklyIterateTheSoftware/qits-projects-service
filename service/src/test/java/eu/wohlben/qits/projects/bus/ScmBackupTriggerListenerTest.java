@@ -3,14 +3,7 @@ package eu.wohlben.qits.projects.bus;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import eu.wohlben.qits.eventstream.control.CanonicalJson;
-import eu.wohlben.qits.eventstream.control.EventEnvelope;
 import eu.wohlben.qits.eventstream.control.EventFrame;
-import eu.wohlben.qits.githost.events.SCMDeleteBranch;
-import eu.wohlben.qits.githost.events.SCMDeleteTag;
-import eu.wohlben.qits.githost.events.SCMPublishCommit;
-import eu.wohlben.qits.githost.events.SCMPublishTag;
-import eu.wohlben.qits.eventstream.QitsEvent;
 import eu.wohlben.qits.projects.control.BackupPushService;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -67,7 +60,7 @@ class ScmBackupTriggerListenerTest {
 
   @Test
   void aCommitOnABranchOwesTheRepositoryABackup() {
-    listener.onFrame(frameOf(commit("some-repository", "main")));
+    listener.onFrame(frameOf(GitHostEvents.SCM_PUBLISH_COMMIT, commit("some-repository", "main")));
 
     assertEquals(List.of("some-repository"), backups.pushed);
   }
@@ -81,10 +74,21 @@ class ScmBackupTriggerListenerTest {
   void tagsAndDeletionsOweABackupToo() {
     listener.onFrame(
         frameOf(
-            new SCMPublishTag(
-                "tagged-repo", null, null, "v1.2.3", "aaa", "bbb", "qits", "qits@local", "release", true, now())));
-    listener.onFrame(frameOf(new SCMDeleteBranch("pruned-repo", null, null, "gone", "ccc", now())));
-    listener.onFrame(frameOf(new SCMDeleteTag("untagged-repo", null, null, "v0.9", "ddd", now())));
+            GitHostEvents.SCM_PUBLISH_TAG,
+            GitHostFrames.fields(
+                "repoId", "tagged-repo", "tagName", "v1.2.3", "sha", "aaa", "targetSha", "bbb",
+                "taggerName", "qits", "taggerEmail", "qits@local", "message", "release",
+                "annotated", true, "receivedAt", now())));
+    listener.onFrame(
+        frameOf(
+            GitHostEvents.SCM_DELETE_BRANCH,
+            GitHostFrames.fields(
+                "repoId", "pruned-repo", "branch", "gone", "sha", "ccc", "receivedAt", now())));
+    listener.onFrame(
+        frameOf(
+            GitHostEvents.SCM_DELETE_TAG,
+            GitHostFrames.fields(
+                "repoId", "untagged-repo", "tagName", "v0.9", "sha", "ddd", "receivedAt", now())));
 
     assertEquals(List.of("tagged-repo", "pruned-repo", "untagged-repo"), backups.pushed);
   }
@@ -111,14 +115,8 @@ class ScmBackupTriggerListenerTest {
     return Instant.parse("2026-08-10T17:04:05Z");
   }
 
-  /**
-   * Built by decoding wire JSON that simply omits the one boolean flag the git host has retired,
-   * through {@link CanonicalJson#payloadTo} — the same lenient mapper a real consumer reads a bus
-   * payload with: {@code FAIL_ON_UNKNOWN_PROPERTIES} is off, so this fixture compiles and runs
-   * against both the still-pinned githost-events jar (which still declares that component, bound
-   * here to its default) and whatever version drops it.
-   */
-  private static SCMPublishCommit commit(String repoId, String branch) {
+  /** A push to a branch, with every field the git host sends. */
+  private static Map<String, Object> commit(String repoId, String branch) {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("repoId", repoId);
     fields.put("branch", branch);
@@ -131,19 +129,12 @@ class ScmBackupTriggerListenerTest {
     fields.put("committedAt", now());
     fields.put("message", "a commit");
     fields.put("receivedAt", now());
-    return CanonicalJson.payloadTo(CanonicalJson.canonicalize(fields), SCMPublishCommit.class);
+    return fields;
   }
 
-  /** The event as it really arrives: canonicalized into an envelope, then read back as a frame. */
-  private static EventFrame frameOf(QitsEvent event) {
-    EventEnvelope envelope = EventEnvelope.of(event);
-    return new EventFrame(
-        UUID.randomUUID().toString(),
-        envelope.name(),
-        envelope.occurredAt(),
-        envelope.payload(),
-        null,
-        envelope.parentId(), null);
+  /** The event as it really arrives: canonicalized, then read as a frame. */
+  private static EventFrame frameOf(String name, Map<String, Object> fields) {
+    return GitHostFrames.frame(name, now(), fields);
   }
 
   private static final class RecordingBackups extends BackupPushService {

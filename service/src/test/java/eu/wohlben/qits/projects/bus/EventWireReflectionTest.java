@@ -9,10 +9,6 @@ import eu.wohlben.qits.eventstream.QitsDurableEventListener;
 import eu.wohlben.qits.eventstream.QitsRawEventListener;
 import eu.wohlben.qits.eventstream.control.EventEnvelope;
 import eu.wohlben.qits.eventstream.control.EventFrame;
-import eu.wohlben.qits.githost.events.SCMDeleteBranch;
-import eu.wohlben.qits.githost.events.SCMDeleteTag;
-import eu.wohlben.qits.githost.events.SCMPublishCommit;
-import eu.wohlben.qits.githost.events.SCMPublishTag;
 import eu.wohlben.qits.projects.desktriggers.WaitClosedSource;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.quarkus.test.junit.QuarkusTest;
@@ -121,10 +117,6 @@ public class EventWireReflectionTest {
     assertNotNull(registration, "the annotation IS the class; without it this file is a no-op");
     assertEquals(
         Set.of(
-            SCMPublishCommit.class,
-            SCMPublishTag.class,
-            SCMDeleteBranch.class,
-            SCMDeleteTag.class,
             RepositoryRenamed.class,
             ReleaseRequestChanged.class,
             ReleaseRequestStateChanged.class,
@@ -163,7 +155,7 @@ public class EventWireReflectionTest {
             EventEnvelope.class,
             EventFrame.class),
         Set.of(registration.targets()),
-        "the four SCM records and the five bound consumption payloads in, RepositoryRenamed,"
+        "the five bound consumption payloads in, RepositoryRenamed,"
             + " ReleaseRequestChanged, ReleaseRequestStateChanged, BranchDeliveryChanged, ReleaseRequestSourceMoved, SCMRelease, the three project lifecycle events and the"
             + " transition's payload PAIR, EntityCommented, EntityAssigned, EntityBlockChanged, EntityCreated, WorkNeedMet, the four idea events, PitchChanged, NamedAgentStateChanged and RefinementRoomChanged out, the PUT body, the frame — one more wire type"
             + " means a line here, and a nested payload record means two");
@@ -828,6 +820,19 @@ public class EventWireReflectionTest {
               eu.wohlben.qits.projects.desktriggers.WaitBrokenSource.AgentWaitClosedPayload
                   .class));
 
+  /**
+   * Signatures a listener only WALKS with {@code readTree} and binds to no type: the git host's
+   * four push events (qits-3177 dropped the git host's vocabulary jar). Nothing reflects on them,
+   * so nothing is registered for them. A listener that starts to bind one moves it to {@link
+   * #BOUND_BY_LOCAL_RECORD}.
+   */
+  private static final Set<String> WALKED_NOT_BOUND =
+      Set.of(
+          GitHostEvents.SCM_PUBLISH_COMMIT,
+          GitHostEvents.SCM_PUBLISH_TAG,
+          GitHostEvents.SCM_DELETE_BRANCH,
+          GitHostEvents.SCM_DELETE_TAG);
+
   @Test
   public void everyDurableListenersSignatureNamesARegisteredType() {
     Set<Class<?>> targets =
@@ -835,7 +840,7 @@ public class EventWireReflectionTest {
     Set<String> registered = targets.stream().map(Class::getSimpleName).collect(Collectors.toSet());
     for (QitsDurableEventListener listener : listeners) {
       for (String signature : listener.signatures()) {
-        if (QitsRawEventListener.ALL.equals(signature)) {
+        if (QitsRawEventListener.ALL.equals(signature) || WALKED_NOT_BOUND.contains(signature)) {
           continue;
         }
         Class<?> localRecord = BOUND_BY_LOCAL_RECORD.get(signature);
