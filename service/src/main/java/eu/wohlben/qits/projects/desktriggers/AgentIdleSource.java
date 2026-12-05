@@ -60,11 +60,16 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  *
  * <p><b>An agent stuck coming up</b> (qits-3096): one whose {@code phase} is QUEUED, PROVISIONING
  * or STARTING has no turn at all, so it is never idle; once that phase has stood for {@link
- * #STUCK_THRESHOLD} from its {@code phaseSince} (clamped like a stretch) it is a line of this
+ * #STUCK_THRESHOLD} from {@link #stuckSince} (clamped like a stretch) it is a line of this
  * source too, under its own heading, labelled {@code PROVISIONING for 54h 2m since <instant>;
  * <title>; <STATUS>}, keyed {@link #stuckKey} by (agent, phase, {@code phaseSince}, raise) and
  * raised again on the same cadence. A new phase or a new {@code phaseSince} ends it. Such an agent
- * is left out of the idle reading.
+ * is left out of the idle reading. {@link #stuckSince} is the later of {@code phaseSince} and
+ * {@code lastActivityAt} (qits-3096): qits-workspaces reports PROVISIONING with {@code phaseSince}
+ * pinned at placement whenever its daemon's control socket is momentarily unreachable, so an agent
+ * that has reported activity since it was placed has come up and a phase reading taken during that
+ * blip is not "stuck coming up". A daemon genuinely gone for hours is still reported, counted from
+ * the agent's last activity rather than from its placement.
  *
  * <p><b>Measured from the desk's arrival</b>, {@link RequestStalledSource}'s rule: threshold and
  * {@link #MAX_AGE} count from the later of {@code lastActivityAt} and {@code
@@ -159,8 +164,8 @@ public class AgentIdleSource implements DeskTriggerSource {
     List<ActiveAgent> stuck =
         listed.get().stream()
             .filter(agent -> agent.workId() != null && comingUp(agent))
-            .filter(agent -> agent.phaseSince() != null)
-            .filter(agent -> !agent.phaseSince().plus(STUCK_THRESHOLD).isAfter(now))
+            .filter(agent -> stuckSince(agent) != null)
+            .filter(agent -> !stuckSince(agent).plus(STUCK_THRESHOLD).isAfter(now))
             .toList();
     if (quiet.isEmpty() && stuck.isEmpty()) {
       return List.of();
@@ -249,14 +254,14 @@ public class AgentIdleSource implements DeskTriggerSource {
 
   /** The agent still stands in the phase, since the instant, the line's key was made from. */
   private boolean stuckHolds(ActiveAgent agent, DeskTriggerEventRow line, Instant now) {
-    if (!comingUp(agent) || agent.phaseSince() == null) {
+    if (!comingUp(agent) || stuckSince(agent) == null) {
       return false;
     }
     long upTo =
         Math.max(
-            0, DeskTriggerRaises.ordinal(agent.phaseSince().plus(STUCK_THRESHOLD), now, every));
+            0, DeskTriggerRaises.ordinal(stuckSince(agent).plus(STUCK_THRESHOLD), now, every));
     for (long n = 0; n <= upTo; n++) {
-      if (stuckKey(agent.agentId(), agent.phase(), agent.phaseSince(), n).equals(line.eventId())) {
+      if (stuckKey(agent.agentId(), agent.phase(), stuckSince(agent), n).equals(line.eventId())) {
         return true;
       }
     }
@@ -356,7 +361,8 @@ public class AgentIdleSource implements DeskTriggerSource {
 
   /** An agent stuck coming up, at its current raise; null before it is due, or once told. */
   private DeskTrigger stuck(ActiveAgent agent, Item item, Project project, Instant now) {
-    Instant since = later(agent.phaseSince(), project.deliveryEnabledAt);
+    Instant stuckSince = stuckSince(agent);
+    Instant since = later(stuckSince, project.deliveryEnabledAt);
     if (since.plus(STUCK_THRESHOLD).isAfter(now) || !since.plus(MAX_AGE).isAfter(now)) {
       return null;
     }
@@ -364,7 +370,7 @@ public class AgentIdleSource implements DeskTriggerSource {
         stuckKey(
             agent.agentId(),
             agent.phase(),
-            agent.phaseSince(),
+            stuckSince,
             DeskTriggerRaises.ordinal(since.plus(STUCK_THRESHOLD), now, every));
     if (DeskTriggerEvent.count("source = ?1 and eventId = ?2", ID, key) > 0) {
       return null;
@@ -373,9 +379,9 @@ public class AgentIdleSource implements DeskTriggerSource {
         new StringBuilder()
             .append(agent.phase())
             .append(" for ")
-            .append(RequestStalledSource.human(Duration.between(agent.phaseSince(), now)))
+            .append(RequestStalledSource.human(Duration.between(stuckSince, now)))
             .append(" since ")
-            .append(MINUTES.format(agent.phaseSince()));
+            .append(MINUTES.format(stuckSince));
     if (item.title() != null && !item.title().isBlank()) {
       label.append("; ").append(item.title().strip());
     }
@@ -471,5 +477,20 @@ public class AgentIdleSource implements DeskTriggerSource {
   /** The later of a stretch's start and the clamp; the start when the clamp is null. */
   private static Instant later(Instant start, Instant clamp) {
     return clamp != null && clamp.isAfter(start) ? clamp : start;
+  }
+
+  /**
+   * The instant a "stuck coming up" stretch is measured from (qits-3096): the later of {@code
+   * phaseSince} and {@code lastActivityAt}, {@code lastActivityAt} null meaning {@code phaseSince}
+   * alone, and {@code phaseSince} null meaning no stretch at all. qits-workspaces reports
+   * PROVISIONING with {@code phaseSince} pinned at placement whenever its daemon's control socket
+   * is momentarily unreachable, so an agent that has reported activity since placement has come up
+   * and must not read "stuck" off a stale {@code phaseSince}.
+   */
+  static Instant stuckSince(ActiveAgent agent) {
+    if (agent.phaseSince() == null) {
+      return null;
+    }
+    return later(agent.phaseSince(), agent.lastActivityAt());
   }
 }

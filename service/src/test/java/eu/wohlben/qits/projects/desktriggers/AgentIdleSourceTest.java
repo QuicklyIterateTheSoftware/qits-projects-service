@@ -196,6 +196,67 @@ class AgentIdleSourceTest {
     assertTrue(lines.stream().allMatch(l -> l.droppedReason == null), lines.toString());
   }
 
+  /**
+   * qits-3096: qits-workspaces reports PROVISIONING with {@code phaseSince} pinned at placement
+   * whenever its daemon's control socket is momentarily unreachable, so a working agent placed
+   * hours ago must not read as stuck coming up off that stale {@code phaseSince} alone — recent
+   * activity means it came up.
+   */
+  @Test
+  void aDaemonBlipDoesNotMakeAWorkingAgentStuckComingUp() {
+    String projectId = project(true);
+    WorkEntity item = ticket(projectId, "Working despite the blip");
+    String agentId = "agent-" + item.id;
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    agents.stage(
+        new ActiveAgent(
+            agentId,
+            item.id,
+            null,
+            null,
+            "BUSY",
+            now.minus(Duration.ofMinutes(1)),
+            List.of(),
+            "PROVISIONING",
+            now.minus(Duration.ofHours(3))));
+
+    sweep.sweep(now);
+
+    assertTrue(
+        DeskTriggerFixtures.eventsOf(projectId).isEmpty(),
+        "activity a minute ago means it came up, whatever phaseSince says");
+  }
+
+  /**
+   * qits-3096: a daemon genuinely gone for hours is still reported, counted from the agent's last
+   * activity rather than from its placement — a stale {@code phaseSince} never hides a real stuck
+   * agent.
+   */
+  @Test
+  void aStuckAgentIsToldFromItsLastActivityNotItsPlacement() {
+    String projectId = project(true);
+    WorkEntity item = ticket(projectId, "Really stuck");
+    String agentId = "agent-" + item.id;
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    agents.stage(
+        new ActiveAgent(
+            agentId,
+            item.id,
+            null,
+            null,
+            null,
+            now.minus(Duration.ofMinutes(90)),
+            List.of(),
+            "PROVISIONING",
+            now.minus(Duration.ofHours(5))));
+
+    sweep.sweep(now);
+
+    List<DeskTriggerEvent> lines = DeskTriggerFixtures.eventsOf(projectId);
+    assertEquals(1, lines.size(), lines.toString());
+    assertTrue(lines.get(0).label.startsWith("PROVISIONING for 1h 30m"), lines.get(0).label);
+  }
+
   /** qits-3096: an agent that came up is not told again, and its open line is resolved. */
   @Test
   void anAgentThatCameUpIsNotToldAgain() {
