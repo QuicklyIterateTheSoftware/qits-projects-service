@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.wohlben.qits.entities.api.WorkRequests;
 import eu.wohlben.qits.projects.contracts.ContractBearers;
-import eu.wohlben.qits.projects.contracts.ProviderStates;
 import eu.wohlben.qits.projects.control.WorkspaceAgentDispatch;
 import eu.wohlben.qits.projects.testsupport.RecordingWorkspaceAgentDispatch;
 import io.quarkus.test.junit.QuarkusTest;
@@ -46,8 +45,6 @@ import org.junit.jupiter.api.Test;
 public class DispatchedWorkspacesReadTest {
 
   @Inject RecordingWorkspaceAgentDispatch dispatch;
-
-  @Inject ProviderStates states;
 
   @BeforeEach
   void resetThePort() {
@@ -356,39 +353,5 @@ public class DispatchedWorkspacesReadTest {
         .then()
         .statusCode(200)
         .body("entities", hasSize(1));
-  }
-
-  /**
-   * The provider state a consumer's pact of this door names ({@link
-   * ProviderStates#A_PROJECT_WHOSE_WORK_HAS_WORKSPACES}) serves what its javadoc promises: two
-   * entries, the ticket's two agents and the epic's one, and the idle ticket left out. Its script is
-   * gone again after {@link ProviderStates#cleanUp()}.
-   */
-  @Test
-  public void theProviderStateForThisDoorServesTwoKeysAndLeavesTheIdleRowOut() {
-    Map<String, String> params;
-    try {
-      params = states.params(ProviderStates.A_PROJECT_WHOSE_WORK_HAS_WORKSPACES);
-      asAdmin()
-          .when()
-          .get("/projects/api/projects/" + params.get("projectId") + "/work/workspaces")
-          .then()
-          .statusCode(200)
-          .body("workspaces", hasSize(2))
-          .body(entry(params.get("ticketId")) + ".workspaces", hasSize(2))
-          .body(entry(params.get("ticketId")) + ".workspaces[0].status", equalTo("ACTIVE"))
-          .body(entry(params.get("ticketId")) + ".workspaces[1].status", equalTo("OBSOLETE"))
-          .body(entry(params.get("epicId")) + ".workspaces", hasSize(1))
-          .body(entry(params.get("epicId")) + ".workspaces[0].agentId", equalTo("agent-42"))
-          .body(entry(params.get("idleTicketId")), equalTo(null));
-    } finally {
-      states.cleanUp();
-    }
-    asAdmin()
-        .when()
-        .get("/projects/api/projects/" + params.get("projectId") + "/work/workspaces")
-        .then()
-        .statusCode(200)
-        .body("workspaces", hasSize(0));
   }
 }
