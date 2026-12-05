@@ -113,6 +113,7 @@ class FrontDeskSpecsTest {
     expected.put("QITS_DOMAIN", "example.test");
     expected.put("GIT_CONFIG_GLOBAL", "/etc/qits-gitconfig");
     expected.put("QITS_GIT_AUTH_HOST", "githost.qits.example.test");
+    expected.put("QITS_GIT_AUTH_EXTRA_HOSTS", "githost-go.qits.example.test");
     expected.put("QITS_PLATFORM_MCP_URL", "https://mcp.qits.example.test/mcp");
     expected.putAll(identity());
     expected.put("KIMI_CODE_HOME", "/claude-home/.kimi-code");
@@ -241,7 +242,7 @@ class FrontDeskSpecsTest {
   /**
    * The githost toggles at composition (qits-3142; removed with qits-3168): githost-go-agent-reads
    * moves the clone base and the credential helper's host, githost-go-writes moves the push base
-   * alone. Whenever the two bases differ, the helper also answers the other host.
+   * alone. The helper always answers the other host as well (qits-3220).
    */
   @Test
   void theTogglesMoveTheCloneAndThePushBaseApart() {
@@ -252,7 +253,7 @@ class FrontDeskSpecsTest {
     assertEquals("https://" + java + "/git", off.get("QITS_PROJECTS_DAEMON_GIT_BASE"));
     assertEquals("https://" + java + "/git", off.get("QITS_PROJECTS_DAEMON_GIT_PUSH_URL"));
     assertEquals(java, off.get("QITS_GIT_AUTH_HOST"));
-    assertFalse(off.containsKey("QITS_GIT_AUTH_EXTRA_HOSTS"));
+    assertEquals(go, off.get("QITS_GIT_AUTH_EXTRA_HOSTS"));
 
     Map<String, String> reads = env(true, false);
     assertEquals("https://" + go + "/git", reads.get("QITS_PROJECTS_DAEMON_GIT_BASE"));
