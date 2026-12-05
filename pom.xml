@@ -269,10 +269,8 @@
         <pact.version>4.6.21</pact.version>
         <qits.maven.repository.url>https://registry.qits.wohlben.eu/artifacts/maven/maven</qits.maven.repository.url>
 
-        <!-- The container ITs need docker and a built qits/workspace image, which a fresh clone has
-             not got — and the ones here drive a real container. `mvn verify` must be green
-             without them. -->
-        <skipITs>true</skipITs>
+        <!-- Integration tests run in every `mvn verify`: no skipped tests on this platform. -->
+        <skipITs>false</skipITs>
         <!-- Surefire's @{argLine} has no value unless something (jacoco/quarkus) sets it. -->
         <argLine/>
     </properties>
@@ -713,6 +711,12 @@
                     <artifactId>maven-failsafe-plugin</artifactId>
                     <version>${failsafe-plugin.version}</version>
                     <configuration>
+                        <!-- ProjectAgentDaemonPinIT downloads the pinned daemon from the
+                             artifacts origin it cuts out of this address. A forked JVM does not
+                             see pom properties, so pass it. -->
+                        <systemPropertyVariables>
+                            <qits.maven.repository.url>${qits.maven.repository.url}</qits.maven.repository.url>
+                        </systemPropertyVariables>
                         <!-- No background git, as for surefire above. -->
                         <environmentVariables>
                             <GIT_CONFIG_COUNT>3</GIT_CONFIG_COUNT>
