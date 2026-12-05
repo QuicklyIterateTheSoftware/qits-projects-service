@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.wohlben.qits.http.QitsHttpClients;
 import eu.wohlben.qits.projects.control.BackingBranchMerger;
 import eu.wohlben.qits.projects.control.GitHostBearer;
-import eu.wohlben.qits.projects.control.GitHostRouting;
 import io.quarkus.arc.DefaultBean;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -77,8 +76,6 @@ public class HttpBackingBranchMerger implements BackingBranchMerger {
 
   @Inject GitHostBearer bearer;
 
-  @Inject GitHostRouting routing;
-
   @Inject
   public HttpBackingBranchMerger(QitsHttpClients clients) {
     this.client =
@@ -117,12 +114,8 @@ public class HttpBackingBranchMerger implements BackingBranchMerger {
           "No machine bearer is available for qits-githost; the merge door takes qits:system and"
               + " refuses an anonymous caller");
     }
-    // A merge writes a commit: it follows githost-go-writes (qits-3142; removed with qits-3168).
     String address =
-        GitHostRouting.base(routing, GitHostRouting.Stage.WRITES, githostUrl.get())
-            + "/githost/api/repositories/"
-            + encode(repoId)
-            + "/merges";
+        githostUrl.get() + "/githost/api/repositories/" + encode(repoId) + "/merges";
     try {
       Map<String, Object> body = new LinkedHashMap<>();
       body.put("target", target);

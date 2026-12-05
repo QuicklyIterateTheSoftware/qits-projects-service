@@ -105,12 +105,6 @@ class ShippedProdDefaultsTest {
         "https://workspaces.qits.wohlben.eu",
         config.getValue("qits.projects.release-requests.workspaces-url", String.class));
     assertEquals("https://system.qits.wohlben.eu", config.getValue("qits.system.url", String.class));
-    // The githost switch-over (qits-3142; removed with qits-3168).
-    assertEquals(
-        "https://githost-go.qits.wohlben.eu",
-        config.getValue("qits.githost-go.url", String.class));
-    assertEquals(
-        "https://toggles.qits.wohlben.eu", config.getValue("qits.toggles.url", String.class));
     // Read by nothing since front desks (qits-1096) compose every container address from qits.domain.
     assertFalse(config.getOptionalValue("qits.projects.own-host", String.class).isPresent());
     assertFalse(
@@ -200,8 +194,6 @@ class ShippedProdDefaultsTest {
       assertFalse(
           config.getOptionalValues("qits.projects.reserved-slugs", String.class).isPresent(),
           profile);
-      assertFalse(
-          config.getOptionalValue("qits.toggles.url", String.class).isPresent(), profile);
       assertNotEquals(
           "/data/mirrors", config.getValue("qits.projects.data-dir", String.class), profile);
     }

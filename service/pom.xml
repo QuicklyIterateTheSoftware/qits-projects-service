@@ -507,13 +507,6 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <!-- qits-toggles' recorded answers (qits-3142): contracts/consumer/TogglesContract's
-                 consumer pact against the githost toggle reads. Pinned in the root pom. -->
-            <groupId>eu.wohlben.qits</groupId>
-            <artifactId>qits-toggles-golden-masters</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
             <!-- The user-story framework: TokenValidationBootstrapIT is written as a @UserStory,
                  so the packaged-boot proof doubles as documentation — steps, interactions and a
                  sequence diagram emitted under target/userstories/. The story is browserless

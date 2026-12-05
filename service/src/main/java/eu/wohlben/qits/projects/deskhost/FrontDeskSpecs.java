@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import eu.wohlben.qits.projects.agenthost.ContainerProxyPath;
 import eu.wohlben.qits.projects.control.AgentSurfaceConfigurationService;
-import eu.wohlben.qits.projects.control.GitHostRouting;
 import eu.wohlben.qits.projects.control.GitIdentity;
 import eu.wohlben.qits.projects.control.ProjectService;
 import eu.wohlben.qits.projects.entity.FrontDesk;
@@ -25,12 +24,10 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -177,8 +174,6 @@ public class FrontDeskSpecs {
 
   @Inject GitIdentity gitIdentity;
 
-  @Inject GitHostRouting routing;
-
   @Inject AgentSurfaceConfigurationService surfaces;
 
   @Inject ObjectMapper json;
@@ -231,43 +226,7 @@ public class FrontDeskSpecs {
       String daemonApiToken,
       int daemonApiPort,
       int daemonHooksPort,
-      String agentConfigurationPath,
-      boolean gitHostGo,
-      boolean gitHostGoWrites) {
-
-    /** Settings for the Java githost: both toggles off. */
-    public Settings(
-        String domain,
-        String imageRepo,
-        String imageVersion,
-        String timezone,
-        String user,
-        String memory,
-        Long pidsLimit,
-        String cpus,
-        Integer oomScoreAdj,
-        String daemonApiToken,
-        int daemonApiPort,
-        int daemonHooksPort,
-        String agentConfigurationPath) {
-      this(
-          domain,
-          imageRepo,
-          imageVersion,
-          timezone,
-          user,
-          memory,
-          pidsLimit,
-          cpus,
-          oomScoreAdj,
-          daemonApiToken,
-          daemonApiPort,
-          daemonHooksPort,
-          agentConfigurationPath,
-          false,
-          false);
-    }
-  }
+      String agentConfigurationPath) {}
 
   /**
    * A desk's container, as a DESK lease's spec carries it: the image, the environment, the user and
@@ -416,12 +375,7 @@ public class FrontDeskSpecs {
         daemonApiToken,
         daemonApiPort,
         daemonHooksPort,
-        agentConfigurationPath,
-        // githost-go-agent-reads, read when the spec is composed: a desk takes it at its next
-        // creation or roll (qits-3142; removed with qits-3168).
-        routing != null && routing.on(GitHostRouting.Stage.AGENT_READS),
-        // githost-go-writes, read at the same time: the push base (qits-3142; qits-3168).
-        routing != null && routing.on(GitHostRouting.Stage.WRITES));
+        agentConfigurationPath);
   }
 
   /**
@@ -450,13 +404,7 @@ public class FrontDeskSpecs {
     env.put("QITS_PROJECTS_DAEMON_API_BASE_PATH", ContainerProxyPath.base(projectId));
     env.put("QITS_PROJECTS_DAEMON_PROJECT_ID", projectId);
     env.put("QITS_PROJECTS_DAEMON_REPO_NAME", ProjectService.wrapperName(project));
-    // The Go githost while githost-go-agent-reads was on at composition (qits-3142; qits-3168).
-    String gitHost = host(settings.gitHostGo() ? "githost-go" : "githost", d);
-    env.put("QITS_PROJECTS_DAEMON_GIT_BASE", "https://" + gitHost + "/git");
-    // The push base, from githost-go-writes at composition: the daemon sends every push in the
-    // container here, so agent reads move no pushes (qits-3142; removed with qits-3168).
-    String pushHost = host(settings.gitHostGoWrites() ? "githost-go" : "githost", d);
-    env.put("QITS_PROJECTS_DAEMON_GIT_PUSH_URL", "https://" + pushHost + "/git");
+    env.put("QITS_PROJECTS_DAEMON_GIT_BASE", "https://" + host("githost", d) + "/git");
     env.put("QITS_PROJECTS_DAEMON_API_TOKEN", settings.daemonApiToken());
     env.put("QITS_PROJECTS_DAEMON_API_PORT", Integer.toString(settings.daemonApiPort()));
     env.put("QITS_PROJECTS_DAEMON_HOOKS_PORT", Integer.toString(settings.daemonHooksPort()));
@@ -472,20 +420,7 @@ public class FrontDeskSpecs {
     env.put("QITS_TOKEN_SUBJECT", nullToEmpty(row.tokenSubject));
     env.put("QITS_DOMAIN", d);
     env.put("GIT_CONFIG_GLOBAL", "/etc/qits-gitconfig");
-    env.put("QITS_GIT_AUTH_HOST", gitHost);
-    // The credential helper answers one host; it also answers the others this container reaches
-    // (qits-3153). The checkout follows the Go githost, but agents still reach the public githost
-    // address (clone urls); and a push base apart from the clone base needs its host too.
-    Set<String> extraHosts = new LinkedHashSet<>();
-    if (settings.gitHostGo()) {
-      extraHosts.add(host("githost", d));
-    }
-    if (!pushHost.equals(gitHost)) {
-      extraHosts.add(pushHost);
-    }
-    if (!extraHosts.isEmpty()) {
-      env.put("QITS_GIT_AUTH_EXTRA_HOSTS", String.join(",", extraHosts));
-    }
+    env.put("QITS_GIT_AUTH_HOST", host("githost", d));
     env.put("QITS_PLATFORM_MCP_URL", "https://" + host("mcp", d) + "/mcp");
     if (identity != null) {
       identity.forEach(env::put);

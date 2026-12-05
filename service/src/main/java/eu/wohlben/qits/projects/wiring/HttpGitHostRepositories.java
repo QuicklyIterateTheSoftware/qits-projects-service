@@ -32,9 +32,7 @@ import org.jboss.logging.Logger;
  * <p>The url is {@link GitHostAddress#fetchUrl}: the same {@code
  * <qits.githost.url>/git/<repoId>} the mirror's clone, fetch and {@code ls-remote} use,
  * which is exactly the lifecycle route's own address (§2.3 names three verbs on that one path). One
- * port supplies it so the two cannot drift apart in a deployment. The writes ({@code PUT}, {@code
- * DELETE}, names) ask {@link GitHostAddress#writeUrl}, which follows the {@code githost-go-writes}
- * toggle; the read follows {@code githost-go-api-reads} (qits-3142; removed with qits-3168).
+ * port supplies it so the two cannot drift apart in a deployment.
  *
  * <p><b>{@code Map}, never a DTO</b>, for the request body and the parsed response — the same
  * discipline qits-githost's {@code GitHostRoutes} keeps on the wire (§2.3: "Responses are {@code
@@ -90,7 +88,7 @@ public class HttpGitHostRepositories implements GitHostRepositories {
 
   @Override
   public boolean ensure(String repoId, String defaultBranch) {
-    String url = gitHost.writeUrl(repoId);
+    String url = gitHost.fetchUrl(repoId);
     String body;
     try {
       body = objectMapper.writeValueAsString(Map.of("defaultBranch", defaultBranch));
@@ -150,7 +148,7 @@ public class HttpGitHostRepositories implements GitHostRepositories {
 
   @Override
   public boolean delete(String repoId) {
-    String url = gitHost.writeUrl(repoId);
+    String url = gitHost.fetchUrl(repoId);
     HttpResponse<String> response = send(request(url).DELETE().build(), "deleting");
     if (response.statusCode() == 204) {
       return true;
@@ -177,7 +175,7 @@ public class HttpGitHostRepositories implements GitHostRepositories {
   @Override
   public NamesOutcome putNames(
       String repoId, String projectId, String projectSlug, List<String> names, long revision) {
-    String url = gitHost.writeUrl(repoId) + "/names";
+    String url = gitHost.fetchUrl(repoId) + "/names";
     Map<String, Object> request = new LinkedHashMap<>();
     request.put("projectId", projectId);
     request.put("projectSlug", projectSlug);
