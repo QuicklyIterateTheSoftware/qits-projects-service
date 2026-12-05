@@ -328,11 +328,6 @@
         </dependency>
         <dependency>
             <groupId>eu.wohlben.qits</groupId>
-            <artifactId>qits-githost-service-pacts-qits-projects-service</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>eu.wohlben.qits</groupId>
             <artifactId>qits-artifacts-service-pacts-qits-projects-service</artifactId>
             <scope>test</scope>
         </dependency>
