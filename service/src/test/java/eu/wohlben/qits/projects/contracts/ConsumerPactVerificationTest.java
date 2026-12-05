@@ -620,6 +620,11 @@ class ConsumerPactVerificationTest {
     return states.params(ProviderStates.A_RELEASED_RELEASE_REQUEST);
   }
 
+  @State(ProviderStates.A_RELEASED_RELEASE_REQUEST_THAT_PUBLISHED_AN_IMAGE)
+  Map<String, String> aReleasedReleaseRequestThatPublishedAnImage() {
+    return states.params(ProviderStates.A_RELEASED_RELEASE_REQUEST_THAT_PUBLISHED_AN_IMAGE);
+  }
+
   @State(ProviderStates.A_RELEASE_REQUEST_WHOSE_PUBLISH_FAILED)
   Map<String, String> aReleaseRequestWhosePublishFailed() {
     return states.params(ProviderStates.A_RELEASE_REQUEST_WHOSE_PUBLISH_FAILED);

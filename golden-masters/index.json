@@ -5169,6 +5169,133 @@
       ]
     },
     {
+      "name": "a released release request that published an image",
+      "slug": "a-released-release-request-that-published-an-image",
+      "params": {
+        "mergedSha": "cb9776855921387be1951de5bbbf0914aa54b1bf",
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "repositoryId": "00000000-0000-4000-8000-000000000002",
+        "requestId": "00000000-0000-4000-8000-000000000003"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getReleaseRequest",
+          "method": "GET",
+          "path": "/projects/api/repositories/{repositoryId}/release-requests/{requestId}",
+          "status": 200,
+          "file": "a-released-release-request-that-published-an-image/getReleaseRequest.json",
+          "frozen": {
+            "ids": [
+              "$.request.id",
+              "$.request.repoId",
+              "$.request.pipeline.phases[*].runId",
+              "$.request.qualityGates[*].checks[*].runId",
+              "$.request.qualityGates[*].runId"
+            ],
+            "instants": [
+              "$.request.createdAt",
+              "$.request.updatedAt",
+              "$.request.pipeline.phases[*].startedAt",
+              "$.request.pipeline.phases[*].finishedAt"
+            ],
+            "strings": [
+              "$.request.qualityGates[*].detail",
+              "$.request.qualityGates[*].checks[*].name"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getReleaseRequestArtifacts",
+          "method": "GET",
+          "path": "/projects/api/repositories/{repositoryId}/release-requests/{requestId}/artifacts",
+          "status": 200,
+          "file": "a-released-release-request-that-published-an-image/getReleaseRequestArtifacts.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getReleaseRequestChangeDiff",
+          "method": "GET",
+          "path": "/projects/api/repositories/{repositoryId}/release-requests/{requestId}/changes/diff",
+          "query": {
+            "path": "src/invoice.txt"
+          },
+          "status": 200,
+          "file": "a-released-release-request-that-published-an-image/getReleaseRequestChangeDiff.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listCommitBuilds",
+          "method": "GET",
+          "path": "/projects/api/repositories/{repositoryId}/commits/{mergedSha}/builds",
+          "status": 200,
+          "file": "a-released-release-request-that-published-an-image/listCommitBuilds.json",
+          "frozen": {
+            "ids": [
+              "$.builds[*].runId"
+            ],
+            "instants": [
+              "$.builds[*].finishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listReleaseRequestApprovals",
+          "method": "GET",
+          "path": "/projects/api/repositories/{repositoryId}/release-requests/{requestId}/approvals",
+          "status": 200,
+          "file": "a-released-release-request-that-published-an-image/listReleaseRequestApprovals.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listReleaseRequestChanges",
+          "method": "GET",
+          "path": "/projects/api/repositories/{repositoryId}/release-requests/{requestId}/changes",
+          "status": 200,
+          "file": "a-released-release-request-that-published-an-image/listReleaseRequestChanges.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listReleaseRequestCommits",
+          "method": "GET",
+          "path": "/projects/api/repositories/{repositoryId}/release-requests/{requestId}/commits",
+          "status": 200,
+          "file": "a-released-release-request-that-published-an-image/listReleaseRequestCommits.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.commits[*].date"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a released request whose deploy is held for a ticket",
       "slug": "a-released-request-whose-deploy-is-held-for-a-ticket",
       "params": {
