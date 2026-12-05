@@ -794,6 +794,14 @@ merely its only occupant. Six things about it are rules:
   `forRelease(...).get(0)` reader keeps the main-only listing. The consumer row for the new read is
   pending until the pinned qits-deployments golden masters record `a release with a variant
   deployed`; regenerate the pact (`-Dgolden.update=true`) on that bump.
+- **`EntityCreated` says a work item was created (qits-2976).** Payload `{entityId, rootEntityId,
+  projectId, archetype, number, qualifiedId?, title, status?, changedBy, changedByName?,
+  createdAt}`; `createdAt` is the envelope's `occurredAt` and `projectId` the project's id, as on
+  the other work-item events. `WorkEntityService.create` — the one layer every create door shares —
+  tells the `entities` port `control/CreationAnnouncer` after the hold returns, guarded so a failure
+  never fails the create; the adapter is `bus/EntityCreatedAnnouncer` (`@DefaultBean`), the suite
+  records through `RecordingEntityCreatedAnnouncer`. It is what lets the landing app's desk badge
+  re-read a project's open issues when one is filed. A supersede's successor draft is not announced.
 - **`bus/EventWireReflection` is the native-image registration**, and `EventWireReflectionTest`
   guards its completeness against the registered listener beans. Read that class's javadoc before
   adding a wire type; the failure it prevents is invisible to every JVM test by construction.

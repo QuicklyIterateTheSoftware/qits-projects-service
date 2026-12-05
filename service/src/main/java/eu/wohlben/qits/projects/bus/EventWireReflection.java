@@ -127,6 +127,9 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
  * <p>{@link EntityBlockChanged} (qits-2674) is published by {@link EntityBlockAnnouncer}, one
  * line: every field is a flat scalar.
  *
+ * <p>{@link EntityCreated} (qits-2976) is published by {@link EntityCreatedAnnouncer}, one line:
+ * every field is a flat scalar.
+ *
  * <p>{@link RefinementRoomChanged} (qits-3088) is published by {@link RefinementRoomAnnouncer}, one
  * line: every field is a flat scalar.
  *
@@ -162,6 +165,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
       EntityCommented.class,
       EntityAssigned.class,
       EntityBlockChanged.class,
+      EntityCreated.class,
       WorkNeedMet.class,
       IdeaCreated.class,
       IdeaUpdated.class,
