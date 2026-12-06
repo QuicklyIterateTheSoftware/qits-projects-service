@@ -3178,6 +3178,7 @@ belts).
 | `KIMI_CODE_HOME` | `/claude-home/.kimi-code` (`CLAUDE_CONFIG_DIR`, `/claude-home/.claude`, is the DESK slot policy's since qits-1551) |
 | `MAVEN_OPTS` | `-Dmaven.repo.local=/caches/m2` |
 | `npm_config_store_dir` | `/caches/pnpm/store` |
+| `QITS_WORKTREE_COMMANDS` | `false`: the `qits worktree` group refuses in the desk and in every refinement room, which is a session of the desk (qits-2982) |
 
 `QITS_DELIVERY_TOKEN` / `QITS_DELIVERY_TOKEN_SUBJECT` were in this table until qits-1482 and are
 gone on purpose: no session's token is in the environment, which every process under the

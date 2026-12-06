@@ -117,6 +117,12 @@ public class FrontDeskSpecs {
 
   static final String PLATFORM_PROJECT = "qits";
 
+  /**
+   * The {@code qits} CLI's switch for its {@code qits worktree} group (qits-2982): on unless it says
+   * {@code false}. The desk's spec always says {@code false}.
+   */
+  public static final String WORKTREE_COMMANDS_ENV = "QITS_WORKTREE_COMMANDS";
+
   /** The daemon's own environment name for the resolved agent configuration document. */
   public static final String AGENT_CONFIGURATION_ENV = "QITS_PROJECTS_DAEMON_AGENT_CONFIGURATION";
 
@@ -428,6 +434,10 @@ public class FrontDeskSpecs {
     env.put("KIMI_CODE_HOME", CLAUDE_MOUNT + "/.kimi-code");
     env.put("MAVEN_OPTS", "-Dmaven.repo.local=" + MAVEN_MOUNT);
     env.put("npm_config_store_dir", PNPM_MOUNT + "/store");
+    // qits-2982: the desk and every refinement room (a session in this same container) run no
+    // `qits worktree` command. Those take items and make worktrees for the developer agent's way of
+    // working; the desk delivers through per-ticket workspaces instead.
+    env.put(WORKTREE_COMMANDS_ENV, "false");
     DeskSpec spec =
         new DeskSpec(
             image(settings),
