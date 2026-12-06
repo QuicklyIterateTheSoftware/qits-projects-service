@@ -56,13 +56,9 @@ import org.junit.jupiter.api.TestMethodOrder;
  * the fetch lands in whichever story drains after it was recorded, and the order is what keeps that
  * the story it belongs to.
  *
- * <p><b>ITs are skipped by default here and this one does NOT flip that</b>, unlike qits-githost's
- * namesake. {@code skipITs} is {@code true} in the root pom because {@link PackagedSurfaceIT} is
- * the repository's other IT and it is heavyweight — real git pushes through a CGI fixture and a
- * pseudo-terminal — so opting the module back in globally would drag that into every {@code mvn
- * verify}. {@code .config/qits/ci-event-userflows.yml} names this class instead
- * ({@code -DskipITs=false "-Dit.test=TokenValidationBootstrapIT"}), which is also what keeps the
- * userflow pipeline about this story and nothing else.
+ * <p>Every {@code *IT} runs in every {@code mvn verify}. {@link PackagedSurfaceIT} launches its own
+ * process against the same {@link MockIdp} and clears the mock's request log when it is done, so
+ * the negative check below is still about this class's process alone.
  */
 @QuarkusIntegrationTest
 @QuarkusTestResource(GitHostFixture.class)

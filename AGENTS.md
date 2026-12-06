@@ -3686,9 +3686,7 @@ together. Four rules follow and each one is load-bearing:
 - **`ProjectAgentDaemonPinIT` is what makes the pin mean something.** It downloads the pinned
   daemon's runnable uber-jar from qits-artifacts, starts it against a stand-in host, and asserts the
   daemon that dials home announces exactly `ProjectAgentImage.VERSION` and still round-trips a
-  `RunCommand`. **It must stay named in `.config/qits/userflow-stories`**, the file the composed QA
-  step turns back into `-Dit.test` — that list is not derived and carries no `*IT` wildcard, so a
-  class left off it is written and never run, silently.
+  `RunCommand`. Every `*IT` runs in every `mvn verify`, so it gates every release request.
 - **Deleting the module was the load-bearing half of adopting the jar.** The published coordinate is
   exactly the one the vendored module occupied, and Maven resolves in-reactor before it resolves a
   repository — so while that module existed the pin was silently shadowed and a green build proved
@@ -4709,8 +4707,12 @@ reintroduce it: a rule that matches nothing anywhere else is still a typo worth 
   augments in the build JVM, with the whole classpath present and reflection unrestricted — a native
   image has none of those, and three real defects here were invisible to all of them and fatal to
   the binary (H2's `AUTO_SERVER` on a shipped datasource default, the missing `project-template/`
-  resources, `RepositoryMetadata` unregistered for reflection). It runs under `-Dnative`, and
-  `-DskipITs=false` runs it against the fast-jar. It launches a real process, so it reads main's
+  resources, `RepositoryMetadata` unregistered for reflection). `mvn verify` runs it against the
+  fast-jar, `-Dnative` against the binary. Its profile, `PackagedSurfaceWithMockIdp`, is the story
+  group's profile on three databases of its own: the prod profile refuses an anonymous request, so
+  it presents a person's bearer from the shared `MockIdp`, and it clears the mock's request log
+  afterwards so `TokenValidationBootstrapIT` still sees its own process fetch no key before the
+  first bearer. It launches a real process, so it reads main's
   `application.properties` and none of the test overrides: paths reach it through
   `quarkus.test.arg-line`, which is why the test resources carry that key. **The two databases
   cannot** — their urls name a port chosen at run time — so its `@TestProfile` hands the launched
@@ -4741,9 +4743,6 @@ reintroduce it: a rule that matches nothing anywhere else is still a typo worth 
   the block in `application.properties` and `security/BearerJwksTest`.
   <br>It is also this repo's **first userflow**, and the one every other story class is ordered
   after — see **Userflows** below.
-  <br>**`skipITs` stays `true` and no IT flips it**, unlike qits-githost-service's namesake:
-  `PackagedSurfaceIT` is heavyweight (real git pushes, a pseudo-terminal), so the opt-in is per-run
-  and per-class — `-DskipITs=false -Dit.test=<classes>`, which is exactly what the pipeline passes.
 - **Anything read off the classpath by walking is a native-image question.** `ProjectTemplate` is
   the one such reader — it serves the three committed skeletons, `project-template/` (a wrapper's
   first commit), `repository-template/` (a blank component's) and `agent-config-template/` (a
@@ -4814,7 +4813,8 @@ reintroduce it: a rule that matches nothing anywhere else is still a typo worth 
 - Where a monorepo assertion queried another context's table, it is re-expressed against the seam —
   "did this context ask?" rather than "did the other context's row appear". `RecordingWorkspaceLifecycle`
   exists for exactly that.
-- Integration tests (`*IT`) that need real docker default to skipped (`skipITs` in the parent pom).
+- Integration tests (`*IT`) run in every `mvn verify`. None needs docker. `ProjectAgentDaemonPinIT`
+  reads qits-artifacts, so a local run needs `QITS_TOKEN` (the bearer your Maven settings send).
 
 ## Userflows
 
@@ -4944,44 +4944,30 @@ a pass landing in a story's window is an arrow nobody drew, and the 7s waits abo
 
 **Running them:**
 
-    ./mvnw -pl service -am -DskipITs=false verify \
-      -Dtest=SKIPNONE -Dsurefire.failIfNoSpecifiedTests=false \
-      -Dit.test=TokenValidationBootstrapIT,ProjectCatalogueIT,EpicPlanningIT,AccessRefusalIT,CatalogueReviewIT,ProjectAgentDaemonPinIT
+    ./mvnw -pl service -am verify \
+      -Dtest=SKIPNONE -Dsurefire.failIfNoSpecifiedTests=false
 
-`-Dit.test` takes commas; `-Dtest=SKIPNONE` keeps the unit suite out of an IT-only run (run it
-separately before committing — the story classes share `domain`'s fixtures). `skipITs` stays `true`
-in the root pom because `PackagedSurfaceIT` is heavyweight, so the opt-in is per-run and per-class.
-The list itself no longer lives in a step. It is `.config/qits/userflow-stories`, one class per line,
-which the QA phase composed from the wrapper's `release-archetypes/java-service.yml` reads and turns
-back into `-Dit.test` before publishing the bundle as the docs site `@userflows/qits-projects` —
-the site being spelled out in `.config/qits/release.yml`, because it is not this repository's name.
-What that step does *not* pass is the `-Dtest=SKIPNONE -Dsurefire.failIfNoSpecifiedTests=false` pair
-above: the archetype's verify has no slot for it, so the unit suites run alongside the stories there,
-and a class named here before it exists fails the verify rather than being skipped past. **The list
-is still not derived, so a class that is not named in that file is written and never run** — which is
-why a new story class has to be added to it in the same commit.
+`-Dtest=SKIPNONE` keeps the unit suite out of an IT-only run (run it separately before committing).
+Every `*IT` runs; there is no allow-list. The QA phase composed from the wrapper's
+`release-archetypes/java-service.yml` runs the same verify with no `-Dit.test`, so the pom decides,
+and publishes the bundle as the docs site `@userflows/qits-projects` — the site being spelled out in
+`.config/qits/release.yml`, because it is not this repository's name. A new story class runs from
+the commit that adds it.
 
-**The last entry is not a story, and it must never come off the list.**
-`agenthost/ProjectAgentDaemonPinIT` is the gate that proves this repository's image pin —
+**One IT is not a story: `agenthost/ProjectAgentDaemonPinIT`** is the gate that proves this repository's image pin —
 `qits/project-agent`, which a project's agent container runs. It downloads the daemon at exactly the
 version its pinned protocol dependency names (`ProjectAgentImage.VERSION` — the same string as the
 image tag), runs it as a process against a stand-in host, round-trips a command over the real
 control-socket protocol, asserts the version and the capability floor, and tears it down. A daemon
 bump that breaks the wire therefore fails this repository's own release request instead of the next
-live agent container. It derives the artifacts origin by cutting `qits.maven.repository.url`
-(falling back to `QITS_MAVEN_REPOSITORY_URL` — failsafe forks a JVM that does not inherit `-D`, so
-the environment variable is what reaches a CI step) at `/artifacts/`, which that step already exports
-and passes; with no origin configured at all it skips, and that skip is defensive rather than a
-supported mode. Unlike every other class on the line it boots **no** Quarkus application — plain
+live agent container. It derives the artifacts origin by cutting the Maven repository address at
+`/artifacts/`: `QITS_MAVEN_REPOSITORY_URL` in a CI step, else the `qits.maven.repository.url` system
+property the root pom passes to failsafe. With no origin it fails; it never skips. Unlike the other
+ITs it boots **no** Quarkus application — plain
 JUnit 5, no `@TestProfile` — deliberately, because nothing in its assertion needs the app and a
 second profile is a second whole qits-projects at ~125 MB of retained metaspace inside a 4g step
 container. Its refinement twin, `RefinementDaemonPinIT`, went with the refinement containers
 (qits-1316).
-
-**A name reaches this list one release before its class gates anything.** The recipe is read from
-`main`, so the release that adds an entry runs the list `main` already had;
-`-Dsurefire.failIfNoSpecifiedTests=false` is what keeps that in-between state green. Budget two
-releases per edit to the line.
 
 ## What is deliberately absent
 

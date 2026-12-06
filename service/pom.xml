@@ -7,7 +7,7 @@
     <parent>
         <groupId>eu.wohlben.qits</groupId>
         <artifactId>qits-projects</artifactId>
-        <version>2026.1205.211217</version>
+        <version>2026.1206.74635</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -340,11 +340,6 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>eu.wohlben.qits</groupId>
-            <artifactId>qits-projects-frontend-pacts-qits-projects-service</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
             <groupId>au.com.dius.pact.provider</groupId>
             <artifactId>junit5</artifactId>
             <scope>test</scope>
@@ -572,8 +567,7 @@
         <!-- GraalVM native build (the same profile qits-gateway and qits-workspace-daemon carry):
              `-Dnative` disables the fast-jar and enables the native image. It lives in THIS module,
              not the root pom, because only this module is an application — `domain` and `entities` are
-             library jars with nothing to native-compile. skipITs flips with it so a native build
-             runs any @QuarkusIntegrationTest against the binary rather than skipping it silently. -->
+             library jars with nothing to native-compile. The ITs then run against the binary. -->
         <profile>
             <id>native</id>
             <activation>
@@ -583,7 +577,6 @@
             </activation>
             <properties>
                 <quarkus.package.jar.enabled>false</quarkus.package.jar.enabled>
-                <skipITs>false</skipITs>
                 <quarkus.native.enabled>true</quarkus.native.enabled>
             </properties>
         </profile>

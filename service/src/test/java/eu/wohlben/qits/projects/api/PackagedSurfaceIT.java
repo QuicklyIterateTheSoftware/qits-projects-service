@@ -5,13 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import eu.wohlben.qits.projects.stories.support.StoryIdentities;
 import eu.wohlben.qits.projects.testdb.EmbeddedPg;
 import eu.wohlben.qits.projects.testsupport.GitFixtures;
+import eu.wohlben.qits.servicemock.idp.MockIdp;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusIntegrationTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.restassured.RestAssured;
+import io.restassured.specification.RequestSpecification;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
@@ -22,6 +25,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -56,9 +60,8 @@ import org.junit.jupiter.api.condition.OS;
  * developer's real {@code ~/.qits}. The two databases cannot travel that way — their urls name a
  * port chosen at run time — so {@link PackagedResources} hands them over instead.
  *
- * <p>ITs are skipped by default ({@code skipITs} in the root pom) and the {@code native} profile
- * flips that, so {@code ./mvnw verify -Dnative} is what runs this. {@code -DskipITs=false} runs it
- * against the fast-jar.
+ * <p>{@code ./mvnw verify} runs it against the fast-jar; {@code ./mvnw verify -Dnative} runs it
+ * against the binary.
  *
  * <p>{@code creatingAProjectSeedsTheWrapperFromTheTemplate} and {@code
  * theRemoteLoginSocketRunsARealTerminal} both publish to the git host — {@code
@@ -71,8 +74,45 @@ import org.junit.jupiter.api.condition.OS;
  */
 @QuarkusIntegrationTest
 @QuarkusTestResource(GitHostFixture.class)
-@TestProfile(PackagedSurfaceIT.PackagedResources.class)
+@TestProfile(PackagedSurfaceIT.PackagedSurfaceWithMockIdp.class)
 public class PackagedSurfaceIT {
+
+  /** The name the audit rows record for this test's admin. */
+  static final String ADMIN = "packaged-surface-admin";
+
+  /** {@code given()} with a signed-in admin's bearer on it, minted by the shared mock idp. */
+  private static RequestSpecification admin() {
+    return StoryIdentities.person(given(), ADMIN);
+  }
+
+  /**
+   * The story group's profile, with the gate ON and the mock idp, but on three databases of its
+   * own. The launched artifact runs the prod profile, where an anonymous request is a 401: this
+   * class needs a real identity, and a bearer from the mock idp is the only one a packaged process
+   * accepts. The own databases keep the projects created here out of the catalogue the stories
+   * read.
+   */
+  public static class PackagedSurfaceWithMockIdp
+      extends TokenValidationBootstrapIT.PackagedWithMockIdp {
+    @Override
+    public Map<String, String> getConfigOverrides() {
+      Map<String, String> overrides = new LinkedHashMap<>(super.getConfigOverrides());
+      overrides.put("QITS_RESOURCE_DB_URL", databaseUrl("qp_surface_projects"));
+      overrides.put("QITS_RESOURCE_EPICS_URL", databaseUrl("qp_surface_epics"));
+      overrides.put("QITS_RESOURCE_EVENTSTREAM_URL", databaseUrl("qp_surface_eventstream"));
+      return overrides;
+    }
+  }
+
+  /**
+   * Clear the mock idp's request log. This class may run before the story group in the same JVM,
+   * and {@link TokenValidationBootstrapIT} asserts that its own process fetched no JWKS before the
+   * first bearer: the fetch this class's process made must not count against it.
+   */
+  @AfterAll
+  static void forgetTheIdpRequestsMadeHere() {
+    MockIdp.attach().reset();
+  }
 
   /**
    * Hands the launched artifact its three databases the way a deployment does — as the generic
@@ -121,7 +161,7 @@ public class PackagedSurfaceIT {
       return overrides;
     }
 
-    private static synchronized String databaseUrl(String database) {
+    static synchronized String databaseUrl(String database) {
       String recorded = System.getProperty(URL_PROPERTY_PREFIX + database);
       if (recorded != null) {
         return recorded;
@@ -141,10 +181,10 @@ public class PackagedSurfaceIT {
 
   @Test
   public void realRoutesAnswerAndOnlyUnderTheSegment() {
-    given().when().get("/projects/api/projects").then().statusCode(200);
-    given().when().get("/projects/api/repositories/no-such-repository").then().statusCode(404);
+    admin().when().get("/projects/api/projects").then().statusCode(200);
+    admin().when().get("/projects/api/repositories/no-such-repository").then().statusCode(404);
     // A path under the segment that names no route is a 404, which a machine reads as a refusal.
-    given().when().get("/projects/api/nope").then().statusCode(404);
+    admin().when().get("/projects/api/nope").then().statusCode(404);
     given().when().get("/projects/").then().statusCode(404);
     // A wire path mistyped is the same story one route over.
     given().when().get("/projects/daemon-typo").then().statusCode(404);
@@ -179,7 +219,7 @@ public class PackagedSurfaceIT {
     // not carry unless told to. Creating a project is what reads it.
     String slug = "packaged-" + System.nanoTime();
     var response =
-        given()
+        admin()
             .contentType("application/json")
             // The dns object is required, and posting it here is the point of doing so against the
             // BINARY: the new column, the @Embedded read back and the enum's STRING mapping all
@@ -209,7 +249,7 @@ public class PackagedSurfaceIT {
     // The second classpath tree, read the only way anything reads it: creating a blank component.
     // A wrapper path back means the skeleton was read, the repository was published to the git host
     // and the wrapper commit landed — the whole create flow, in the packaged process.
-    given()
+    admin()
         .contentType("application/json")
         .body("{\"name\":\"blank-component\",\"archetype\":\"LIBRARY\"}")
         .when()
@@ -241,7 +281,7 @@ public class PackagedSurfaceIT {
     String origin = GitFixtures.path("testing-repo.git");
     String slug = "signin-" + System.nanoTime();
     String projectId =
-        given()
+        admin()
             .contentType("application/json")
             .body(
                 "{\"name\":\"Sign In Surface\",\"slug\":\""
@@ -255,7 +295,7 @@ public class PackagedSurfaceIT {
             .extract()
             .path("project.id");
     String repoId =
-        given()
+        admin()
             .contentType("application/json")
             .body("{\"url\":\"" + origin + "\",\"archetype\":\"SERVICE\"}")
             .when()
@@ -269,6 +309,7 @@ public class PackagedSurfaceIT {
     WebSocket socket =
         HttpClient.newHttpClient()
             .newWebSocketBuilder()
+            .header("Authorization", "Bearer " + StoryIdentities.personToken(ADMIN))
             .buildAsync(
                 URI.create(
                     "ws://localhost:"
