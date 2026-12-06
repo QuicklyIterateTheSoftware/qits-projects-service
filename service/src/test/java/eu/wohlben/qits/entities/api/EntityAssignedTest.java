@@ -8,12 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.wohlben.qits.entities.control.EntityDispatchService;
 import eu.wohlben.qits.entities.control.EntityWrite;
+import eu.wohlben.qits.entities.control.Mover;
+import eu.wohlben.qits.entities.control.NeedService;
 import eu.wohlben.qits.entities.control.WorkEntityService;
 import eu.wohlben.qits.entities.entity.Archetype;
 import eu.wohlben.qits.entities.entity.WorkEntity;
 import eu.wohlben.qits.projects.api.QualifiedEntityIds;
 import eu.wohlben.qits.projects.bus.EntityAssigned;
+import eu.wohlben.qits.projects.bus.EntityTransitioned;
 import eu.wohlben.qits.projects.bus.RecordingEntityAssignAnnouncer;
+import eu.wohlben.qits.projects.bus.RecordingEntityTransitionAnnouncer;
 import eu.wohlben.qits.projects.entity.Project;
 import eu.wohlben.qits.projects.testsupport.RecordingWorkspaceAgentLookup;
 import eu.wohlben.qits.servicemock.idp.MockIdp;
@@ -51,6 +55,7 @@ class EntityAssignedTest {
   @Inject WorkEntityService entities;
   @Inject EntityDispatchService dispatches;
   @Inject RecordingEntityAssignAnnouncer announced;
+  @Inject RecordingEntityTransitionAnnouncer transitions;
   @Inject RecordingWorkspaceAgentLookup lookup;
 
   private String projectId;
@@ -315,5 +320,52 @@ class EntityAssignedTest {
     assertEquals(1, events.size());
     assertEquals(
         events.get(0).changedBy(), events.get(0).changedByName(), "no name claim: the principal");
+  }
+
+  /** A ticket that needs {@link #ticket}, at VERIFIED. */
+  private String needing(String title) {
+    String id =
+        entities
+            .create(
+                Archetype.TICKET,
+                projectId,
+                EntityWrite.ticket(title, "it waits", null, "IMPROVEMENT", null),
+                "seed")
+            .entity()
+            .id;
+    entities.replaceNeeds(
+        Archetype.TICKET,
+        id,
+        List.of(new NeedService.Stated(projectId + "-" + ticket.number, ticket.id, "VERIFIED")),
+        "seed");
+    return id;
+  }
+
+  /**
+   * Who needs the item travels with an assignment and a status move (qits-3023), so the agents
+   * holding those items can be told; a move that changes no status carries nobody.
+   */
+  @Test
+  void anAssignmentAndAMoveCarryTheItemsThatNeedIt() {
+    patch(assignee("alice"), ticket.id);
+    assertEquals(List.of(), published().get(0).neededBy(), "nothing needs it yet");
+
+    String report = needing("The report");
+    String export = needing("The export");
+    announced.reset();
+    transitions.reset();
+
+    patch(assignee("bob"), ticket.id);
+    assertEquals(List.of(report, export), published().get(0).neededBy());
+
+    patch(Map.of("acceptanceCriteria", List.of("The totals are right.")), ticket.id);
+    entities.transition(Archetype.TICKET, ticket.id, "REFINED", Mover.machine("agent-7"));
+    EntityTransitioned.Entity moved =
+        transitions.published().stream()
+            .flatMap(event -> event.entities().stream())
+            .filter(entity -> ticket.id.equals(entity.entityId()))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(List.of(report, export), moved.neededBy());
   }
 }

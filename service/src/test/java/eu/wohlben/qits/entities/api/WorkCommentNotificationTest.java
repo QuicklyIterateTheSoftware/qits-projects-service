@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.wohlben.qits.entities.control.EntityCommentService;
 import eu.wohlben.qits.entities.control.EntityWrite;
+import eu.wohlben.qits.entities.control.NeedService;
 import eu.wohlben.qits.entities.control.WorkEntityService;
 import eu.wohlben.qits.entities.entity.Archetype;
 import eu.wohlben.qits.entities.entity.WorkEntity;
@@ -165,6 +166,30 @@ class WorkCommentNotificationTest {
   }
 
   // --- the bus (qits-1660) ---------------------------------------------------------------------
+
+  /** Who needs the item travels with a comment on it (qits-3023). */
+  @Test
+  void aCommentCarriesTheItemsThatNeedIt() {
+    String waiting =
+        entities
+            .create(
+                Archetype.TICKET,
+                projectId,
+                EntityWrite.ticket("The report", "it waits", null, "IMPROVEMENT", null),
+                "seed")
+            .entity()
+            .id;
+    entities.replaceNeeds(
+        Archetype.TICKET,
+        waiting,
+        List.of(new NeedService.Stated(qualified(ticket), ticket.id, "VERIFIED")),
+        "seed");
+    announced.reset();
+
+    comment(person("alice"), ticket, "the schema landed").statusCode(200);
+
+    assertEquals(List.of(waiting), announced.published().get(0).neededBy());
+  }
 
   @Test
   void aCommentIsAnnouncedWithItsMentions() {

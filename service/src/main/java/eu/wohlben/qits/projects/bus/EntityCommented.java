@@ -36,6 +36,8 @@ import java.util.UUID;
  *     agent's or a service's own name unchanged; absent when qits-idp could not be asked
  * @param mentions every {@code @name} in the body, lower case, in order, each once
  * @param commentedAt when the comment was written
+ * @param neededBy the roots of the items whose needs name this item (qits-3023), as {@link
+ *     EntityBlockChanged#neededBy}; empty when none or unread
  */
 public record EntityCommented(
     UUID eventId,
@@ -53,7 +55,8 @@ public record EntityCommented(
     String qualifiedId,
     String changedByName,
     List<String> mentions,
-    Instant commentedAt)
+    Instant commentedAt,
+    List<String> neededBy)
     implements QitsEvent {
 
   public EntityCommented {
@@ -61,9 +64,34 @@ public record EntityCommented(
       eventId = Ids.newId();
     }
     mentions = mentions == null ? List.of() : List.copyOf(mentions);
+    neededBy = neededBy == null ? List.of() : List.copyOf(neededBy);
   }
 
   /** The shape before the readable twins (qits-2952): {@code qualifiedId, changedByName} left out. */
+  /** The shape before {@code neededBy} (qits-3023). */
+  public EntityCommented(
+      UUID eventId,
+      String commentId,
+      String entityId,
+      String rootEntityId,
+      String projectId,
+      String archetype,
+      long number,
+      String title,
+      String author,
+      String authorName,
+      String authorAgentOf,
+      String changedBy,
+      String qualifiedId,
+      String changedByName,
+      List<String> mentions,
+      Instant commentedAt) {
+    this(
+        eventId, commentId, entityId, rootEntityId, projectId, archetype, number, title, author,
+        authorName, authorAgentOf, changedBy, qualifiedId, changedByName, mentions, commentedAt,
+        List.of());
+  }
+
   public EntityCommented(
       UUID eventId,
       String commentId,
@@ -81,7 +109,7 @@ public record EntityCommented(
       Instant commentedAt) {
     this(
         eventId, commentId, entityId, rootEntityId, projectId, archetype, number, title, author,
-        authorName, authorAgentOf, changedBy, null, null, mentions, commentedAt);
+        authorName, authorAgentOf, changedBy, null, null, mentions, commentedAt, List.of());
   }
 
   @Override

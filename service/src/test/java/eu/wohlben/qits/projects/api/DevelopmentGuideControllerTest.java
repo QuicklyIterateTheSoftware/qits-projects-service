@@ -247,6 +247,8 @@ public class DevelopmentGuideControllerTest {
       assertTrue(markdown.contains("pact-go"), variant);
       assertTrue(markdown.contains("qits-integrations-golib `contracts` package"), variant);
       assertTrue(markdown.contains("`QITS_GOLDEN_UPDATE=true`"), variant);
+      assertTrue(markdown.contains("`contracts.Verify` writes"), variant);
+      assertFalse(markdown.contains("test writes `.qits-reports/pact-verification"), variant);
       assertFalse(markdown.contains("wohlben"), variant + ": the domain is never hardcoded");
     }
   }
@@ -291,6 +293,27 @@ public class DevelopmentGuideControllerTest {
 
     assertTrue(read("agent").getString("markdown").contains("`contracts` package"));
     assertTrue(read("workstation").getString("markdown").contains("`contracts` package"));
+  }
+
+  /** qits-3298: an unedited row of the text before `contracts.Verify` rolls forward on boot. */
+  @Test
+  public void uneditedPartsRollForwardFromQits3298() {
+    String flowKey = DevelopmentGuideDefaults.FLOW_KEY;
+    surfaces.save(
+        flowKey,
+        withText(surfaces.get(flowKey), DevelopmentGuideDefaults.QITS_3298_PREVIOUS_DEVELOPMENT_FLOW),
+        null);
+    String stationKey = DevelopmentGuideDefaults.key("workstation");
+    surfaces.save(
+        stationKey,
+        withText(
+            surfaces.get(stationKey), DevelopmentGuideDefaults.QITS_3298_PREVIOUS_WORKSTATION_GUIDE),
+        null);
+
+    assertTrue(guide.rollForward() >= 2);
+
+    assertTrue(read("agent").getString("markdown").contains("`contracts.Verify` writes"));
+    assertTrue(read("workstation").getString("markdown").contains("`contracts.Verify` writes"));
   }
 
   @Test
@@ -551,7 +574,8 @@ public class DevelopmentGuideControllerTest {
             DevelopmentGuideDefaults.QITS_1960_PREVIOUS_DEVELOPMENT_FLOW,
             DevelopmentGuideDefaults.QITS_3131_PREVIOUS_DEVELOPMENT_FLOW,
             DevelopmentGuideDefaults.QITS_3118_PREVIOUS_DEVELOPMENT_FLOW,
-            DevelopmentGuideDefaults.QITS_3177_PREVIOUS_DEVELOPMENT_FLOW),
+            DevelopmentGuideDefaults.QITS_3177_PREVIOUS_DEVELOPMENT_FLOW,
+            DevelopmentGuideDefaults.QITS_3298_PREVIOUS_DEVELOPMENT_FLOW),
         DevelopmentGuideDefaults.PREVIOUS.get(DevelopmentGuideDefaults.FLOW_KEY),
         "an unedited flow part rolls forward to the new text");
     assertTrue(
@@ -639,7 +663,8 @@ public class DevelopmentGuideControllerTest {
           || previous.equals(DevelopmentGuideDefaults.QITS_1960_PREVIOUS_DEVELOPMENT_FLOW)
           || previous.equals(DevelopmentGuideDefaults.QITS_3131_PREVIOUS_DEVELOPMENT_FLOW)
           || previous.equals(DevelopmentGuideDefaults.QITS_3118_PREVIOUS_DEVELOPMENT_FLOW)
-          || previous.equals(DevelopmentGuideDefaults.QITS_3177_PREVIOUS_DEVELOPMENT_FLOW)) {
+          || previous.equals(DevelopmentGuideDefaults.QITS_3177_PREVIOUS_DEVELOPMENT_FLOW)
+          || previous.equals(DevelopmentGuideDefaults.QITS_3298_PREVIOUS_DEVELOPMENT_FLOW)) {
         continue; // shipped after qits-1816, so it carries qits-1816's paragraph by right
       }
       assertFalse(previous.contains("A red automation"), "a previous text was rewritten");
@@ -772,7 +797,8 @@ public class DevelopmentGuideControllerTest {
             DevelopmentGuideDefaults.QITS_2082_PREVIOUS_WORKSTATION_GUIDE,
             DevelopmentGuideDefaults.QITS_3131_PREVIOUS_WORKSTATION_GUIDE,
             DevelopmentGuideDefaults.QITS_3118_PREVIOUS_WORKSTATION_GUIDE,
-            DevelopmentGuideDefaults.QITS_3177_PREVIOUS_WORKSTATION_GUIDE),
+            DevelopmentGuideDefaults.QITS_3177_PREVIOUS_WORKSTATION_GUIDE,
+            DevelopmentGuideDefaults.QITS_3298_PREVIOUS_WORKSTATION_GUIDE),
         DevelopmentGuideDefaults.PREVIOUS.get(DevelopmentGuideDefaults.key("workstation")),
         "an unedited workstation part rolls forward to the new text");
   }

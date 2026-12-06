@@ -70,7 +70,8 @@ public class EntityTransitionedContractTest {
   }
 
   /**
-   * One entity: eleven keys, exactly these spellings. Every one is filled, because {@code
+   * One entity: twelve keys, exactly these spellings ({@code neededBy}, qits-3023, is an empty
+   * list when nothing needs it). Every one is filled, because {@code
    * CanonicalJson} is {@code NON_NULL} and an absent value would be an absent KEY — which is also
    * why the record's components are pinned separately below.
    */
@@ -83,6 +84,7 @@ public class EntityTransitionedContractTest {
             "archetype",
             "changedBy",
             "entityId",
+            "neededBy",
             "number",
             "parentId",
             "position",
@@ -129,7 +131,8 @@ public class EntityTransitionedContractTest {
             "number",
             "qualifiedId",
             "parentQualifiedId",
-            "changedByName"),
+            "changedByName",
+            "neededBy"),
         componentNames(EntityTransitioned.Entity.class));
     for (Class<?> record : List.of(EntityTransitioned.class, EntityTransitioned.Entity.class)) {
       for (String envelopeWord : List.of("signature", "name", "occurredAt")) {

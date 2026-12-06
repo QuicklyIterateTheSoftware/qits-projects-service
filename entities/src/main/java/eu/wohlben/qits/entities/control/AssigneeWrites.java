@@ -9,6 +9,7 @@ import jakarta.transaction.Synchronization;
 import jakarta.transaction.TransactionSynchronizationRegistry;
 import java.time.Instant;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jboss.logging.Logger;
@@ -53,6 +54,9 @@ public class AssigneeWrites {
 
   @Inject Instance<TransactionSynchronizationRegistry> transactions;
 
+  /** Who needs the row (qits-3023), for the event's {@code neededBy}. */
+  @Inject Instance<NeededBy> neededBy;
+
   /** Writes {@code assignee} onto {@code row} as a person's write, and the claim with it. */
   public void claim(WorkEntity row, String assignee, String changedBy) {
     String before = normalised(row.assignee);
@@ -87,6 +91,7 @@ public class AssigneeWrites {
     String changedBy;
     String qualifiedId;
     String changedByName;
+    List<String> neededBy;
     boolean named;
 
     Pending(WorkEntity row, String before) {
@@ -109,6 +114,7 @@ public class AssigneeWrites {
       now.changedBy = changedBy;
       if (now.changed()) {
         now.qualifiedId = qualifiedId(row);
+        now.neededBy = neededBy.isResolvable() ? neededBy.get().roots(row.id) : List.of();
         name(now);
         announce(now, Instant.now());
       }
@@ -134,6 +140,9 @@ public class AssigneeWrites {
       if (owed.changed()) {
         if (owed.qualifiedId == null) {
           owed.qualifiedId = qualifiedId(row);
+        }
+        if (owed.neededBy == null) {
+          owed.neededBy = neededBy.isResolvable() ? neededBy.get().here(row.id) : List.of();
         }
         if (!owed.named) {
           name(owed);
@@ -189,7 +198,8 @@ public class AssigneeWrites {
                   row.assigneeClaimed,
                   owed.changedBy,
                   owed.changedByName == null ? owed.changedBy : owed.changedByName,
-                  at));
+                  at,
+                  owed.neededBy));
     } catch (RuntimeException e) {
       // The port must not throw; the write is committed whatever happens here.
       LOG.warnf(e, "Could not announce the assignee change of %s", row.id);
