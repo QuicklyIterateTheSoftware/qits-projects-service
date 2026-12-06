@@ -3,6 +3,7 @@ package eu.wohlben.qits.projects.bus;
 import eu.wohlben.qits.eventstream.QitsEvent;
 import eu.wohlben.qits.id.Ids;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -29,6 +30,8 @@ import java.util.UUID;
  * @param changedByName who that is, for a person to read: the token's name where the change came
  *     through a door by that principal, else {@code changedBy}
  * @param assignedAt when the change committed
+ * @param neededBy the roots of the items whose needs name this item (qits-3023), as {@link
+ *     EntityBlockChanged#neededBy}; empty when none or unread
  */
 public record EntityAssigned(
     UUID eventId,
@@ -44,13 +47,36 @@ public record EntityAssigned(
     boolean claimed,
     String changedBy,
     String changedByName,
-    Instant assignedAt)
+    Instant assignedAt,
+    List<String> neededBy)
     implements QitsEvent {
 
   public EntityAssigned {
     if (eventId == null) {
       eventId = Ids.newId();
     }
+    neededBy = neededBy == null ? List.of() : List.copyOf(neededBy);
+  }
+
+  /** The shape before {@code neededBy} (qits-3023). */
+  public EntityAssigned(
+      UUID eventId,
+      String entityId,
+      String projectId,
+      String archetype,
+      long number,
+      String qualifiedId,
+      String title,
+      String status,
+      String assignee,
+      String previousAssignee,
+      boolean claimed,
+      String changedBy,
+      String changedByName,
+      Instant assignedAt) {
+    this(
+        eventId, entityId, projectId, archetype, number, qualifiedId, title, status, assignee,
+        previousAssignee, claimed, changedBy, changedByName, assignedAt, List.of());
   }
 
   @Override

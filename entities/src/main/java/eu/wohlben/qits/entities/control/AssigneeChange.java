@@ -2,6 +2,7 @@ package eu.wohlben.qits.entities.control;
 
 import eu.wohlben.qits.entities.entity.Archetype;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * <b>A committed change of a row's assignee</b> (qits-2518), as {@link AssigneeAnnouncer} is told
@@ -35,4 +36,30 @@ public record AssigneeChange(
     boolean claimed,
     String changedBy,
     String changedByName,
-    Instant changedAt) {}
+    Instant changedAt,
+    List<String> neededBy) {
+
+  public AssigneeChange {
+    neededBy = neededBy == null ? List.of() : List.copyOf(neededBy);
+  }
+
+  /** The shape before {@code neededBy} (qits-3023). */
+  public AssigneeChange(
+      String entityId,
+      String projectId,
+      Archetype archetype,
+      long number,
+      String qualifiedId,
+      String title,
+      String status,
+      String assignee,
+      String previousAssignee,
+      boolean claimed,
+      String changedBy,
+      String changedByName,
+      Instant changedAt) {
+    this(
+        entityId, projectId, archetype, number, qualifiedId, title, status, assignee,
+        previousAssignee, claimed, changedBy, changedByName, changedAt, List.of());
+  }
+}

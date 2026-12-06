@@ -1,6 +1,7 @@
 package eu.wohlben.qits.projects.bus;
 
 import eu.wohlben.qits.entities.control.EntityQualifier;
+import eu.wohlben.qits.entities.control.NeededBy;
 import eu.wohlben.qits.entities.dto.CommentDto;
 import eu.wohlben.qits.entities.entity.WorkEntity;
 import eu.wohlben.qits.eventstream.QitsEventBus;
@@ -42,6 +43,9 @@ public class EntityCommentAnnouncer {
 
   @Inject Instance<EntityQualifier> qualifier;
 
+  /** Who needs the item (qits-3023); unresolvable in a suite without it, then nobody. */
+  @Inject Instance<NeededBy> neededBy;
+
   /**
    * @param rootEntityId the entity's root work item ({@code WorkEntityService.auditRootOf})
    * @param authorName the author's display name ({@code CallerDisplayName}); where that fell back
@@ -62,7 +66,16 @@ public class EntityCommentAnnouncer {
             changedBy,
             qualifiedId(entity),
             names.orNull(changedBy),
-            slugs));
+            slugs,
+            neededBy(entity)));
+  }
+
+  /** The roots needing the item, read after the comment committed; empty when unknown. */
+  private List<String> neededBy(WorkEntity entity) {
+    if (entity == null || !neededBy.isResolvable()) {
+      return List.of();
+    }
+    return neededBy.get().roots(entity.id);
   }
 
   /** {@code <project-slug>-<number>}, or null: a decoration, never a failure. */
@@ -125,6 +138,29 @@ public class EntityCommentAnnouncer {
       String qualifiedId,
       String changedByName,
       ProjectSlugs slugs) {
+    return event(
+        entity,
+        rootEntityId,
+        comment,
+        authorName,
+        changedBy,
+        qualifiedId,
+        changedByName,
+        slugs,
+        List.of());
+  }
+
+  /** The event with {@code neededBy} (qits-3023): the roots of the items that need it. */
+  static EntityCommented event(
+      WorkEntity entity,
+      String rootEntityId,
+      CommentDto comment,
+      String authorName,
+      String changedBy,
+      String qualifiedId,
+      String changedByName,
+      ProjectSlugs slugs,
+      List<String> neededBy) {
     return new EntityCommented(
         null,
         comment.id(),
@@ -141,7 +177,8 @@ public class EntityCommentAnnouncer {
         qualifiedId,
         changedByName,
         mentions(comment.body()),
-        comment.createdAt() == null ? Instant.now() : comment.createdAt());
+        comment.createdAt() == null ? Instant.now() : comment.createdAt(),
+        neededBy);
   }
 
   /** Every {@code @name} in {@code body}, lower case, in order, each once. */

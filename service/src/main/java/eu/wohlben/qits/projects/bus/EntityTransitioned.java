@@ -70,6 +70,8 @@ public record EntityTransitioned(UUID eventId, List<Entity> entities, Instant tr
    *     absent for a root or when it could not be read
    * @param changedByName the readable twin of {@code changedBy}: a person's username, an agent's or
    *     service's own name unchanged; absent when qits-idp could not be asked
+   * @param neededBy the roots of the items whose needs name this entity (qits-3023), as {@link
+   *     EntityBlockChanged#neededBy}; empty when none or unread
    */
   public record Entity(
       String entityId,
@@ -85,7 +87,33 @@ public record EntityTransitioned(UUID eventId, List<Entity> entities, Instant tr
       long number,
       String qualifiedId,
       String parentQualifiedId,
-      String changedByName) {
+      String changedByName,
+      List<String> neededBy) {
+
+    public Entity {
+      neededBy = neededBy == null ? List.of() : List.copyOf(neededBy);
+    }
+
+    /** The shape before {@code neededBy} (qits-3023). */
+    public Entity(
+        String entityId,
+        String projectId,
+        String archetype,
+        String parentId,
+        Integer position,
+        String slug,
+        String title,
+        String status,
+        String statusBefore,
+        String changedBy,
+        long number,
+        String qualifiedId,
+        String parentQualifiedId,
+        String changedByName) {
+      this(
+          entityId, projectId, archetype, parentId, position, slug, title, status, statusBefore,
+          changedBy, number, qualifiedId, parentQualifiedId, changedByName, List.of());
+    }
 
     /** The shape before the readable twins (qits-2952): the three twins left out. */
     public Entity(
@@ -102,21 +130,28 @@ public record EntityTransitioned(UUID eventId, List<Entity> entities, Instant tr
         long number) {
       this(
           entityId, projectId, archetype, parentId, position, slug, title, status, statusBefore,
-          changedBy, number, null, null, null);
+          changedBy, number, null, null, null, List.of());
     }
 
     /** This entry with {@code projectId} named otherwise: the project's slug (qits-2952). */
     public Entity withProjectId(String projectId) {
       return new Entity(
           entityId, projectId, archetype, parentId, position, slug, title, status, statusBefore,
-          changedBy, number, qualifiedId, parentQualifiedId, changedByName);
+          changedBy, number, qualifiedId, parentQualifiedId, changedByName, neededBy);
     }
 
     /** This entry with its readable twins (qits-2952). */
     public Entity withTwins(String qualifiedId, String parentQualifiedId, String changedByName) {
       return new Entity(
           entityId, projectId, archetype, parentId, position, slug, title, status, statusBefore,
-          changedBy, number, qualifiedId, parentQualifiedId, changedByName);
+          changedBy, number, qualifiedId, parentQualifiedId, changedByName, neededBy);
+    }
+
+    /** This entry with {@code neededBy} (qits-3023). */
+    public Entity withNeededBy(List<String> neededBy) {
+      return new Entity(
+          entityId, projectId, archetype, parentId, position, slug, title, status, statusBefore,
+          changedBy, number, qualifiedId, parentQualifiedId, changedByName, neededBy);
     }
   }
 

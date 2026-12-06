@@ -1,6 +1,7 @@
 package eu.wohlben.qits.projects.bus;
 
 import eu.wohlben.qits.entities.control.EntityQualifier;
+import eu.wohlben.qits.entities.control.NeededBy;
 import eu.wohlben.qits.entities.control.TransitionAnnouncer;
 import eu.wohlben.qits.entities.control.TransitionedEntity;
 import eu.wohlben.qits.entities.entity.Archetype;
@@ -17,6 +18,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jboss.logging.Logger;
 
 /**
@@ -73,6 +75,9 @@ public class EntityTransitionAnnouncer implements TransitionAnnouncer {
   @Inject ProjectSlugs slugs;
 
   @Inject Instance<EntityQualifier> qualifier;
+
+  /** Who needs each moved entry (qits-3023); unresolvable in a suite without it, then nobody. */
+  @Inject Instance<NeededBy> neededBy;
 
   @Override
   public void onEntitiesTransitioned(List<TransitionedEntity> entities, Instant transitionedAt) {
@@ -143,13 +148,25 @@ public class EntityTransitionAnnouncer implements TransitionAnnouncer {
                     qualifiedId(entity.projectId(), entity.number()),
                     parentQualifiedId,
                     names.orNull(entity.changedBy()))
-                .withProjectId(slugs.orId(entity.projectId())));
+                .withProjectId(slugs.orId(entity.projectId()))
+                .withNeededBy(neededBy(entity)));
       }
       return new EntityTransitioned(event.eventId(), twinned, event.transitionedAt());
     } catch (RuntimeException e) {
       LOG.debugf(e, "No readable twins for the transition %s", event.eventId());
       return event;
     }
+  }
+
+  /**
+   * The roots needing an entry whose status moved (qits-3023); empty for a reorder or reparent,
+   * which tells nobody, and when unknown.
+   */
+  private List<String> neededBy(EntityTransitioned.Entity entity) {
+    if (Objects.equals(entity.status(), entity.statusBefore()) || !neededBy.isResolvable()) {
+      return List.of();
+    }
+    return neededBy.get().roots(entity.entityId());
   }
 
   private String qualifiedId(String projectId, long number) {
