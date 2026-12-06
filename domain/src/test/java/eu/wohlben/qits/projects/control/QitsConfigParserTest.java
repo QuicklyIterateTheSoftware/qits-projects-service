@@ -227,14 +227,11 @@ class QitsConfigParserTest {
 
   @Test
   void parsesTheShippedFixtureConfig() throws Exception {
-    // The .qits-config.yml committed into the testing-repo-quarkus-angular fixture must always
-    // parse
-    // (seed-webapp ingests it on clone). Read the real file so a bad edit fails here, not at seed.
+    // The .qits-config.yml of the testing-repo-quarkus-angular repository, vendored as a test
+    // resource. It is a full real-world config, so it must always parse.
     java.nio.file.Path file =
         java.nio.file.Path.of(
-            "src/test/resources/fixtures/testing-repo-quarkus-angular/.qits-config.yml");
-    org.junit.jupiter.api.Assumptions.assumeTrue(
-        java.nio.file.Files.exists(file), "fixture submodule not checked out");
+            "src/test/resources/fixtures/testing-repo-quarkus-angular.qits-config.yml");
     QitsConfig config = parser.parse(java.nio.file.Files.readString(file));
     assertEquals(5, config.actions().size());
     assertTrue(config.actions().stream().anyMatch(a -> a.name().equals("build-project")));

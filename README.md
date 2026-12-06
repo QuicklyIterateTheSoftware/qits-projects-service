@@ -315,9 +315,9 @@ rather than opening a store nobody meant.
     ./mvnw verify -Dnative     # the binary, and the ITs against it
 
 Green from a clone of this repo alone — no monorepo, no docker, no credentials, no prior
-`mvn install`. Integration tests that need real docker default to skipped (`-DskipITs=false` to
-opt in); the `native` profile flips that, so a `-Dnative` build exercises the binary rather than
-skipping past it. The git fixtures the suite clones from are built at test time by `GitFixtures`,
+`mvn install`. Integration tests run in every `verify`; a `-Dnative` build runs them against the
+binary. `ProjectAgentDaemonPinIT` reads qits-artifacts, so export `QITS_TOKEN` (the bearer your
+Maven settings send). The git fixtures the suite clones from are built at test time by `GitFixtures`,
 not committed as submodules.
 
 The native build needs a `native-image`, which `sdk env` provides from `.sdkmanrc`. Do **not** set

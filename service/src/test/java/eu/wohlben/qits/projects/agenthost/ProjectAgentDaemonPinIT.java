@@ -3,7 +3,6 @@ package eu.wohlben.qits.projects.agenthost;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import eu.wohlben.qits.projects.QitsTokenAuth;
 import eu.wohlben.qits.projectsdaemon.protocol.CommandChunk;
@@ -87,21 +86,11 @@ import org.junit.jupiter.api.Test;
  * and downloads an artifact — which is what separates this suite from the surefire one, not whether
  * a Quarkus application is launched.
  *
- * <h2>It gates, and it skips only where it must</h2>
+ * <h2>It gates and never skips</h2>
  *
- * <p>No {@code @Tag}: this one has to run. Where an origin IS configured, a missing artifact or a
- * failed round trip is a <b>failure</b> and never a skip — in a CI step the origin is always
- * injected, so this cannot quietly pass by not running. It must stay named in {@code
- * .config/qits/userflow-stories}, which the composed QA step turns back into {@code -Dit.test}, or it
- * never runs there at all, silently, because that list is not derived and {@code *IT} is
- * deliberately not a wildcard there.
- *
- * <p><b>The one skip is defensive rather than a supported mode.</b> It covers an artifacts origin
- * configured to nothing, and it is deliberately not load-bearing: the reactor resolves
- * qits-eventstream, qits-db-core and now the agent image pin itself from the platform Maven
- * repository, so a checkout with no platform to ask fails at dependency resolution long before any
- * test runs. The branch exists so that a deployment which blanks the address gets a legible sentence
- * instead of a malformed URL, not so that this test can be opted out of.
+ * <p>No {@code @Tag}: this one has to run. A missing artifact, a failed round trip or a missing
+ * artifacts origin is a <b>failure</b>, never a skip. The root pom hands failsafe {@code
+ * qits.maven.repository.url}, so a local {@code ./mvnw verify} runs it too.
  */
 public class ProjectAgentDaemonPinIT {
 
@@ -117,29 +106,26 @@ public class ProjectAgentDaemonPinIT {
   private static final String PROJECT_ID = "pin-it";
 
   /**
-   * <b>Both halves of this are load-bearing and neither is redundant.</b> A developer runs {@code
-   * ./mvnw verify -Dqits.maven.repository.url=…} and the system property is what carries it; but
-   * failsafe <em>forks a JVM</em> and that fork does not inherit this JVM's {@code -D} properties,
-   * so in a CI step it is the inherited environment variable {@code QITS_MAVEN_REPOSITORY_URL} that
-   * supplies the address. Drop either one and the test skips in exactly the place it was written to
-   * gate.
+   * A CI step exports {@code QITS_MAVEN_REPOSITORY_URL}, and that wins. Elsewhere the system
+   * property {@code qits.maven.repository.url} answers, which the root pom's failsafe configuration
+   * passes from the address the build resolves from.
    */
   private static String artifactsBase() {
     String maven =
-        System.getProperty(
-            "qits.maven.repository.url",
-            System.getenv().getOrDefault("QITS_MAVEN_REPOSITORY_URL", ""));
+        System.getenv()
+            .getOrDefault(
+                "QITS_MAVEN_REPOSITORY_URL", System.getProperty("qits.maven.repository.url", ""));
     int marker = maven.indexOf("/artifacts/");
     return marker < 0 ? "" : maven.substring(0, marker) + "/artifacts";
   }
 
   @Test
   public void theDaemonThisReactorPinsStartsAndRoundTripsACommand() throws Exception {
-    assumeTrue(
-        !ARTIFACTS_BASE.isBlank(),
-        "no artifacts origin is configured (qits.maven.repository.url /"
-            + " QITS_MAVEN_REPOSITORY_URL) — a clone with no platform to ask cannot run the pin"
-            + " test");
+    if (ARTIFACTS_BASE.isBlank()) {
+      fail(
+          "no artifacts origin is configured (qits.maven.repository.url /"
+              + " QITS_MAVEN_REPOSITORY_URL); the root pom passes the first to failsafe");
+    }
 
     Path work = Files.createTempDirectory("qits-agent-pin-it");
     Path jar = work.resolve("qits-projects-daemon.jar");
