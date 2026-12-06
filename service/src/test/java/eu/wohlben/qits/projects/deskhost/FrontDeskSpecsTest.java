@@ -117,6 +117,7 @@ class FrontDeskSpecsTest {
     expected.put("KIMI_CODE_HOME", "/claude-home/.kimi-code");
     expected.put("MAVEN_OPTS", "-Dmaven.repo.local=/caches/m2");
     expected.put("npm_config_store_dir", "/caches/pnpm/store");
+    expected.put("QITS_WORKTREE_COMMANDS", "false");
     assertEquals(expected, spec.env());
     assertEquals(List.copyOf(expected.keySet()), List.copyOf(spec.env().keySet()));
 
