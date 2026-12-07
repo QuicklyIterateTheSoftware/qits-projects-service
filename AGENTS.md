@@ -1771,8 +1771,7 @@ approval's roles. The display path stores the content requirements as JSON objec
   admitting `person` and `agent@<slug>`, excluding authors; the reason names the pinning
   repositories, the detail up to 20 paths. Same-project consumers add nothing. Every failure to
   tell (no address, unreachable, a consumer's pins unread, no project) is a WARN and no
-  requirement, never fail-closed. The `getRepository` consumer row is pending until
-  qits-maintenance records a provider state for it.
+  requirement, never fail-closed.
 - **Automation content** (`AutomationContentSource`, qits-1046): qits-maintenance's kinds catalogue
   (`control/AutomationKinds` → `maintenancehost/HttpAutomationKinds`, `GET
   /maintenance/api/automations/kinds` → `{kinds: [{kind, label, committablePaths, approvalRoles}]}`,
@@ -1795,9 +1794,7 @@ approval's roles. The display path stores the content requirements as JSON objec
   minutes, then asked again, and served (WARN) for as long as qits-maintenance cannot answer.
   A blank `qits.projects.release-requests.maintenance-url` — which also turns the automations gate
   off, so no automation ran — adds nothing; the suite's `FakeAutomationKinds` answers "not
-  configured" until a test scripts it. The `listAutomationKinds` consumer row is pending until the
-  pinned qits-maintenance golden masters reach 2026.1021.154504, the first release recording "the
-  automation kinds catalogue" (verified against it with `-Dqits.maintenance-golden-masters.version`).
+  configured" until a test scripts it.
 
 ### One class per gate (2026-10-09)
 

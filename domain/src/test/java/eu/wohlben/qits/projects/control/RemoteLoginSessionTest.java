@@ -12,8 +12,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntConsumer;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 
 /**
  * The host-side PTY session behind the sign-in terminal, against plain shell stand-ins (no git, no
@@ -24,9 +22,8 @@ import org.junit.jupiter.api.condition.OS;
  * <p>The stand-in is spawned exactly the way {@link RemoteLoginSessions} spawns git — a {@link
  * ForeignPty} plus a {@code setsid --ctty} child on its slave device — so what this test drives is
  * the real machinery and not a pipe pair standing in for it. Linux-only, because {@link ForeignPty}
- * is.
+ * is: elsewhere it fails, it is never skipped (qits-3241).
  */
-@EnabledOnOs(OS.LINUX)
 class RemoteLoginSessionTest {
 
   private static final long AWAIT_MILLIS = 15_000;

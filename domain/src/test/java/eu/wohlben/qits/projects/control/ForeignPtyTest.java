@@ -12,8 +12,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 
 /**
  * Exercises the FFM pseudo-terminal that replaced pty4j, against a real one. These are the tests
@@ -27,9 +25,8 @@ import org.junit.jupiter.api.condition.OS;
  * <em>controlling</em> terminal, not merely of having a pts on fd 1, so it is asserted here rather
  * than assumed from the pts path.
  *
- * <p>Linux-only, like {@link ForeignPty} itself. No git, no docker, no network.
+ * <p>Linux-only, like {@link ForeignPty} itself: elsewhere it fails, it is never skipped (qits-3241). No git, no docker, no network.
  */
-@EnabledOnOs(OS.LINUX)
 class ForeignPtyTest {
 
   @Test
