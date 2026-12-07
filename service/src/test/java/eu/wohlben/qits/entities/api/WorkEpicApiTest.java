@@ -182,6 +182,11 @@ class WorkEpicApiTest {
     transition(task, taskRow(feature, "no-such-repo")).statusCode(404);
     given().when().get(WORK + task).then().statusCode(200).body("repositoryId", equalTo(repositoryInA));
 
+    // A feature has no repository: that is the body's 400, never a lookup's 404.
+    Map<String, Object> featureRow = taskRow(WorkRequests.epic(projectA.id(), "E2"), "no-such-repo");
+    featureRow.put("archetype", "FEATURE");
+    replace(feature, featureRow).statusCode(400);
+
     // Restating the repository the task holds is written, through both doors.
     replace(task, taskRow(feature, repositoryInA))
         .statusCode(200)

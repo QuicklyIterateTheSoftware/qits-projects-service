@@ -1301,8 +1301,9 @@ public class WorkEntityDoors {
    * write here: the assignee the row holds, restated, takes nothing (the claim rule of {@code
    * AssigneeWrites.claim}), and the repository the row already names, restated, is not asked again
    * — an edit of a task's title must not fail on a repository that has since left the project. An
-   * absent or blank value clears, and clearing another holder's assignee is taking the item too. An
-   * entry whose id names no row is left to the transition's own 400.
+   * absent or blank value clears, and clearing another holder's assignee is taking the item too. A
+   * repository is judged only where the stated archetype has one; elsewhere it is the transition's
+   * own 400. An entry whose id names no row is left to the transition's own 400.
    */
   private void requireCreateAndPatchRules(
       SecurityIdentity identity, Map<String, EntityTransition> stated) {
@@ -1321,9 +1322,16 @@ public class WorkEntityDoors {
     }
     for (Map.Entry<String, EntityTransition> entry : stated.entrySet()) {
       TransitionedEntity row = current.get(entry.getKey());
-      String repositoryId =
-          entry.getValue() == null ? null : asWritten(entry.getValue().repositoryId());
-      if (row != null && repositoryId != null && !repositoryId.equals(row.repositoryId())) {
+      EntityTransition target = entry.getValue();
+      if (row == null
+          || target == null
+          || target.archetype() == null
+          || !Archetypes.spec(target.archetype()).permits(EntityProperty.REPOSITORY_ID)) {
+        // An archetype with no repository is the transition's own 400.
+        continue;
+      }
+      String repositoryId = asWritten(target.repositoryId());
+      if (repositoryId != null && !repositoryId.equals(row.repositoryId())) {
         requireRepositoryIn(repositoryId, row.projectId());
       }
     }
