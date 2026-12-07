@@ -7,7 +7,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "putRepositoryNames"
           },
           "qits-trigger": {
@@ -67,7 +67,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "getRepositoryFile"
           },
           "qits-trigger": {
@@ -178,7 +178,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "getRepositoryTree"
           },
           "qits-trigger": {
@@ -283,7 +283,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "deleteBranch"
           },
           "qits-trigger": {
@@ -347,7 +347,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "commitFiles"
           },
           "qits-trigger": {
@@ -511,7 +511,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "createTag"
           },
           "qits-trigger": {
@@ -658,7 +658,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "getRootTree"
           },
           "qits-trigger": {
@@ -705,7 +705,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "getTree"
           },
           "qits-trigger": {
@@ -817,7 +817,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "createRepository"
           },
           "qits-trigger": {
@@ -872,7 +872,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "containsCommit"
           },
           "qits-trigger": {
@@ -981,7 +981,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "mergeBranches"
           },
           "qits-trigger": {
@@ -1210,7 +1210,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "mergeBranches"
           },
           "qits-trigger": {
@@ -1480,7 +1480,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "containsCommit"
           },
           "qits-trigger": {
@@ -1580,7 +1580,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "deleteRepository"
           },
           "qits-trigger": {
@@ -1621,7 +1621,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "putRepositoryNames"
           },
           "qits-trigger": {
@@ -1714,7 +1714,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-githost-service",
+            "app": "qits-githost-goservice",
             "operationId": "describeRepository"
           },
           "qits-trigger": {
@@ -1794,6 +1794,6 @@
     "plugins": []
   },
   "provider": {
-    "name": "qits-githost-service"
+    "name": "qits-githost-goservice"
   }
 }
