@@ -52,8 +52,9 @@ import org.jboss.logging.Logger;
  * pass, estate-wide, and for each delivery-enabled project raises one line only when (a) its slots
  * are open on this pass and the previous one (in memory, per project: a restart costs one pass), (b)
  * no line of this source of that project was admitted within {@code qits.projects.desk-triggers.window},
- * and (c) its key {@link #slotKey} — the project and the sorted ids of its running agents — is not
- * stored yet; it is the row's {@code item_id} and {@code event_id}, which V65's one-per-{@code
+ * and (c) its key {@link #slotKey} — the project, the sorted ids of its running agents and the
+ * connections of the targets that can grant (qits-3249: a target that comes back online able to
+ * grant makes a new key) — is not stored yet; it is the row's {@code item_id} and {@code event_id}, which V65's one-per-{@code
  * (source, item_id)} index keeps to one line per running set. So a CI lease flapping does not repeat
  * it. The line is {@code - qits (running 2 of 3; the targets can grant 1 more workspace lease:
  * ws-proof 1)}, cause {@code slots}, with no principal.
@@ -131,6 +132,8 @@ public class CapacityOpenedSource implements DeskTriggerSource {
   @Inject RunningItems running;
 
   @Inject AuditRepository audit;
+
+  @Inject TargetConnectivitySource connectivity;
 
   @ConfigProperty(name = "qits.projects.desk-triggers.window", defaultValue = "PT15M")
   Duration window;
@@ -295,7 +298,7 @@ public class CapacityOpenedSource implements DeskTriggerSource {
       if (recentLine(projectId, now)) {
         continue;
       }
-      UUID key = slotKey(projectId, slots.runningAgentIds());
+      UUID key = slotKey(projectId, slots.runningAgentIds(), grantingConnections(slots));
       if (DeskTriggerEvent.count("source = ?1 and itemId = ?2", ID, key.toString()) > 0) {
         continue;
       }
@@ -332,12 +335,37 @@ public class CapacityOpenedSource implements DeskTriggerSource {
         > 0;
   }
 
-  /** The scan's key: the project and the sorted ids of its running agents (qits-2573). */
-  static UUID slotKey(String projectId, List<String> runningAgentIds) {
+  /**
+   * The targets that can grant a workspace lease, each as {@code <name>@<connectedSince>} — the
+   * instant {@link TargetConnectivitySource} last read for it, left out when it has none
+   * (qits-3249): a target that comes (back) online able to grant is a new connection, so a new key.
+   */
+  private List<String> grantingConnections(DeskSlots.Reading slots) {
+    return slots.targets().stream()
+        .filter(target -> target.grantable() > 0 && target.name() != null)
+        .map(
+            target ->
+                target.name()
+                    + connectivity
+                        .onlineSince(target.name())
+                        .map(since -> "@" + since)
+                        .orElse(""))
+        .toList();
+  }
+
+  /**
+   * The scan's key: the project, the sorted ids of its running agents (qits-2573) and the sorted
+   * connections of the targets that can grant ({@link #grantingConnections}, qits-3249).
+   */
+  static UUID slotKey(
+      String projectId, List<String> runningAgentIds, List<String> grantingConnections) {
     List<String> sorted = new ArrayList<>(runningAgentIds);
     Collections.sort(sorted);
+    List<String> granting = new ArrayList<>(grantingConnections);
+    Collections.sort(granting);
     return UUID.nameUUIDFromBytes(
-        (ID + "|" + projectId + "|" + String.join(",", sorted)).getBytes(StandardCharsets.UTF_8));
+        (ID + "|" + projectId + "|" + String.join(",", sorted) + "|" + String.join(",", granting))
+            .getBytes(StandardCharsets.UTF_8));
   }
 
   @Override

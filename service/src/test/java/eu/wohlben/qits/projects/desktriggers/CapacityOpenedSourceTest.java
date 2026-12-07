@@ -1,6 +1,7 @@
 package eu.wohlben.qits.projects.desktriggers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -14,6 +15,7 @@ import eu.wohlben.qits.eventstream.control.EventFrame;
 import eu.wohlben.qits.projects.entity.DeskTriggerEvent;
 import eu.wohlben.qits.projects.entity.Project;
 import eu.wohlben.qits.projects.targethost.FakeSystemLeases;
+import eu.wohlben.qits.projects.targethost.SystemLeases;
 import eu.wohlben.qits.projects.testsupport.RecordingWorkspaceAgentDispatch;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
@@ -46,6 +48,8 @@ class CapacityOpenedSourceTest {
   @Inject FakeSystemLeases system;
 
   @Inject CapacityOpenedSource source;
+
+  @Inject TargetConnectivitySource connectivity;
 
   @Inject DeskTriggerWindows windows;
 
@@ -212,6 +216,40 @@ class CapacityOpenedSourceTest {
     assertTrue(scan(projectId, t0.plus(Duration.ofMinutes(22))).isEmpty());
     system.willGrant(1, null);
     assertTrue(scan(projectId, t0.plus(Duration.ofMinutes(23))).isEmpty(), "first open pass again");
+  }
+
+  /**
+   * qits-3249: a target that comes back online able to grant is a new connection, so the scan
+   * announces the slot again for the same running set.
+   */
+  @Test
+  void theScanAnnouncesATargetThatCameBackOnlineForTheSameRunningSet() {
+    String projectId = project(true, 2);
+    WorkEntity running = ticket(projectId, "Running");
+    dispatch.willFind(active(running));
+    Instant t0 = Instant.now();
+    UUID lab = UUID.randomUUID();
+    connect(lab, Instant.parse("2026-12-06T18:00:00Z"));
+
+    scan(projectId, t0);
+    DeskTrigger line = scan(projectId, t0.plusSeconds(30)).get(0);
+    QuarkusTransaction.requiringNew()
+        .run(() -> windows.admit(projectId, CapacityOpenedSource.ID, line, t0.plusSeconds(30)));
+    assertTrue(scan(projectId, t0.plus(Duration.ofMinutes(20))).isEmpty(), "same connection");
+
+    connect(lab, Instant.parse("2026-12-06T20:24:00Z"));
+    List<DeskTrigger> again = scan(projectId, t0.plus(Duration.ofMinutes(21)));
+    assertEquals(1, again.size(), "lab reconnected: a new key");
+    assertNotEquals(line.itemId(), again.get(0).itemId());
+  }
+
+  /** {@code lab} connected since {@code since}, as the connectivity scan reads it. */
+  private void connect(UUID lab, Instant since) {
+    system.targets(
+        List.of(
+            new SystemLeases.Target(
+                lab, "lab", null, null, 0, true, since, since, "PRESENT", 0, null, 3)));
+    QuarkusTransaction.requiringNew().run(() -> connectivity.scan(Instant.now()));
   }
 
   /** The scan holds off within 15 minutes of an event-path slot line too. */

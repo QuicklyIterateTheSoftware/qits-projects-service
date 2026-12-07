@@ -32,6 +32,8 @@ import java.util.UUID;
  *   <li>{@code endLease} — a desk desired stopped, and a removal;
  *   <li>{@code purgeWorkVolume} — a removed desk's volume, once its lease is ENDED;
  *   <li>{@code listTargets} — a legacy desk's first lease, pinned to the target on its old node;
+ *       and the desk triggers' target-connectivity scan (qits-3249), which reads each target's
+ *       connection, WORKSPACE slots and claude login;
  *   <li>{@code getTargetCapacity} — the delivery desk's slots (qits-2573, {@code api/DeskSlots}):
  *       how many WORKSPACE leases the targets can grant now. Pending until the pinned qits-system
  *       golden masters record {@code a connected target with leases} for it.
@@ -287,7 +289,14 @@ final class SystemContract {
                   "$[*].name",
                   "$[*].hostname",
                   "$[*].engineId",
-                  "$[*].reservations.desk"),
+                  "$[*].reservations.desk",
+                  "$[*].connected",
+                  "$[*].connectedSince",
+                  "$[*].lastSeenAt",
+                  "$[*].login.claude",
+                  "$[*].used.workspace",
+                  "$[*].maximums.workspace",
+                  "$[*].slotsTotal"),
               200,
               START,
               (base, p) -> {
@@ -295,9 +304,16 @@ final class SystemContract {
                 assertFalse(targets.isEmpty());
                 assertNotNull(targets.get(0).name());
               },
-              "GET /system/api/targets answering 200 with id, name, hostname, engineId and the"
-                  + " DESK reservation")
-          .withNullable("$[*].hostname", "$[*].engineId"),
+              "GET /system/api/targets answering 200 with id, name, hostname, engineId, the DESK"
+                  + " reservation, and the connection, WORKSPACE slots and claude login the desk"
+                  + " triggers' target-connectivity scan reports (qits-3249)")
+          .withNullable(
+              "$[*].hostname",
+              "$[*].engineId",
+              "$[*].connectedSince",
+              "$[*].lastSeenAt",
+              "$[*].login.claude",
+              "$[*].maximums.workspace"),
           new ConsumerRow(
               PROVIDER,
               APP,

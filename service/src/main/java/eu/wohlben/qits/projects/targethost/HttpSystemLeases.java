@@ -154,7 +154,16 @@ public class HttpSystemLeases implements SystemLeases {
                 text(t, "name"),
                 blankless(text(t, "engineId")),
                 blankless(text(t, "hostname")),
-                t.path("reservations").path("desk").asInt(0)));
+                t.path("reservations").path("desk").asInt(0),
+                t.path("connected").asBoolean(false),
+                instant(text(t, "connectedSince")),
+                instant(text(t, "lastSeenAt")),
+                blankless(text(t.path("login"), "claude")),
+                t.path("used").path("workspace").asInt(0),
+                t.path("maximums").path("workspace").isIntegralNumber()
+                    ? t.path("maximums").path("workspace").asInt()
+                    : null,
+                t.path("slotsTotal").asInt(0)));
       }
     }
     return List.copyOf(targets);

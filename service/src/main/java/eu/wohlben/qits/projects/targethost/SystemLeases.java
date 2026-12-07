@@ -137,8 +137,34 @@ public interface SystemLeases {
    * @param deskReservation {@code reservations.desk}: how many DESK slots this target reserves, 0
    *     when it reserves none. Read by {@code DeskLeases.legacyPin}'s sole-desk-reserving-target
    *     fallback (qits-1551).
+   * @param connected whether a runner serves the target now (qits-3249)
+   * @param connectedSince when the serving connection said {@code hello}; null while not connected
+   * @param lastSeenAt when the target's runner was last heard from; null before it ever was
+   * @param claudeLogin {@code login.claude}: {@code PRESENT}, {@code ABSENT} or {@code UNKNOWN}, or
+   *     null when not reported
+   * @param workspaceUsed {@code used.workspace}: its GRANTED, RUNNING and ENDING WORKSPACE leases
+   * @param workspaceMaximum {@code maximums.workspace}; null when the type has no ceiling
+   * @param slotsTotal the effective slots total placement grants against
    */
-  record Target(UUID id, String name, String engineId, String hostname, int deskReservation) {}
+  record Target(
+      UUID id,
+      String name,
+      String engineId,
+      String hostname,
+      int deskReservation,
+      boolean connected,
+      Instant connectedSince,
+      Instant lastSeenAt,
+      String claudeLogin,
+      int workspaceUsed,
+      Integer workspaceMaximum,
+      int slotsTotal) {
+
+    /** A target as a reader that needs only the desk pin's fields sees it. */
+    public Target(UUID id, String name, String engineId, String hostname, int deskReservation) {
+      this(id, name, engineId, hostname, deskReservation, false, null, null, null, 0, null, 0);
+    }
+  }
 
   /**
    * qits-system refused or did not answer a lease call.
