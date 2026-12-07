@@ -16,6 +16,7 @@ public class RecordingEntityCommentAnnouncer extends EntityCommentAnnouncer {
   @Override
   protected synchronized void publish(EntityCommented event) {
     published.add(event);
+    super.publish(event); // on to the bus, dark in %test: only its PublishObservers see it
   }
 
   public synchronized List<EntityCommented> published() {

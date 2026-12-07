@@ -17,6 +17,7 @@ public class RecordingEntityBlockAnnouncer extends EntityBlockAnnouncer {
   @Override
   protected synchronized void publish(EntityBlockChanged event) {
     published.add(event);
+    super.publish(event); // on to the bus, dark in %test: only its PublishObservers see it
   }
 
   /**

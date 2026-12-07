@@ -1,6 +1,7 @@
 {
   "formatVersion": 1,
   "provider": "qits-projects",
+  "publishesRecorded": true,
   "states": [
     {
       "name": "a bug ticket in detail",
@@ -211,7 +212,10 @@
             "instants": [],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityBlockChanged"
+          ]
         }
       ]
     },
@@ -685,7 +689,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -792,7 +799,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -1040,7 +1050,12 @@
             ],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "BranchDeliveryChanged",
+            "ReleaseRequestChanged",
+            "ReleaseRequestSourceMoved"
+          ]
         }
       ]
     },
@@ -1173,7 +1188,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -1249,7 +1267,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityCreated"
+          ]
         },
         {
           "operationId": "deleteFrontDesk",
@@ -1275,7 +1296,10 @@
             "instants": [],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "ProjectDeleted"
+          ]
         },
         {
           "operationId": "ensureAgentConfigRepository",
@@ -1353,7 +1377,10 @@
             "instants": [],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "ProjectChanged"
+          ]
         },
         {
           "operationId": "stopFrontDesk",
@@ -1428,7 +1455,10 @@
               "$.wrapper.cloneUrl"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "ProjectCreated"
+          ]
         }
       ]
     },
@@ -1789,7 +1819,10 @@
             ],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "PitchChanged"
+          ]
         },
         {
           "operationId": "archivePitch",
@@ -1810,7 +1843,10 @@
             ],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "PitchChanged"
+          ]
         },
         {
           "operationId": "createPitch",
@@ -1847,7 +1883,10 @@
             ],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "PitchChanged"
+          ]
         },
         {
           "operationId": "getPitch",
@@ -1985,7 +2024,11 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityCommented",
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -2023,7 +2066,10 @@
             ],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "IdeaArchived"
+          ]
         },
         {
           "operationId": "createIdea",
@@ -2151,7 +2197,10 @@
             ],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "IdeaUpdated"
+          ]
         },
         {
           "operationId": "unarchiveIdea",
@@ -2170,7 +2219,10 @@
             ],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "IdeaUnarchived"
+          ]
         }
       ]
     },
@@ -2227,7 +2279,10 @@
             ],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "IdeaCreated"
+          ]
         },
         {
           "operationId": "createWork",
@@ -2256,7 +2311,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityCreated"
+          ]
         },
         {
           "operationId": "listProjectWork",
@@ -2481,7 +2539,11 @@
               "$.request.qualityGates[*].checks[*].name"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "BranchDeliveryChanged",
+            "ReleaseRequestStateChanged"
+          ]
         }
       ]
     },
@@ -2582,7 +2644,10 @@
             ],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "IdeaUpdated"
+          ]
         },
         {
           "operationId": "reprioritizeIdea",
@@ -2600,7 +2665,10 @@
             "instants": [],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "IdeaUpdated"
+          ]
         }
       ]
     },
@@ -2777,7 +2845,11 @@
               "$.dispatch.branch"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityAssigned",
+            "EntityTransitioned"
+          ]
         },
         {
           "operationId": "getWork",
@@ -2885,7 +2957,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -2918,7 +2993,11 @@
               "$.dispatch.branch"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityAssigned",
+            "EntityTransitioned"
+          ]
         },
         {
           "operationId": "getWork",
@@ -3040,7 +3119,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -3073,7 +3155,11 @@
               "$.dispatch.branch"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityAssigned",
+            "EntityTransitioned"
+          ]
         },
         {
           "operationId": "getWork",
@@ -3181,7 +3267,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -3214,7 +3303,11 @@
               "$.dispatch.branch"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityAssigned",
+            "EntityTransitioned"
+          ]
         },
         {
           "operationId": "getWork",
@@ -3309,7 +3402,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         },
         {
           "operationId": "startWorkRefinement",
@@ -3544,7 +3640,12 @@
               "$.request.qualityGates[*].checks[*].name"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "ApprovalRequirementChanged",
+            "ReleaseRequestChanged",
+            "ReleaseRequestStateChanged"
+          ]
         },
         {
           "operationId": "getCommitFileDiff",
@@ -3919,7 +4020,11 @@
               "$.request.qualityGates[*].checks[*].name"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "BranchDeliveryChanged",
+            "ReleaseRequestStateChanged"
+          ]
         }
       ]
     },
@@ -3967,7 +4072,10 @@
               "$.request.qualityGates[*].checks[*].runId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "ReleaseRequestChanged"
+          ]
         },
         {
           "operationId": "getReleaseRequest",
@@ -4295,7 +4403,12 @@
               "$.id"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "ApprovalRequirementChanged",
+            "ReleaseRequestChanged",
+            "ReleaseRequestStateChanged"
+          ]
         },
         {
           "operationId": "waiveReleaseRequestAutomations",
@@ -4329,7 +4442,12 @@
               "$.request.qualityGates[*].checks[*].name"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "ApprovalRequirementChanged",
+            "ReleaseRequestChanged",
+            "ReleaseRequestStateChanged"
+          ]
         }
       ]
     },
@@ -4401,7 +4519,10 @@
               "$.request.qualityGates[*].checks[*].detail"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "ReleaseRequestChanged"
+          ]
         }
       ]
     },
@@ -4436,7 +4557,11 @@
             ],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "BranchDeliveryChanged",
+            "ReleaseRequestChanged"
+          ]
         }
       ]
     },
@@ -5336,7 +5461,10 @@
               "$.description"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityCreated"
+          ]
         },
         {
           "operationId": "getReleaseRequest",
@@ -5401,7 +5529,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityCreated"
+          ]
         },
         {
           "operationId": "dispatchWork",
@@ -5422,7 +5553,10 @@
               "$.dispatch.branch"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityAssigned"
+          ]
         },
         {
           "operationId": "getWork",
@@ -5530,7 +5664,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -5745,7 +5882,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         },
         {
           "operationId": "setWorkBlocked",
@@ -5764,7 +5904,10 @@
             "instants": [],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityBlockChanged"
+          ]
         },
         {
           "operationId": "setWorkStatus",
@@ -5789,7 +5932,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         },
         {
           "operationId": "transitionWork",
@@ -5827,7 +5973,10 @@
               "$"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -5962,7 +6111,10 @@
               "$.repository.cloneUrl"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "RepositoryRenamed"
+          ]
         },
         {
           "operationId": "resolveRepositoryName",
@@ -6127,7 +6279,12 @@
             ],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "BranchDeliveryChanged",
+            "ReleaseRequestChanged",
+            "ReleaseRequestStateChanged"
+          ]
         }
       ]
     },
@@ -6612,7 +6769,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityCreated"
+          ]
         },
         {
           "operationId": "getWork",
@@ -6818,7 +6978,10 @@
             ],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityCommented"
+          ]
         },
         {
           "operationId": "deleteWorkComment",
@@ -7386,7 +7549,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -7641,7 +7807,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -7754,7 +7923,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -8908,7 +9080,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -8941,7 +9116,11 @@
               "$.dispatch.branch"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityAssigned",
+            "EntityTransitioned"
+          ]
         },
         {
           "operationId": "getWork",
@@ -9042,7 +9221,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -9162,7 +9344,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },
@@ -9306,7 +9491,10 @@
               "$.qualifiedId"
             ],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ]
         }
       ]
     },

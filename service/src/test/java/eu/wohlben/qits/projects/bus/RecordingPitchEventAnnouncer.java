@@ -19,6 +19,7 @@ public class RecordingPitchEventAnnouncer extends PitchEventAnnouncer {
   @Override
   protected synchronized void publish(QitsEvent event) {
     published.add(event);
+    super.publish(event); // on to the bus, dark in %test: only its PublishObservers see it
   }
 
   /** Every {@link PitchChanged} recorded about {@code pitchId}, in order. */

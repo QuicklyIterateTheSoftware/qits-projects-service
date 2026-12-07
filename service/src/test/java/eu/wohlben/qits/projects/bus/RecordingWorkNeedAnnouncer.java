@@ -18,6 +18,7 @@ public class RecordingWorkNeedAnnouncer extends WorkNeedAnnouncer {
   @Override
   protected synchronized void publish(WorkNeedMet event) {
     published.add(event);
+    super.publish(event); // on to the bus, dark in %test: only its PublishObservers see it
   }
 
   /** Every event that would have been published since the last {@link #reset()}, in order. */

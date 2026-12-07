@@ -10,6 +10,12 @@ import java.util.List;
  * NamedAgentStateChanged} instead of publishing it, so a test can see what a named agent's state
  * change announced. An ordinary bean over the {@code @DefaultBean}, so it wins the injection point;
  * the wire mapping ({@link NamedAgentStateEventAnnouncer#event}) still runs.
+ *
+ * <p><b>It does not hand the event on to the bus</b> (qits-3314), unlike the other recording
+ * announcers: every production path reaches it from {@code NamedAgentHost.observeLater}, on a
+ * virtual thread of its own, so the event races the response of the door that caused it — and lands in later requests' windows. Forwarded, {@code
+ * GoldenMasterRecordingTest}'s {@code publishes} would name it on some runs and not on others; an
+ * event published after the response is not recorded, and this one is never ordered before it.
  */
 @ApplicationScoped
 public class RecordingNamedAgentStateEventAnnouncer extends NamedAgentStateEventAnnouncer {

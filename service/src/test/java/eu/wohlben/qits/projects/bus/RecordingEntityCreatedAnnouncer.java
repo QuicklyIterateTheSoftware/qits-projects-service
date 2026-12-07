@@ -17,6 +17,7 @@ public class RecordingEntityCreatedAnnouncer extends EntityCreatedAnnouncer {
   @Override
   protected synchronized void publish(EntityCreated event) {
     published.add(event);
+    super.publish(event); // on to the bus, dark in %test: only its PublishObservers see it
   }
 
   /**

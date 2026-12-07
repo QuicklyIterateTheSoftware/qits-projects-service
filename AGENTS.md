@@ -4629,6 +4629,32 @@ reintroduce it: a rule that matches nothing anywhere else is still a typo worth 
   release flow's shared fakes the states need (`FakeActiveBuilds`, `FakeReleaseDecisions`,
   `FakeDeploymentRequests`, `RecordingReleaseGitHost` per repository) are set by the state, never
   assumed.
+  <br>**Each operation names the events its request published** (qits-3314, epic qits-3178):
+  `"publishes": ["EntityCommented", "EntityTransitioned"]` on the operation's index entry — the
+  sorted, distinct `QitsEvent.name()`s (the wire name a listener subscribes to) — and no key at all
+  where it published none; `"publishesRecorded": true`, right after `provider`, says the index
+  carries the key (`formatVersion` stays 1, both keys are additive). The recorder reads them off the
+  eventstream kit's `PublishedEvents`, a `PublishObserver` the bus tells **before** its enabled
+  check, so the bus stays dark in `%test`. **The window is exactly one request**: `start()` after
+  `ProviderStates.setUp`, so nothing the state published counts, and `stop()` once the answer is
+  read, before `cleanUp()`. What the request publishes before it answers is recorded — after its
+  commit (`AFTER_SUCCESS` observers, an interposed synchronization) included; **an event published
+  after the response returned — a background fold, a sweep, an executor's follow-up — is not
+  recorded**, and no sleep may be added to catch one, so `publishes` is a lower bound on what the
+  door leads to, never a claim that nothing else follows. The suite's announcer doubles still
+  record and still keep the bus from the outbox, but every publish now reaches the bus's observers:
+  the doubles that extend their adapter call `super.publish`, and the eight that implement a port
+  instead (`releasehost/Recording*Announcer`, the domain test-jar's project and repository ones)
+  are decorated by `bus/SuiteBusDecorators`, which hands the call on to an unmanaged copy of the
+  shipped adapter wired with `ProjectSlugs.NONE`/`UserNames.NONE`. **Two doubles do not forward,
+  on purpose**: `RefinementRoomChanged` (`RefinementRoomEvents`, a virtual thread after an
+  `@ObservesAsync`, debounced hint) and `NamedAgentStateChanged` (`NamedAgentHost.observeLater`, a
+  virtual thread) are only ever published off the request's thread, so they raced the response and
+  leaked into the next interactions' windows — read doors included — and the index named them on
+  some runs only; neither appears in any `publishes`. A new announcer whose double neither extends
+  its adapter nor is decorated there publishes nothing the recording can see; one that publishes
+  off-thread must not forward either.
+  `GoldenMasterMachineryTest` pins the shape.
   <br>**The platform publishes it, from `release.yml`'s `contracts:` declaration** (epic qits-620;
   README "What a release publishes"): the jar `eu.wohlben.qits:qits-projects-golden-masters`, the
   npm package `@qits/projects-golden-masters` and the `@contracts/qits-projects` docs bundle, each

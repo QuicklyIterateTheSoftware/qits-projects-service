@@ -18,6 +18,7 @@ public class RecordingIdeaEventAnnouncer extends IdeaEventAnnouncer {
   @Override
   protected synchronized void publish(QitsEvent event) {
     published.add(event);
+    super.publish(event); // on to the bus, dark in %test: only its PublishObservers see it
   }
 
   public synchronized List<QitsEvent> published() {
