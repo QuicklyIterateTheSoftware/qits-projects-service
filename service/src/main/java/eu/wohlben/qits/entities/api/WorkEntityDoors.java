@@ -374,7 +374,9 @@ public class WorkEntityDoors {
     if (body != null && body.isObject() && body.has(EntitySchemas.INSPIRED_BY)) {
       EntitiesAgentAccess.requireIdeaWriter(identity);
     }
-    refuseAnotherHoldersItem(identity, current, body);
+    if (body != null && body.isObject() && body.has(ASSIGNEE)) {
+      refuseAnotherHoldersItem(identity, current);
+    }
 
     // What the item needs (qits-1903), judged with the rest of the patch so one 400 lists every
     // complaint: the shape in readPatch, what each entry names here.
@@ -427,16 +429,14 @@ public class WorkEntityDoors {
 
   /**
    * <b>A project agent takes only unassigned work</b> (qits-2672, epic qits-2521): a long-running
-   * project agent's patch that names {@code assignee} at all — another name, or null to clear it —
-   * on an item already assigned to a name that is not its own is a 409, before the body is judged or
-   * anything written. A person, the desk and every other machine keep the write as it was.
+   * project agent's write of {@code assignee} — another name, or null to clear it — on an item
+   * already assigned to a name that is not its own is a 409, before the body is judged or anything
+   * written. A patch writes it when it names {@code assignee} at all; a PUT and a transition entry
+   * when the assignee they state differs from the one the row holds (qits-3422). A person, the desk
+   * and every other machine keep the write as it was.
    */
-  private void refuseAnotherHoldersItem(
-      SecurityIdentity identity, TransitionedEntity current, JsonNode body) {
-    if (body == null
-        || !body.isObject()
-        || !body.has(ASSIGNEE)
-        || !EntityMovers.isProjectAgent(identity)) {
+  private void refuseAnotherHoldersItem(SecurityIdentity identity, TransitionedEntity current) {
+    if (!EntityMovers.isProjectAgent(identity)) {
       return;
     }
     String holder = current.assignee();
@@ -1133,6 +1133,7 @@ public class WorkEntityDoors {
       stated = toIds(request, keys);
     }
     requireAgentProjects(identity, stated);
+    requireCreateAndPatchRules(identity, stated);
     Map<String, TransitionedEntity> written =
         transitions.transition(stated, EntitiesPrincipal.changedBy(identity));
 
@@ -1289,6 +1290,48 @@ public class WorkEntityDoors {
     } catch (NotFoundException unknown) {
       return named;
     }
+  }
+
+  /**
+   * <b>A PUT and a transition write the assignee and the repository by the rules create and PATCH
+   * apply</b> (qits-3422), in PATCH's order: the holder's 409 for every entry first, then each
+   * repository's 404 or 400 — before the transition judges the rest of the body or writes anything.
+   *
+   * <p>Both doors restate the whole row on every save, so only a value that <b>changes</b> is a
+   * write here: the assignee the row holds, restated, takes nothing (the claim rule of {@code
+   * AssigneeWrites.claim}), and the repository the row already names, restated, is not asked again
+   * — an edit of a task's title must not fail on a repository that has since left the project. An
+   * absent or blank value clears, and clearing another holder's assignee is taking the item too. An
+   * entry whose id names no row is left to the transition's own 400.
+   */
+  private void requireCreateAndPatchRules(
+      SecurityIdentity identity, Map<String, EntityTransition> stated) {
+    if (stated == null || stated.isEmpty()) {
+      return;
+    }
+    Map<String, TransitionedEntity> current = catalog.byIds(stated.keySet());
+    for (Map.Entry<String, EntityTransition> entry : stated.entrySet()) {
+      TransitionedEntity row = current.get(entry.getKey());
+      if (row != null
+          && entry.getValue() != null
+          && !Objects.equals(
+              asWritten(entry.getValue().assignee()), asWritten(row.assignee()))) {
+        refuseAnotherHoldersItem(identity, row);
+      }
+    }
+    for (Map.Entry<String, EntityTransition> entry : stated.entrySet()) {
+      TransitionedEntity row = current.get(entry.getKey());
+      String repositoryId =
+          entry.getValue() == null ? null : asWritten(entry.getValue().repositoryId());
+      if (row != null && repositoryId != null && !repositoryId.equals(row.repositoryId())) {
+        requireRepositoryIn(repositoryId, row.projectId());
+      }
+    }
+  }
+
+  /** A stated value as the transition writes it: blank is null, anything else untouched. */
+  private static String asWritten(String value) {
+    return value == null || value.isBlank() ? null : value;
   }
 
   /**

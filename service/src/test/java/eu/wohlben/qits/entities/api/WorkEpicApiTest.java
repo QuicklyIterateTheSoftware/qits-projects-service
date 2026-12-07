@@ -155,6 +155,68 @@ class WorkEpicApiTest {
         .statusCode(400);
   }
 
+  /**
+   * The repository rule of create and PATCH holds on the whole-row doors too (qits-3422): a PUT or a
+   * transition naming another project's repository is a 400, an unknown one a 404, and nothing is
+   * written. The repository the task already names, restated, is not asked again.
+   */
+  @Test
+  void aReplaceOrTransitionCannotBindARepositoryOfAnotherProject() {
+    EntityFixtures.Project projectA = EntityFixtures.project("Epics Project");
+    EntityFixtures.Project projectB = EntityFixtures.project("Epics Project");
+    String repositoryInA = EntityFixtures.repository(projectA.id());
+    String repositoryInB = EntityFixtures.repository(projectB.id());
+    String feature = WorkRequests.feature(WorkRequests.epic(projectA.id(), "E"), "F");
+    String task = EntityFixtures.task(feature, repositoryInA);
+    String foreign = "Repository " + repositoryInB + " is not in this entity's project";
+
+    replace(task, taskRow(feature, repositoryInB))
+        .statusCode(400)
+        .body("message", org.hamcrest.Matchers.containsString(foreign));
+    replace(task, taskRow(feature, "no-such-repo"))
+        .statusCode(404)
+        .body("message", org.hamcrest.Matchers.containsString("Repository not found: no-such-repo"));
+    transition(task, taskRow(feature, repositoryInB))
+        .statusCode(400)
+        .body("message", org.hamcrest.Matchers.containsString(foreign));
+    transition(task, taskRow(feature, "no-such-repo")).statusCode(404);
+    given().when().get(WORK + task).then().statusCode(200).body("repositoryId", equalTo(repositoryInA));
+
+    // Restating the repository the task holds is written, through both doors.
+    replace(task, taskRow(feature, repositoryInA))
+        .statusCode(200)
+        .body("repositoryId", equalTo(repositoryInA));
+    transition(task, taskRow(feature, repositoryInA))
+        .statusCode(200)
+        .body(task + ".repositoryId", equalTo(repositoryInA));
+  }
+
+  /** A task's whole row as {@code PUT /work/{id}} and a transition entry take it, at REPORTED. */
+  private static Map<String, Object> taskRow(String feature, String repositoryId) {
+    Map<String, Object> row =
+        new java.util.HashMap<>(
+            map(
+                "archetype", "TASK",
+                "title", "The step",
+                "status", "REPORTED",
+                "membership", Collections.singletonMap("parent", feature)));
+    row.put("repositoryId", repositoryId);
+    return row;
+  }
+
+  private static ValidatableResponse replace(String id, Map<String, Object> row) {
+    return given().contentType(ContentType.JSON).body(row).when().put(WORK + id).then();
+  }
+
+  private static ValidatableResponse transition(String id, Map<String, Object> row) {
+    return given()
+        .contentType(ContentType.JSON)
+        .body(Collections.singletonMap(id, row))
+        .when()
+        .post(WORK + "transition")
+        .then();
+  }
+
   @Test
   void anEpicUnderAnUnknownProjectIsA404() {
     create(map("archetype", "EPIC", "project", "ghost", "title", "X")).statusCode(404);
