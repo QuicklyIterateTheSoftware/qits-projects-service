@@ -2822,16 +2822,18 @@ snapshots already written keep their `ticketId`. What rides with it:
   keeps the grammar and delegates its lookup there. The PATCH is a JSON merge patch read as a
   `JsonNode`, like `PATCH /work/{qualifiedId}`, and `body` is its only property: `{}`, null, blank, a
   server-owned or unknown property are one 400. It never moves `author`, and **only the author
-  edits** (qits-1448): a caller whose comment author (below) or principal name is not the row's
-  `author` is a 403 `Only the comment's author may edit it.` — admins included; a null author is
-  nobody's. Order: 404 entity, 404 comment, 403 project, 403 author, 400 patch.
+  edits** (qits-1448): a caller is exactly one author (qits-3423) — its agent id with an `agent`
+  claim, else its principal name — and one whose author is not the row's `author` is a 403 `Only
+  the comment's author may edit it.` — admins included; a null author is nobody's. Order: 404 entity, 404 comment, 403 project, 403 author, 400 patch.
 - **An agent's comment is authored by its agent (qits-1448).** A bearer carrying the `agent` claim
   (a uuid, qits-1213) stamps `author` with it (`EntitiesPrincipal.commentAuthor`), and the agent's
   work item is resolved at write time (`WorkspaceAgentLookup`) into `entity_comment.author_work_id`
   (epics V31, no FK). The wire adds `authorAgentOf` (that row's qualified id, read-time, null when
   unresolved or gone) and `editable` (whether this caller may edit it); both are server-owned in the
   patch. The audit row's `changedBy` stays the principal. In-service writers keep the 3-arg
-  `EntityCommentService.addComment`, which stamps `author = changedBy`.
+  `EntityCommentService.addComment`, which stamps `author = changedBy`. The block door's remark is
+  authored the same way (qits-3423, `EntityBlocks.apply` six-argument form); `blockedBy` and the audit
+  actor stay the principal.
 - **A comment through the door tells the item's agent (qits-1448).** After `POST
   /work/{qualifiedId}/comments` commits, `api/CommentTurns` hands one `WorkspaceAgentTurns` turn,
   `(<who> just commented on <qualifiedId>)`, to the agent of `auditRootOf(entity)` (a task's comment

@@ -875,12 +875,20 @@ public class WorkEntityDoors {
 
   // --- the block -------------------------------------------------------------------------------
 
-  /** Blocks or unblocks {@code entity}: the binding (403), then {@link EntityBlocks}' rules. */
+  /**
+   * Blocks or unblocks {@code entity}: the binding (403), then {@link EntityBlocks}' rules. The
+   * remark on the thread is authored as the comment door authors it (qits-3423) — the bearer's agent
+   * with its work item, else the principal — while the block's own {@code blockedBy} and the audit
+   * row keep the principal.
+   */
   public EntityBlocks.Blocked block(
       SecurityIdentity identity, WorkEntity entity, boolean blocked, String reason) {
     EntitiesAgentAccess.requireProject(identity, entity.projectId);
+    String author = EntitiesPrincipal.commentAuthor(identity);
+    String authorWorkId = callerAgents.workOf(identity).orElse(null);
     WorkEntity written =
-        blocks.apply(entity, blocked, reason, EntitiesPrincipal.changedBy(identity));
+        blocks.apply(
+            entity, blocked, reason, author, authorWorkId, EntitiesPrincipal.changedBy(identity));
     publisher.fire(written.projectId, ProjectChangeHint.Topic.of(written.archetype));
     return EntityBlocks.Blocked.of(written);
   }
@@ -1018,14 +1026,18 @@ public class WorkEntityDoors {
   }
 
   /**
-   * Whether {@code identity} wrote {@code comment}: its author is the caller's comment author (the
-   * agent, for an agent) or the caller's principal name — the second arm lets an agent edit what
-   * it wrote under its token subject before qits-1448. A comment with no author is nobody's.
+   * Whether {@code identity} wrote {@code comment}. A caller is exactly one comment author: with an
+   * {@code agent} claim that is a uuid it is that agent, and owns only the comments whose author is
+   * that agent id; without one it is its principal, and owns only the comments whose author is that
+   * principal's name. A comment with no author is nobody's.
+   *
+   * <p>The legacy arm — an agent editing what it wrote under its token subject before qits-1448 —
+   * is gone since qits-3423: it let every agent token of one principal edit whatever that
+   * principal had authored.
    */
   static boolean isAuthor(SecurityIdentity identity, EntityComment comment) {
     return comment.author != null
-        && (comment.author.equals(EntitiesPrincipal.commentAuthor(identity))
-            || comment.author.equals(EntitiesPrincipal.changedBy(identity)));
+        && comment.author.equals(EntitiesPrincipal.commentAuthor(identity));
   }
 
   /** One comment as {@code identity} reads it, its agent's work item resolved on its own. */

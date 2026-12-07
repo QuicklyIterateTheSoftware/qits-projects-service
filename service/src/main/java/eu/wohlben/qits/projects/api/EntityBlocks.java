@@ -159,6 +159,26 @@ public class EntityBlocks {
    *     caller differently
    */
   public WorkEntity apply(WorkEntity entity, boolean blocked, String reason, String changedBy) {
+    return apply(entity, blocked, reason, changedBy, null, changedBy);
+  }
+
+  /**
+   * As {@link #apply(WorkEntity, boolean, String, String)}, with the remark on the thread authored
+   * as the comment door authors a comment (qits-3423): {@code author} — the bearer's agent id, else
+   * the principal — and {@code authorWorkId}, the agent's work item ({@code null} for a principal).
+   * {@code changedBy} stays the principal: it is the block's {@code blockedBy} and the audit actor.
+   * The four-argument form is this one for a caller that is its own principal.
+   *
+   * @param author who the remark is by
+   * @param authorWorkId the author agent's work item id, or {@code null}
+   */
+  public WorkEntity apply(
+      WorkEntity entity,
+      boolean blocked,
+      String reason,
+      String author,
+      String authorWorkId,
+      String changedBy) {
     String stated = reason == null ? "" : reason.trim();
     if (blocked && stated.isEmpty()) {
       throw new BadRequestException(
@@ -172,7 +192,7 @@ public class EntityBlocks {
     // Read before the write: the door's row is the value the flag had, and only a change is told.
     // The EFFECTIVE value (qits-895): an unblock that clears only a derived block is a change too.
     boolean was = EntityBlockState.of(entity).blocked();
-    thread.addComment(entity.id, remark(blocked, stated), changedBy);
+    thread.addComment(entity.id, remark(blocked, stated), author, authorWorkId, changedBy);
     WorkEntity written =
         entities.setBlocked(
             entity.archetype, entity.id, blocked, stated.isEmpty() ? null : stated, changedBy);
