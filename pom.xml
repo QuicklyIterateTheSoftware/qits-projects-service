@@ -116,7 +116,7 @@
 
              Do not hand-edit it to chase a release you just made. The train owns it, the release
              request is where it is reviewed, and a hand-written pin asserts a pair nobody gated. -->
-        <qits.projects-daemon-protocol.version>2026.1207.84136</qits.projects-daemon-protocol.version>
+        <qits.projects-daemon-protocol.version>2026.1207.125016</qits.projects-daemon-protocol.version>
 
         <!-- The platform event bus: the outbox, the idempotent PUT, the durable listener and
              CausationScope. Published by libs/qits-eventstream into the platform Maven repository,
@@ -132,7 +132,7 @@
              PINNED AT A RELEASED CALVER, never a snapshot, for the reason spelled out above the
              vocabulary jar: a snapshot that resolves only from a warm docker layer and a
              developer's ~/.m2 is a red release waiting for whoever next edits a file. -->
-        <qits.containers-client.version>2026.1207.80146</qits.containers-client.version>
+        <qits.containers-client.version>2026.1207.93511</qits.containers-client.version>
 
         <!-- THE REFINEMENT IMAGE PIN, AS A DEPENDENCY. This is not an ordinary library version: the
              artifact is qits-workspace-daemon's wire contract, and its version IS the tag of the
@@ -151,7 +151,7 @@
              qits-platform-maintenance moves it on `maintenance/dependencies` like any other internal
              pin, and it is gated here. Do not hand-edit it to chase a release you just cut — the
              next bump overwrites the edit, and in between it asserts a pairing nobody proved. -->
-        <qits.workspace-daemon-protocol.version>2026.1207.85323</qits.workspace-daemon-protocol.version>
+        <qits.workspace-daemon-protocol.version>2026.1207.125634</qits.workspace-daemon-protocol.version>
 
         <!-- qits-integrations-quarkus ships two jars this repo consumes, released together, so they
              carry ONE version property rather than drifting apart:
@@ -250,15 +250,15 @@
         <qits.workspaces-golden-masters.version>2026.1126.230805</qits.workspaces-golden-masters.version>
         <qits.maintenance-golden-masters.version>2026.1204.145537</qits.maintenance-golden-masters.version>
         <qits.events-golden-masters.version>2026.1201.102620</qits.events-golden-masters.version>
-        <qits.ci-golden-masters.version>2026.1119.60052</qits.ci-golden-masters.version>
+        <qits.ci-golden-masters.version>2026.1207.95501</qits.ci-golden-masters.version>
         <qits.idp-golden-masters.version>2026.1202.215958</qits.idp-golden-masters.version>
-        <qits.deployments-golden-masters.version>2026.1207.71513</qits.deployments-golden-masters.version>
+        <qits.deployments-golden-masters.version>2026.1207.132712</qits.deployments-golden-masters.version>
         <qits.containers-golden-masters.version>2026.1114.40637</qits.containers-golden-masters.version>
         <qits.projects-daemon-golden-masters.version>2026.1129.204100</qits.projects-daemon-golden-masters.version>
         <!-- qits-system's golden masters (epic qits-1481): the lease, work-volume and target doors
              targethost/HttpSystemLeases calls (contracts/consumer/SystemContract), recorded for the
              DESK tenant. The same rule: a qits-maintenance bump moves it. -->
-        <qits.system-golden-masters.version>2026.1207.4146</qits.system-golden-masters.version>
+        <qits.system-golden-masters.version>2026.1207.100505</qits.system-golden-masters.version>
         <!-- pact-jvm's JUnit 5 provider, the estate's first pact provider dependency. The SAME
              pact-jvm version the consumers write their pacts with (qits-workspaces: 4.6.21), so the
              model that reads a pact is the one that wrote it. Plain pact-jvm with an HttpTestTarget
