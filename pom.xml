@@ -30,7 +30,7 @@
          the mandatory -Dqits.variant=oauth|forwardauth|local auth profiles. -->
     <groupId>eu.wohlben.qits</groupId>
     <artifactId>qits-projects</artifactId>
-    <version>2026.1206.233755</version>
+    <version>2026.1207.3450</version>
     <packaging>pom</packaging>
     <name>qits-projects</name>
 
