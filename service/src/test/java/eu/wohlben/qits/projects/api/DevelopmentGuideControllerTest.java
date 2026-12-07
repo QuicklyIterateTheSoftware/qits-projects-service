@@ -316,6 +316,30 @@ public class DevelopmentGuideControllerTest {
     assertTrue(read("workstation").getString("markdown").contains("`contracts.Verify` writes"));
   }
 
+  /** qits-3462: an unedited row of the text before the lease's addresses rule rolls forward. */
+  @Test
+  public void uneditedPartsRollForwardFromQits3462() {
+    String flowKey = DevelopmentGuideDefaults.FLOW_KEY;
+    surfaces.save(
+        flowKey,
+        withText(surfaces.get(flowKey), DevelopmentGuideDefaults.QITS_3462_PREVIOUS_DEVELOPMENT_FLOW),
+        null);
+    String stationKey = DevelopmentGuideDefaults.key("workstation");
+    surfaces.save(
+        stationKey,
+        withText(
+            surfaces.get(stationKey), DevelopmentGuideDefaults.QITS_3462_PREVIOUS_WORKSTATION_GUIDE),
+        null);
+
+    assertTrue(guide.rollForward() >= 2);
+
+    for (String variant : List.of("agent", "workstation")) {
+      String markdown = read(variant).getString("markdown");
+      assertTrue(markdown.contains("the CI lease gives them"), variant);
+      assertTrue(markdown.contains("`\"${QITS_MAVEN_CENTRAL_URL:-https://…}\"`"), variant);
+    }
+  }
+
   @Test
   public void theAgentVariantIsItsBriefThenTheFlow() {
     String markdown = read("agent").getString("markdown");
@@ -575,7 +599,8 @@ public class DevelopmentGuideControllerTest {
             DevelopmentGuideDefaults.QITS_3131_PREVIOUS_DEVELOPMENT_FLOW,
             DevelopmentGuideDefaults.QITS_3118_PREVIOUS_DEVELOPMENT_FLOW,
             DevelopmentGuideDefaults.QITS_3177_PREVIOUS_DEVELOPMENT_FLOW,
-            DevelopmentGuideDefaults.QITS_3298_PREVIOUS_DEVELOPMENT_FLOW),
+            DevelopmentGuideDefaults.QITS_3298_PREVIOUS_DEVELOPMENT_FLOW,
+            DevelopmentGuideDefaults.QITS_3462_PREVIOUS_DEVELOPMENT_FLOW),
         DevelopmentGuideDefaults.PREVIOUS.get(DevelopmentGuideDefaults.FLOW_KEY),
         "an unedited flow part rolls forward to the new text");
     assertTrue(
@@ -664,7 +689,8 @@ public class DevelopmentGuideControllerTest {
           || previous.equals(DevelopmentGuideDefaults.QITS_3131_PREVIOUS_DEVELOPMENT_FLOW)
           || previous.equals(DevelopmentGuideDefaults.QITS_3118_PREVIOUS_DEVELOPMENT_FLOW)
           || previous.equals(DevelopmentGuideDefaults.QITS_3177_PREVIOUS_DEVELOPMENT_FLOW)
-          || previous.equals(DevelopmentGuideDefaults.QITS_3298_PREVIOUS_DEVELOPMENT_FLOW)) {
+          || previous.equals(DevelopmentGuideDefaults.QITS_3298_PREVIOUS_DEVELOPMENT_FLOW)
+          || previous.equals(DevelopmentGuideDefaults.QITS_3462_PREVIOUS_DEVELOPMENT_FLOW)) {
         continue; // shipped after qits-1816, so it carries qits-1816's paragraph by right
       }
       assertFalse(previous.contains("A red automation"), "a previous text was rewritten");
@@ -798,7 +824,8 @@ public class DevelopmentGuideControllerTest {
             DevelopmentGuideDefaults.QITS_3131_PREVIOUS_WORKSTATION_GUIDE,
             DevelopmentGuideDefaults.QITS_3118_PREVIOUS_WORKSTATION_GUIDE,
             DevelopmentGuideDefaults.QITS_3177_PREVIOUS_WORKSTATION_GUIDE,
-            DevelopmentGuideDefaults.QITS_3298_PREVIOUS_WORKSTATION_GUIDE),
+            DevelopmentGuideDefaults.QITS_3298_PREVIOUS_WORKSTATION_GUIDE,
+            DevelopmentGuideDefaults.QITS_3462_PREVIOUS_WORKSTATION_GUIDE),
         DevelopmentGuideDefaults.PREVIOUS.get(DevelopmentGuideDefaults.key("workstation")),
         "an unedited workstation part rolls forward to the new text");
   }
