@@ -115,7 +115,11 @@ public class ProjectAgentDaemonPinIT {
         System.getenv()
             .getOrDefault(
                 "QITS_MAVEN_REPOSITORY_URL", System.getProperty("qits.maven.repository.url", ""));
-    int marker = maven.indexOf("/artifacts/");
+    // The LAST /artifacts/ (qits-3323): on a node with the artifacts mirror on, the runner routes
+    // the lease to http://<gw>:47380/artifacts/registry/artifacts/maven/maven (qits-3004), and the
+    // store's own /artifacts/ is the second one. The first one names the mirror's upstream switch,
+    // where /daemons/ is "no such artifacts upstream" — a 404 for a daemon the store holds.
+    int marker = maven.lastIndexOf("/artifacts/");
     return marker < 0 ? "" : maven.substring(0, marker) + "/artifacts";
   }
 
