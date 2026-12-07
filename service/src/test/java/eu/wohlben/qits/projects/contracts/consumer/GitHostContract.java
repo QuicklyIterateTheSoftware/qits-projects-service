@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 final class GitHostContract {
 
-  static final String PROVIDER = "qits-githost-service";
+  static final String PROVIDER = "qits-githost-goservice";
   static final String APP = "qits-githost";
 
   private static final GitHostBearer BEARER = () -> Optional.of("machine-token");
