@@ -251,6 +251,23 @@ final class IdpContract {
         names.of(person.path("subject").asText()));
   }
 
+  /** The gate's triggers: one per credential form, so each row's description is its own. */
+  static final String GATE_GRANT = "qits-ingress-core's gate (a Basic client id and secret)";
+
+  static final String GATE_INTROSPECT = "qits-ingress-core's gate (a qits_tok_ value)";
+
+  static final String GATE_INTROSPECT_REFUSED =
+      "qits-ingress-core's gate (a deleted qits_tok_ value)";
+
+  static final String GATE_SESSION = "qits-ingress-core's session gate (a session cookie)";
+
+  static final String GATE_SESSION_REFUSED =
+      "qits-ingress-core's session gate (an unknown cookie)";
+
+  /** Every gate trigger, for ConsumerCallCoverageTest's stand-ins. */
+  static final List<String> GATE_TRIGGERS =
+      List.of(GATE_GRANT, GATE_INTROSPECT, GATE_INTROSPECT_REFUSED, GATE_SESSION, GATE_SESSION_REFUSED);
+
   static final List<ConsumerRow> ROWS =
       List.of(
           row(
@@ -481,5 +498,124 @@ final class IdpContract {
                         .introspect(p.get("sessionToken"))
                         .isPresent());
               },
-              "POST /idp/api/sessions/introspect answering 200 with username and roles[]"));
+              "POST /idp/api/sessions/introspect answering 200 with username and roles[]"),
+          // --- qits-ingress-core's gate (qits-3260), made only with tls: wildcard ------------------
+          // Sent as the library's IdpCalls sends them: the Authorization given, Accept JSON, a form
+          // grant without an audience, or {"token": …}. The services with a GoldenInteraction pact
+          // make the same rows with IdpCalls itself (IngressIdpPactTest).
+          gateRow(
+              GATE_GRANT,
+              "issueToken",
+              "a service client with the system role",
+              "/idp/token",
+              null,
+              List.of("$.access_token"),
+              200,
+              (base, p) -> {
+                HttpResponse<String> answer =
+                    gatePost(base + "/idp/token", p, "application/x-www-form-urlencoded",
+                        "grant_type=client_credentials");
+                assertEquals(200, answer.statusCode(), answer.body());
+                assertFalse(
+                    new ObjectMapper().readTree(answer.body()).path("access_token").asText().isBlank());
+              },
+              "POST /idp/token, a caller's Basic pair relayed, answering 200 with access_token")
+              .withFormBody("grant_type=client_credentials"),
+          gateRow(
+              GATE_INTROSPECT,
+              "introspectToken",
+              "a commissioned token",
+              "/idp/api/tokens/introspect",
+              "{\"token\":\"{token}\"}",
+              List.of("$.accessToken", "$.expiresIn"),
+              200,
+              (base, p) -> {
+                HttpResponse<String> answer =
+                    gatePost(base + "/idp/api/tokens/introspect", p, "application/json",
+                        "{\"token\":\"" + p.get("token") + "\"}");
+                assertEquals(200, answer.statusCode(), answer.body());
+                JsonNode body = new ObjectMapper().readTree(answer.body());
+                assertFalse(body.path("accessToken").asText().isBlank());
+                assertTrue(body.path("expiresIn").isNumber());
+              },
+              "POST /idp/api/tokens/introspect answering 200 with accessToken and expiresIn"),
+          gateRow(
+              GATE_INTROSPECT_REFUSED,
+              "introspectToken",
+              "a commissioned token that was deleted",
+              "/idp/api/tokens/introspect",
+              "{\"token\":\"{token}\"}",
+              List.of(),
+              404,
+              (base, p) ->
+                  assertEquals(
+                      404,
+                      gatePost(base + "/idp/api/tokens/introspect", p, "application/json",
+                              "{\"token\":\"" + p.get("token") + "\"}")
+                          .statusCode()),
+              "POST /idp/api/tokens/introspect answering 404"),
+          gateRow(
+              GATE_SESSION,
+              "introspectSession",
+              "a signed-in person",
+              "/idp/api/sessions/introspect",
+              "{\"token\":\"{sessionToken}\"}",
+              List.of("$.userId", "$.expiresAt"),
+              200,
+              (base, p) -> {
+                HttpResponse<String> answer =
+                    gatePost(base + "/idp/api/sessions/introspect", p, "application/json",
+                        "{\"token\":\"" + p.get("sessionToken") + "\"}");
+                assertEquals(200, answer.statusCode(), answer.body());
+                JsonNode body = new ObjectMapper().readTree(answer.body());
+                assertFalse(body.path("userId").asText().isBlank());
+                assertFalse(body.path("expiresAt").asText().isBlank());
+              },
+              "POST /idp/api/sessions/introspect answering 200 with userId and expiresAt"),
+          gateRow(
+              GATE_SESSION_REFUSED,
+              "introspectSession",
+              "no session with the given token",
+              "/idp/api/sessions/introspect",
+              "{\"token\":\"{sessionToken}\"}",
+              List.of(),
+              404,
+              (base, p) ->
+                  assertEquals(
+                      404,
+                      gatePost(base + "/idp/api/sessions/introspect", p, "application/json",
+                              "{\"token\":\"" + p.get("sessionToken") + "\"}")
+                          .statusCode()),
+              "POST /idp/api/sessions/introspect answering 404"));
+
+  // --- qits-ingress-core's gate (qits-3260) --------------------------------------------------
+
+  private static ConsumerRow gateRow(
+      String trigger,
+      String operationId,
+      String state,
+      String path,
+      String body,
+      List<String> consumes,
+      int status,
+      ConsumerRow.Call call,
+      String needs) {
+    return new ConsumerRow(
+            PROVIDER, APP, operationId, state, "POST", path, Map.of(),
+            body == null ? null : json(body), consumes, status,
+            new Trigger("call", Trigger.CONSUMER, "call", trigger), call, needs)
+        .withHeaders(AUTH);
+  }
+
+  private static HttpResponse<String> gatePost(
+      String url, Map<String, String> p, String type, String body) throws Exception {
+    return RowClients.HTTP.send(
+        HttpRequest.newBuilder(URI.create(url))
+            .header("Authorization", p.get("authorization"))
+            .header("Content-Type", type)
+            .header("Accept", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
 }

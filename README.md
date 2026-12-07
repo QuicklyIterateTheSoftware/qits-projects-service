@@ -309,6 +309,64 @@ library jars map those onto `quarkus.datasource.*` themselves; a deployment name
 is no fallback: an unset variable stops the process at Flyway with the missing name in the message,
 rather than opening a store nobody meant.
 
+## Direct ingress (qits-3260)
+
+`projects.qits.<domain>` is served by the private edge today. With `qits-ingress-core` the service
+takes its callers itself, so the edge can leave. Two switches, one release each:
+
+| `deployments.yml` | What happens |
+| --- | --- |
+| no `tls` key | Plain HTTP on 8080 behind the edge, no gate. |
+| `tls: wildcard` (now) | The deployer hands over the platform certificate. At run time the library turns on TLS on 443 (`certificate_reload: restart`), the gate on 8080 and 443, CORS, 421 for a TLS request to another name, and a 5 s shutdown delay. The edge still owns the name and proxies to 8080 with a bearer, which the gate accepts. |
+| `tls: wildcard` and `ingress: direct` | The cutover: qits-dns points the name at the service. Nothing changes inside it. |
+
+**The gate** accepts a `qits-platform` JWT, a `qits_tok_` (as a bearer or a Basic password,
+introspected at idp with this service's own idp client), `Basic oauth2:<JWT>` and a Basic client id
+and secret. The routes always see `Authorization: Bearer <JWT>`, so `@RolesAllowed` judges as
+before. Without a credential only `/projects/q/health/*` answers, and the paths below; anything else is
+401. If idp cannot be reached, the answer is 503. Inbound `X-Qits-*` headers are dropped unless the
+caller holds a `qits:system` JWT.
+
+**No anonymous path; session paths for swagger-ui.** `/projects/q/swagger-ui` and
+`/projects/q/openapi` open with the `qits-session` cookie alone, as the edge let them. The
+daemons' dial-back stream needs a bearer since qits-767, so it is not anonymous either.
+
+**The sign-in terminal and the container proxy at the cutover.** The terminal offers `qits.bearer,
+<JWT>` when it dials this service directly; `quarkus.websockets-next.server.supported-subprotocols`
+lets the handshake select the marker. The container proxy forwards WebSockets to project
+containers as they are: a browser that dials it directly would carry the marker through, which
+the edge strips today. That is a cutover question, not one for this release.
+
+**Blast radius.** A wrong 401 here stops the desks and agents' control sockets, release request
+approvals, the landing app's project pages and every peer that reads repositories or pins (CI,
+maintenance, orchestrator, artifacts' gc). qits-deployments reads it only for the projects' egress
+grants, not to deploy or roll back, so a platform rollback of this service still works.
+
+**What the native image resolves.** A native image reads `application.properties` (and
+`META-INF/microprofile-config.properties`) at ordinal 0; the JVM build at 250. A line there for one
+of the library's keys could hold in every test and not ship. `NativeConfigResolutionTest` resolves
+the configuration the way the native image does and fails on such a line.
+
+**Every caller, proven on 8080 and 443** (`ingress/IngressCallersTest`), in the credential form its
+code sends:
+
+| Caller | Credential | What the test does |
+| --- | --- | --- |
+| Every project container's qits-projects-daemon: control socket `/projects/daemon/{projectId}` | a minted `qits:system` JWT; a runner-placed desk's project `qits_tok_` | 101; the desk's token reaches the socket's own bound-desk check (101 or 403), never 401 |
+| The daemon's dial-back stream `/projects/daemon/stream/{nonce}` | the same bearer, plus the nonce | the route's own 404 for an unknown nonce |
+| A person's sign-in terminal `/projects/api/repositories/{id}/remote-login` | behind the edge: `Authorization`; directly: subprotocols `qits.bearer, <JWT>` | 101 both ways, the marker selected; a machine 403; none 401 |
+| The landing app | a person's JWT from the landing origin | CORS preflight, the project list, the event stream (SSE), the container proxy |
+| qits-workspaces, qits-ci, qits-maintenance, qits-orchestrator, qits-artifacts' gc, qits-agents, qits-deployments, qits-system, qits-mirror's nodes, qits-bootstrap | their client-credentials JWT (`qits:system`); the bootstrap's junk bearer | projects, repositories and pins answer 200; the junk bearer gets 401 |
+| The `qits` CLI and its MCP service | a person's JWT; a `qits_tok_` | the project list |
+| A signed-in browser (`api-docs`) | `qits-session` cookie | swagger-ui and the API document; the API stays refused |
+| The deployer's and the bootstrap's probe | none | `/projects/q/health/ready`; everything else is 401 |
+
+The gate's idp calls are in the idp pact, made by the library's own `IdpCalls` in
+`IngressIdpPactTest`.
+
+**Revert:** delete `tls: wildcard`, or set `QITS_INGRESS_TLS_ENABLED=false` with `qits deployments
+settings set` and deploy again.
+
 ## Build
 
     ./mvnw verify              # JVM: tests + the fast-jar
