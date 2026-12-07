@@ -11,8 +11,6 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 
 /**
  * The regression guard for the incident that took the live container down three times: the service
@@ -31,7 +29,6 @@ import org.junit.jupiter.api.condition.OS;
  * JVM running this suite is not one. That is exactly why the whole suite stayed green while
  * production died: without the {@code setsid}, this test passes on the broken code too.
  */
-@EnabledOnOs(OS.LINUX)
 class RemoteLoginCttyTest {
 
   /** The sign-in push, standing in for whatever git argv the credential helper builds. */

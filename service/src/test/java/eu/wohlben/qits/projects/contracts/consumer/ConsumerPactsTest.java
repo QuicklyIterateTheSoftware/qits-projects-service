@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -30,10 +29,10 @@ import org.junit.jupiter.api.TestFactory;
  * ConsumerRow} runs its real client against a pact-jvm mock server that answers what the row's
  * interaction promises, and the row's own assertions check what the client made of it.
  *
- * <p><b>A row whose provider state is not recorded yet is skipped</b>, with the state it needs as
- * the reason: the provider has not published golden masters for it, and a pact without a recorded
- * answer would be invented data. It turns live by itself when a bump of the provider's
- * golden-masters pin brings the state in.
+ * <p><b>A row whose provider state is not recorded yet fails</b>, with the state it needs as the
+ * reason, and is never skipped (qits-3241): the provider has not published golden masters for it,
+ * and a pact without a recorded answer would be invented data. Add the row once a bump of the
+ * provider's golden-masters pin brings the state in.
  *
  * <p>One mock server per row, as qits-maintenance's copy does: several rows send the same request
  * from different triggers, which one shared server could not tell apart.
@@ -55,7 +54,7 @@ class ConsumerPactsTest {
                     row.provider() + " — " + row.description() + " [" + row.state() + "]",
                     () -> {
                       Optional<String> pending = row.pending(masters);
-                      Assumptions.assumeTrue(pending.isEmpty(), () -> pending.orElseThrow());
+                      assertTrue(pending.isEmpty(), () -> pending.orElseThrow());
                       run(masters, row);
                     }));
   }
@@ -76,7 +75,7 @@ class ConsumerPactsTest {
                     row.provider() + " — " + row.description() + " [" + row.state() + "]",
                     () -> {
                       Optional<String> pending = row.pending(masters);
-                      Assumptions.assumeTrue(pending.isEmpty(), () -> pending.orElseThrow());
+                      assertTrue(pending.isEmpty(), () -> pending.orElseThrow());
                       List<Mismatch> mismatches = againstRecording(masters, row);
                       assertTrue(
                           mismatches.isEmpty(),

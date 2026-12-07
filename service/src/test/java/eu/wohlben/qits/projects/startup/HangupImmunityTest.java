@@ -5,8 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 
 /**
  * The second half of the incident's fix: even if something does hang this process up, it must not
@@ -22,7 +20,6 @@ import org.junit.jupiter.api.condition.OS;
  * registered, which is not the fact in question — the fact is that the process is still running
  * afterwards, and only {@code kill -HUP} can establish it.
  */
-@EnabledOnOs(OS.LINUX)
 class HangupImmunityTest {
 
   @Test

@@ -27,8 +27,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 
 /**
  * The surface of the <em>packaged artifact</em> — the fast-jar normally, the GraalVM binary under
@@ -273,10 +271,9 @@ public class PackagedSurfaceIT {
    * socket upgraded, the registry spawned a session, the terminal was allocated, git was launched
    * onto its slave device and the reader thread is streaming it back.
    *
-   * <p>Linux-only, like {@code ForeignPty}.
+   * <p>Linux-only, like {@code ForeignPty}: elsewhere it fails, it is never skipped (qits-3241).
    */
   @Test
-  @EnabledOnOs(OS.LINUX)
   public void theRemoteLoginSocketRunsARealTerminal() throws Exception {
     String origin = GitFixtures.path("testing-repo.git");
     String slug = "signin-" + System.nanoTime();

@@ -28,7 +28,6 @@ import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.io.entity.ByteArrayEntity;
 import org.apache.hc.core5.http.io.entity.EntityUtils;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestTemplate;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -83,11 +82,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
  * <p><b>References.</b> {@link #target} also fails an interaction that lacks {@code
  * comments.references.qits-call} or {@code qits-trigger}; the verification itself ignores them.
  *
- * <p><b>A pinned pact that is wrong is named in {@link #KNOWN_WRONG}, by its jar's version</b>
- * (qits-maintenance-service's pattern), and its interaction is reported as skipped with the reason
- * — never answered by bending the provider to it. The entry is for that version alone: the bump
- * that carries the consumer's fix verifies the interaction for real, and a bump that does not fix
- * it goes red here.
+ * <p><b>A pact this provider cannot honour fails, it is never skipped</b> (qits-3241). That
+ * holds for a pinned pact and for every deployed or rollback version the gate fetches alike: the
+ * fix is the consumer's, never a provider bent to the pact, and never a skip list.
  *
  * <p><b>Integration.</b> Plain pact-jvm, not the Quarkiverse {@code quarkus-pact-provider}
  * extension: its newest release is built against Quarkus 3.14.1 and pins pact-jvm 4.6.17 (the
@@ -110,217 +107,6 @@ class ConsumerPactVerificationTest {
     System.setProperty("pact_do_not_track", "true");
   }
 
-  /**
-   * A pinned pact interaction this provider cannot honour, and why: the consumer must fix it.
-   * {@code state}, when not null, narrows the entry to the interaction set up in that provider
-   * state — for a description a consumer reuses across several interactions (qits-150). {@code
-   * description}, when null, names every interaction of that version set up in {@code state}: a
-   * provider state this provider retired (qits-1899), every interaction of which asks for what is
-   * gone.
-   */
-  record KnownWrong(
-      String consumer, String version, String description, String state, String reason) {
-
-    KnownWrong(String consumer, String version, String description, String reason) {
-      this(consumer, version, description, null, reason);
-    }
-
-    /** Every interaction of {@code consumer}'s {@code version} set up in the retired {@code state}. */
-    static KnownWrong inRetiredState(String consumer, String version, String state) {
-      return new KnownWrong(consumer, version, null, state, RETIRED + ": the state is gone");
-    }
-
-    boolean names(Pact pact, Interaction interaction) {
-      return consumer.equals(pact.getConsumer().getName())
-          && (description == null || description.equals(interaction.getDescription()))
-          && String.valueOf(pact.getSource()).contains("/" + version + "/")
-          && (state == null
-              || interaction.getProviderStates().stream()
-                  .anyMatch(each -> state.equals(each.getName())));
-    }
-  }
-
-  /** The reason every qits-1899 entry below gives: campaigns, milestones and dependsOn retired. */
-  static final String RETIRED = "qits-1899: retired";
-
-  /** The landing app's rollback version that still reads campaigns, milestones and dependsOn. */
-  private static final String LANDING_ROLLBACK = "2026.1105.153734";
-
-  /** The landing app's pact that pins a work item's priority as null (qits-2496). */
-  private static final String LANDING_NULL_PRIORITY = "2026.1120.204554";
-
-  /** The reason every qits-2496 entry gives. */
-  static final String NULL_PRIORITY =
-      "qits-2496: pins priority null; every work item holds a number now, 0 by default";
-
-  /** The reason every qits-2599 entry gives. */
-  static final String FOUR_GUIDE_VARIANTS =
-      "qits-2599: pins the guide variants at four; project-agent is the fifth";
-
-  /** The CLI's rollback version that still reads campaigns, milestones and dependsOn. */
-  private static final String CLI_ROLLBACK = "2026.1105.225130";
-
-  /**
-   * The pinned, deployed or rollback consumer pact interactions this provider cannot honour. Empty
-   * when every consumer version the gate verifies holds; an entry stays only while its version is
-   * pinned, deployed or a rollback target of its consumer.
-   *
-   * <p>qits-landing-app's 2026.1104.81059 (pinned, and the pact of both its deployed versions,
-   * 2026.1104.164813 and 2026.1104.131632) moves a VERIFIED ticket to DONE through the status door
-   * from its finish and move buttons, expecting 200. Since qits-150 no caller moves a ticket to
-   * DONE — the platform does, when the wrapper release request carrying its branch is finalized —
-   * so the door answers 409 and the golden master records that. Each entry stays until the landing
-   * app stops offering the move and re-records, and that release replaces this version everywhere.
-   *
-   * <p><b>qits-1899 (qits-1908) retired campaigns, milestones and {@code dependsOn}.</b> Two
-   * consumer versions still deployed as rollback targets read them: qits-landing-app's {@value
-   * #LANDING_ROLLBACK} (the pact of its rollback 2026.1106.123813) and
-   * qits-platform-access-monorepo's {@value #CLI_ROLLBACK} (the pact of its rollback
-   * 2026.1106.125540). Every interaction they record in a state this provider no longer answers
-   * for is named by its state, and the reads they pin the retired fields in by their description
-   * — the board's and the item page's {@code milestones}, {@code unmetMilestones} and {@code
-   * dependsOn}, the members read, the registry's CAMPAIGN row and the schema's one-entry tag enum.
-   * Each entry goes once its version is neither pinned, deployed nor a rollback target.
-   * qits-projects-frontend's entries went with that frontend's retirement (epic qits-3038).
-   *
-   * <p><b>qits-2496: every work item holds a priority now, 0 by default.</b> qits-landing-app's pact
-   * {@value #LANDING_NULL_PRIORITY} (the pact of its rollback 2026.1121.163543) pins {@code
-   * "priority": null} on every board and card read of {@code listProjectWork}; the provider answers
-   * 0. That version only sorts by the number, so 0 reads right there. Its 2026.1122.110520 matches
-   * any integer. Each entry goes once the version is neither deployed nor a rollback target.
-   *
-   * <p><b>qits-2599 adds the {@code project-agent} guide variant.</b> qits-platform-access-monorepo's
-   * pacts 2026.1122.234007 (pinned, and the pact of its rollback 2026.1124.233720) and
-   * 2026.1125.11635 (deployed) pin {@code listDevelopmentGuideVariants}' {@code variants} at
-   * exactly four entries, as the golden master recorded them; the provider answers five. The CLI
-   * only lists what it reads, so five read right there. Its next pact re-records from the new golden
-   * master. Each entry goes once its version is neither pinned, deployed nor a rollback target.
-   */
-  static final List<KnownWrong> KNOWN_WRONG =
-      List.of(
-          new KnownWrong(
-              "qits-landing-app",
-              LANDING_NULL_PRIORITY,
-              "show-project-work-board: listProjectWork",
-              NULL_PRIORITY),
-          new KnownWrong(
-              "qits-landing-app",
-              LANDING_NULL_PRIORITY,
-              "show-project-work: listProjectWork",
-              NULL_PRIORITY),
-          new KnownWrong(
-              "qits-landing-app",
-              LANDING_NULL_PRIORITY,
-              "show-open-issues: listProjectWork",
-              NULL_PRIORITY),
-          new KnownWrong(
-              "qits-landing-app",
-              "2026.1104.81059",
-              "finish-ticket: setWorkStatus",
-              "a verified ticket",
-              "moves a ticket to DONE; since qits-150 the platform alone sets a ticket DONE"),
-          new KnownWrong(
-              "qits-landing-app",
-              "2026.1104.81059",
-              "move-work-item: setWorkStatus",
-              "a verified ticket",
-              "moves a ticket to DONE; since qits-150 the platform alone sets a ticket DONE"),
-          // qits-landing-app's rollback: the retired states, then the reads pinning retired fields.
-          KnownWrong.inRetiredState(
-              "qits-landing-app", LANDING_ROLLBACK, "a ticket waiting on an unmet milestone"),
-          KnownWrong.inRetiredState(
-              "qits-landing-app", LANDING_ROLLBACK, "a ticket waiting on a met milestone"),
-          KnownWrong.inRetiredState(
-              "qits-landing-app", LANDING_ROLLBACK, "a campaign member waiting on a milestone"),
-          KnownWrong.inRetiredState("qits-landing-app", LANDING_ROLLBACK, "a campaign in detail"),
-          KnownWrong.inRetiredState(
-              "qits-landing-app",
-              LANDING_ROLLBACK,
-              "a campaign with a done, a verified and an implementing epic"),
-          KnownWrong.inRetiredState(
-              "qits-landing-app", LANDING_ROLLBACK, "a campaign with ordered developments"),
-          KnownWrong.inRetiredState(
-              "qits-landing-app", LANDING_ROLLBACK, "a campaign with work in every phase"),
-          KnownWrong.inRetiredState(
-              "qits-landing-app", LANDING_ROLLBACK, "an epic in two campaigns"),
-          KnownWrong.inRetiredState(
-              "qits-landing-app",
-              LANDING_ROLLBACK,
-              "the second campaign of an epic in two campaigns"),
-          new KnownWrong(
-              "qits-landing-app",
-              LANDING_ROLLBACK,
-              "show-project-work-board: listProjectWork",
-              RETIRED + ": pins milestones and unmetMilestones on every entry, and a CAMPAIGN row"),
-          new KnownWrong(
-              "qits-landing-app",
-              LANDING_ROLLBACK,
-              "show-project-work-board: listWorkMembers",
-              RETIRED + ": reads a campaign's members"),
-          new KnownWrong(
-              "qits-landing-app",
-              LANDING_ROLLBACK,
-              "show-work-item: getWork",
-              RETIRED + ": pins dependsOn, milestones and unmetMilestones"),
-          new KnownWrong(
-              "qits-landing-app",
-              LANDING_ROLLBACK,
-              "show-project-work: listProjectWork",
-              "a project with refined work",
-              RETIRED + ": pins milestones and unmetMilestones on every entry"),
-          // qits-platform-access-monorepo's pacts from before qits-2599's fifth guide variant.
-          new KnownWrong(
-              "qits-platform-access-monorepo",
-              "2026.1122.234007",
-              "qits help guide: listDevelopmentGuideVariants",
-              FOUR_GUIDE_VARIANTS),
-          new KnownWrong(
-              "qits-platform-access-monorepo",
-              "2026.1125.11635",
-              "qits help guide: listDevelopmentGuideVariants",
-              FOUR_GUIDE_VARIANTS),
-          // qits-platform-access-monorepo's rollback, the same way.
-          KnownWrong.inRetiredState(
-              "qits-platform-access-monorepo", CLI_ROLLBACK, "a ticket waiting on an unmet milestone"),
-          KnownWrong.inRetiredState(
-              "qits-platform-access-monorepo", CLI_ROLLBACK, "a ticket waiting on a met milestone"),
-          KnownWrong.inRetiredState(
-              "qits-platform-access-monorepo",
-              CLI_ROLLBACK,
-              "a campaign member waiting on a milestone"),
-          KnownWrong.inRetiredState(
-              "qits-platform-access-monorepo", CLI_ROLLBACK, "a campaign with members to edit"),
-          KnownWrong.inRetiredState(
-              "qits-platform-access-monorepo", CLI_ROLLBACK, "a campaign in detail"),
-          new KnownWrong(
-              "qits-platform-access-monorepo",
-              CLI_ROLLBACK,
-              "qits work create: getWorkArchetypeSchema",
-              RETIRED + ": pins the tag enum at one entry; CONDITION joined it"),
-          new KnownWrong(
-              "qits-platform-access-monorepo",
-              CLI_ROLLBACK,
-              "qits work update: getWorkArchetypeSchema",
-              RETIRED + ": pins the tag enum at one entry; CONDITION joined it"),
-          new KnownWrong(
-              "qits-platform-access-monorepo",
-              CLI_ROLLBACK,
-              "qits work details: getWork",
-              "an epic in detail",
-              RETIRED + ": pins dependsOn"),
-          new KnownWrong(
-              "qits-platform-access-monorepo",
-              CLI_ROLLBACK,
-              "qits work transition: getWork",
-              "a ticket with a comment",
-              RETIRED + ": pins dependsOn"),
-          new KnownWrong(
-              "qits-platform-access-monorepo",
-              CLI_ROLLBACK,
-              "qits work status: listWorkArchetypes",
-              "the archetype registry",
-              RETIRED + ": pins the CAMPAIGN row of the registry"));
-
   @Inject ProviderStates states;
 
   @TestHTTPResource("/")
@@ -329,15 +115,6 @@ class ConsumerPactVerificationTest {
   @BeforeEach
   void target(PactVerificationContext context, Pact pact, Interaction interaction) {
     String consumer = pact.getConsumer().getName();
-    // First, so a known-wrong interaction in a state this provider retired (qits-1899) is skipped
-    // for its reason rather than failed for the state.
-    for (KnownWrong wrong : KNOWN_WRONG) {
-      if (wrong.names(pact, interaction)) {
-        Assumptions.abort(
-            consumer + " " + wrong.version() + " '" + interaction.getDescription() + "': "
-                + wrong.reason());
-      }
-    }
     for (ProviderState state : interaction.getProviderStates()) {
       if (!states.names().contains(state.getName())) {
         fail(
