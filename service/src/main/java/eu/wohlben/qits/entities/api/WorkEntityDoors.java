@@ -374,7 +374,9 @@ public class WorkEntityDoors {
     if (body != null && body.isObject() && body.has(EntitySchemas.INSPIRED_BY)) {
       EntitiesAgentAccess.requireIdeaWriter(identity);
     }
-    refuseAnotherHoldersItem(identity, current, body);
+    if (body != null && body.isObject() && body.has(ASSIGNEE)) {
+      refuseAnotherHoldersItem(identity, current);
+    }
 
     // What the item needs (qits-1903), judged with the rest of the patch so one 400 lists every
     // complaint: the shape in readPatch, what each entry names here.
@@ -427,16 +429,14 @@ public class WorkEntityDoors {
 
   /**
    * <b>A project agent takes only unassigned work</b> (qits-2672, epic qits-2521): a long-running
-   * project agent's patch that names {@code assignee} at all — another name, or null to clear it —
-   * on an item already assigned to a name that is not its own is a 409, before the body is judged or
-   * anything written. A person, the desk and every other machine keep the write as it was.
+   * project agent's write of {@code assignee} — another name, or null to clear it — on an item
+   * already assigned to a name that is not its own is a 409, before the body is judged or anything
+   * written. A patch writes it when it names {@code assignee} at all; a PUT and a transition entry
+   * when the assignee they state differs from the one the row holds (qits-3422). A person, the desk
+   * and every other machine keep the write as it was.
    */
-  private void refuseAnotherHoldersItem(
-      SecurityIdentity identity, TransitionedEntity current, JsonNode body) {
-    if (body == null
-        || !body.isObject()
-        || !body.has(ASSIGNEE)
-        || !EntityMovers.isProjectAgent(identity)) {
+  private void refuseAnotherHoldersItem(SecurityIdentity identity, TransitionedEntity current) {
+    if (!EntityMovers.isProjectAgent(identity)) {
       return;
     }
     String holder = current.assignee();
@@ -875,12 +875,20 @@ public class WorkEntityDoors {
 
   // --- the block -------------------------------------------------------------------------------
 
-  /** Blocks or unblocks {@code entity}: the binding (403), then {@link EntityBlocks}' rules. */
+  /**
+   * Blocks or unblocks {@code entity}: the binding (403), then {@link EntityBlocks}' rules. The
+   * remark on the thread is authored as the comment door authors it (qits-3423) — the bearer's agent
+   * with its work item, else the principal — while the block's own {@code blockedBy} and the audit
+   * row keep the principal.
+   */
   public EntityBlocks.Blocked block(
       SecurityIdentity identity, WorkEntity entity, boolean blocked, String reason) {
     EntitiesAgentAccess.requireProject(identity, entity.projectId);
+    String author = EntitiesPrincipal.commentAuthor(identity);
+    String authorWorkId = callerAgents.workOf(identity).orElse(null);
     WorkEntity written =
-        blocks.apply(entity, blocked, reason, EntitiesPrincipal.changedBy(identity));
+        blocks.apply(
+            entity, blocked, reason, author, authorWorkId, EntitiesPrincipal.changedBy(identity));
     publisher.fire(written.projectId, ProjectChangeHint.Topic.of(written.archetype));
     return EntityBlocks.Blocked.of(written);
   }
@@ -1018,14 +1026,18 @@ public class WorkEntityDoors {
   }
 
   /**
-   * Whether {@code identity} wrote {@code comment}: its author is the caller's comment author (the
-   * agent, for an agent) or the caller's principal name — the second arm lets an agent edit what
-   * it wrote under its token subject before qits-1448. A comment with no author is nobody's.
+   * Whether {@code identity} wrote {@code comment}. A caller is exactly one comment author: with an
+   * {@code agent} claim that is a uuid it is that agent, and owns only the comments whose author is
+   * that agent id; without one it is its principal, and owns only the comments whose author is that
+   * principal's name. A comment with no author is nobody's.
+   *
+   * <p>The legacy arm — an agent editing what it wrote under its token subject before qits-1448 —
+   * is gone since qits-3423: it let every agent token of one principal edit whatever that
+   * principal had authored.
    */
   static boolean isAuthor(SecurityIdentity identity, EntityComment comment) {
     return comment.author != null
-        && (comment.author.equals(EntitiesPrincipal.commentAuthor(identity))
-            || comment.author.equals(EntitiesPrincipal.changedBy(identity)));
+        && comment.author.equals(EntitiesPrincipal.commentAuthor(identity));
   }
 
   /** One comment as {@code identity} reads it, its agent's work item resolved on its own. */
@@ -1133,6 +1145,7 @@ public class WorkEntityDoors {
       stated = toIds(request, keys);
     }
     requireAgentProjects(identity, stated);
+    requireCreateAndPatchRules(identity, stated);
     Map<String, TransitionedEntity> written =
         transitions.transition(stated, EntitiesPrincipal.changedBy(identity));
 
@@ -1289,6 +1302,56 @@ public class WorkEntityDoors {
     } catch (NotFoundException unknown) {
       return named;
     }
+  }
+
+  /**
+   * <b>A PUT and a transition write the assignee and the repository by the rules create and PATCH
+   * apply</b> (qits-3422), in PATCH's order: the holder's 409 for every entry first, then each
+   * repository's 404 or 400 — before the transition judges the rest of the body or writes anything.
+   *
+   * <p>Both doors restate the whole row on every save, so only a value that <b>changes</b> is a
+   * write here: the assignee the row holds, restated, takes nothing (the claim rule of {@code
+   * AssigneeWrites.claim}), and the repository the row already names, restated, is not asked again
+   * — an edit of a task's title must not fail on a repository that has since left the project. An
+   * absent or blank value clears, and clearing another holder's assignee is taking the item too. A
+   * repository is judged only where the stated archetype has one; elsewhere it is the transition's
+   * own 400. An entry whose id names no row is left to the transition's own 400.
+   */
+  private void requireCreateAndPatchRules(
+      SecurityIdentity identity, Map<String, EntityTransition> stated) {
+    if (stated == null || stated.isEmpty()) {
+      return;
+    }
+    Map<String, TransitionedEntity> current = catalog.byIds(stated.keySet());
+    for (Map.Entry<String, EntityTransition> entry : stated.entrySet()) {
+      TransitionedEntity row = current.get(entry.getKey());
+      if (row != null
+          && entry.getValue() != null
+          && !Objects.equals(
+              asWritten(entry.getValue().assignee()), asWritten(row.assignee()))) {
+        refuseAnotherHoldersItem(identity, row);
+      }
+    }
+    for (Map.Entry<String, EntityTransition> entry : stated.entrySet()) {
+      TransitionedEntity row = current.get(entry.getKey());
+      EntityTransition target = entry.getValue();
+      if (row == null
+          || target == null
+          || target.archetype() == null
+          || !Archetypes.spec(target.archetype()).permits(EntityProperty.REPOSITORY_ID)) {
+        // An archetype with no repository is the transition's own 400.
+        continue;
+      }
+      String repositoryId = asWritten(target.repositoryId());
+      if (repositoryId != null && !repositoryId.equals(row.repositoryId())) {
+        requireRepositoryIn(repositoryId, row.projectId());
+      }
+    }
+  }
+
+  /** A stated value as the transition writes it: blank is null, anything else untouched. */
+  private static String asWritten(String value) {
+    return value == null || value.isBlank() ? null : value;
   }
 
   /**

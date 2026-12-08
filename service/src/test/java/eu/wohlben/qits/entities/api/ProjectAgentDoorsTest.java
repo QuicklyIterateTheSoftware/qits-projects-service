@@ -205,4 +205,65 @@ class ProjectAgentDoorsTest {
     // A person keeps today's overwrite.
     patchAssignee(person(), theirs, "developer").statusCode(200).body("assignee", equalTo("developer"));
   }
+
+  /**
+   * The holder rule holds on the whole-row doors too (qits-3422): a project agent's PUT or
+   * transition that changes another holder's assignee — to its own name, or cleared by leaving it
+   * out — is the PATCH's 409, and nothing is written. Restating the assignee the item holds takes
+   * nothing and passes.
+   */
+  @Test
+  void theDeveloperTakesNoHeldWorkByReplaceOrTransition() {
+    Made project = project("Developer restates");
+    String theirs = refined(project.id(), "ada");
+    String held = " is assigned to ada; a project agent takes only unassigned work";
+
+    replace(projectAgent(project.id(), project.slug(), "developer"), theirs, row("developer"))
+        .statusCode(409)
+        .body("message", containsString(held));
+    replace(projectAgent(project.id(), project.slug(), "developer"), theirs, row(null))
+        .statusCode(409)
+        .body("message", containsString(held));
+    transition(projectAgent(project.id(), project.slug(), "developer"), theirs, row("developer"))
+        .statusCode(409)
+        .body("message", containsString(held));
+    transition(projectAgent(project.id(), project.slug(), "developer"), theirs, row(null))
+        .statusCode(409);
+    assertEquals("ada", field(theirs, "assignee"));
+
+    // The holder restated is no take: the rest of the row is written.
+    Map<String, Object> retitled = row("ada");
+    retitled.put("title", "Retitled");
+    replace(projectAgent(project.id(), project.slug(), "developer"), theirs, retitled)
+        .statusCode(200)
+        .body("assignee", equalTo("ada"))
+        .body("title", equalTo("Retitled"));
+
+    // A person keeps the overwrite.
+    replace(person(), theirs, row("developer")).statusCode(200).body("assignee", equalTo("developer"));
+  }
+
+  /** The ticket {@link #refined} files, as a whole row at REFINED, assigned to {@code assignee}. */
+  private static Map<String, Object> row(String assignee) {
+    Map<String, Object> row = new HashMap<>();
+    row.put("archetype", "TICKET");
+    row.put("title", "Filed");
+    row.put("ticketType", "BUG");
+    row.put("impetus", "it occurs");
+    row.put("status", "REFINED");
+    row.put("acceptanceCriteria", List.of("It no longer occurs."));
+    row.put("membership", java.util.Collections.singletonMap("parent", null));
+    row.put("assignee", assignee);
+    return row;
+  }
+
+  private static ValidatableResponse replace(
+      RequestSpecification caller, String id, Map<String, Object> row) {
+    return caller.body(row).when().put(WORK + id).then();
+  }
+
+  private static ValidatableResponse transition(
+      RequestSpecification caller, String id, Map<String, Object> row) {
+    return caller.body(Map.of(id, row)).when().post(WORK + "transition").then();
+  }
 }

@@ -37,7 +37,9 @@ import org.junit.jupiter.api.Test;
  * agent id, and {@code authorAgentOf} names the qualified id of the work item the agent works on,
  * resolved once at write time through {@code WorkspaceAgentLookup}. Only a comment's author may
  * edit it — an admin and another agent of the same project included — and every comment on the wire
- * says whether the caller reading it may.
+ * says whether the caller reading it may. A caller is exactly one author (qits-3423): with an {@code
+ * agent} claim that is a uuid it is that agent and owns only that agent id's comments, without one
+ * it is its principal and owns only that name's; the block door's remark is authored the same way.
  *
  * <p>The tenant is on ({@link PersonGateIdpTenant}, shared with {@link ScheduleNeedsAPersonDoorTest}
  * so the two boot one application), because the claim lives on a validated bearer: a forwarded
@@ -255,17 +257,73 @@ class WorkCommentAuthorshipTest {
         .body("message", containsString("editable is server-owned"));
   }
 
-  /** A comment an agent wrote under its token subject before qits-1448 stays its to edit. */
+  /**
+   * A comment an agent wrote under its token subject before qits-1448 is no longer its to edit
+   * (qits-3423): an agent is its agent id, and the subject is the principal's name.
+   */
   @Test
-  void anAgentMayEditALegacyCommentStampedWithItsTokenSubject() {
+  void anAgentNoLongerOwnsACommentStampedWithItsTokenSubject() {
     String legacy =
         comments.addComment(ticket.id, "written before the claim", "tok-workspace-agent-a").id;
 
-    patch(agent("tok-workspace-agent-a", agentA), legacy, "corrected")
-        .statusCode(200)
-        .body("comment.body", equalTo("corrected"))
-        .body("comment.author", equalTo("tok-workspace-agent-a"));
+    patch(agent("tok-workspace-agent-a", agentA), legacy, "corrected").statusCode(403);
     patch(agent("tok-workspace-agent-b", agentB), legacy, "not mine").statusCode(403);
+
+    assertEquals(
+        List.of("written before the claim"),
+        comments.listComments(ticket.id).stream().map(c -> c.body).toList(),
+        "nothing was written");
+  }
+
+  /** Two agent tokens of one principal share a name, not a comment: neither owns what it wrote. */
+  @Test
+  void twoAgentsOfOnePrincipalDoNotOwnWhatThePrincipalAuthored() {
+    String byPrincipal = comments.addComment(ticket.id, "the principal's", "bot").id;
+
+    patch(agent("bot", agentA), byPrincipal, "A was here").statusCode(403);
+    patch(agent("bot", agentB), byPrincipal, "B was here").statusCode(403);
+
+    assertEquals(
+        List.of(false),
+        thread(agent("bot", agentA)).stream().map(c -> c.get("editable")).toList());
+    assertEquals(
+        List.of(false),
+        thread(agent("bot", agentB)).stream().map(c -> c.get("editable")).toList());
+    assertEquals(
+        List.of("the principal's"),
+        comments.listComments(ticket.id).stream().map(c -> c.body).toList(),
+        "nothing was written");
+  }
+
+  /**
+   * The remark a block leaves is authored as the comment door authors it (qits-3423): by the
+   * agent, with its work item — while the block's own {@code blockedBy} stays the principal.
+   */
+  @Test
+  void anAgentsBlockRemarkIsAuthoredByTheAgentNotThePrincipal() {
+    lookup.stage(agentA, agentsWork.id);
+
+    agent("bot", agentA)
+        .contentType(ContentType.JSON)
+        .body(Map.of("blocked", true, "reason", "Waiting."))
+        .when()
+        .post("/projects/api/work/" + ticket.id + "/blocked")
+        .then()
+        .statusCode(200)
+        .body("block.blocked", equalTo(true))
+        .body("block.blockedBy", equalTo("bot"));
+
+    List<Map<String, Object>> read = thread(person("alice", "qits:admin"));
+    Map<String, Object> remark = read.get(read.size() - 1);
+    assertEquals("Blocked: Waiting.", remark.get("body"));
+    assertEquals(agentA, remark.get("author"));
+    assertEquals(qualified(agentsWork), remark.get("authorAgentOf"));
+    String remarkId = (String) remark.get("id");
+
+    assertEquals("bot", entities.find(ticket.id).blockedBy);
+
+    patch(agent("bot", agentB), remarkId, "B was here").statusCode(403);
+    patch(agent("bot-2", agentA), remarkId, "A, revised").statusCode(200);
   }
 
   @Test
