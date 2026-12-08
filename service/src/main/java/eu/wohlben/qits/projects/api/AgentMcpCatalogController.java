@@ -48,8 +48,9 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
  *       tools)} with nowhere to put a stdio command, and a stdio server would need its binary inside
  *       the workspace image anyway.
  *   <li>A <b>credential key with no credential set</b> is a 400 naming it, so a typo is caught at
- *       this form rather than at the next container provision. Building a document checks again and
- *       fails loudly, because a credential can be deleted after the entry was saved.
+ *       this form rather than at the next container provision. Deleting a credential an entry still
+ *       names is refused the same way (qits-3436); building a document checks again regardless and
+ *       fails loudly.
  * </ul>
  *
  * <p><b>A delete is refused while any surface attaches the entry</b>, naming those surfaces. That is
@@ -147,7 +148,10 @@ public class AgentMcpCatalogController {
         key, request == null ? null : request.value(), EntitiesPrincipal.changedBy(identity));
   }
 
-  /** Remove the value behind a credential key. 204, or 404 when none is set. */
+  /**
+   * Remove the value behind a credential key. 204, 404 when none is set, or 400 naming the catalog
+   * entries that still name it (qits-3436).
+   */
   @DELETE
   @Path("/" + AgentMcpCatalog.CREDENTIALS_SEGMENT + "/{key}")
   @RolesAllowed({"qits:admin", "qits:admin-agent"})

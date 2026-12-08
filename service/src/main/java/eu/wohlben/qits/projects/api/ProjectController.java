@@ -10,6 +10,7 @@ import eu.wohlben.qits.projects.dto.ProjectDto;
 import eu.wohlben.qits.projects.dto.RepositoryDto;
 import eu.wohlben.qits.projects.entity.ProjectDnsRecord;
 import eu.wohlben.qits.projects.entity.ProjectDnsRecordType;
+import eu.wohlben.qits.projects.error.DomainException;
 import eu.wohlben.qits.projects.error.NotFoundException;
 import eu.wohlben.qits.projects.mapper.ProjectMapper;
 import eu.wohlben.qits.projects.mapper.RepositoryMapper;
@@ -79,6 +80,25 @@ public class ProjectController {
     if (AgentAccess.isDesk(identity)) {
       projectService.get(projectId); // 404 for an unknown project, before the binding
       AgentAccess.requireDeskProject(identity, projectId);
+    }
+  }
+
+  /**
+   * Binds every caller that does not reach every project ({@link AgentAccess#isPlatformWide}) to its
+   * token's {@code project} claim (qits-3436): an agent and the desk's coordinator rights as well as
+   * the desk, where {@link #requireDeskProject} binds only a {@code qits:desk} token. The project is
+   * read first, so an unknown id is still a 404; another project's, or a token with no {@code
+   * project} claim at all, is a 403.
+   */
+  private void requireCallerProject(String projectId) {
+    if (AgentAccess.isPlatformWide(identity)) {
+      return;
+    }
+    projectService.get(projectId); // 404 for an unknown project, before the binding
+    AgentAccess.requireDeskProject(identity, projectId);
+    if (!AgentAccess.coversProject(identity, projectId)) {
+      throw new DomainException(
+          403, "This token may act only in its own project, and this belongs to another.");
     }
   }
 
@@ -519,6 +539,10 @@ public class ProjectController {
    * @RolesAllowed} replaces the class-level one. The agent is here because the workspace daemon that
    * writes the agents' branches asks on their behalf, and all it can do is create the one repository
    * a project is meant to have, or read it back.
+   *
+   * <p>Every caller but {@code qits:admin} and {@code qits:admin-agent} is bound to its token's
+   * {@code project} ({@link #requireCallerProject}, qits-3436): an agent, the desk and the desk's
+   * coordinator rights may press it for their own project only.
    */
   @POST
   @Path("/{projectId}/agent-config-repository")
@@ -548,7 +572,7 @@ public class ProjectController {
   @APIResponse(responseCode = "404", description = "No such project")
   public jakarta.ws.rs.core.Response ensureAgentConfigRepository(
       @PathParam("projectId") String projectId) {
-    requireDeskProject(projectId);
+    requireCallerProject(projectId);
     var ensured = projectService.ensureAgentConfigRepository(projectId);
     return jakarta.ws.rs.core.Response.status(
             ensured.created()

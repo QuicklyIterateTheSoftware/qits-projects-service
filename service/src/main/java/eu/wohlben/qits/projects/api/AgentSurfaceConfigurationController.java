@@ -137,20 +137,25 @@ public class AgentSurfaceConfigurationController {
    * ({@code AgentSurfaceConfigurationService.requireSurfaceKey}, no case folding), so this
    * refusal is deliberately stricter than storage to keep a differently-cased write from ever
    * being mistaken for an edit of {@code project.delivery} by any reader that does normalise case.
+   *
+   * <p>Both refusals ask {@link AgentAccess#isDeskAdmin}, not the role alone (qits-3436): a token
+   * that holds {@code qits:admin}, {@code qits:admin-agent} or {@code qits:system} beside the
+   * desk-admin role is judged by the wider role and edits both like any admin.
    */
   @PUT
   @Path("/{surface}")
   @Consumes(MediaType.APPLICATION_JSON)
   public AgentSurfaceConfigurationDto update(
       @PathParam("surface") String surface, SurfaceUpdateRequest request) {
-    if (identity.hasRole(DESK_ADMIN_ROLE)
+    boolean deskAdmin = AgentAccess.isDeskAdmin(identity);
+    if (deskAdmin
         && surface != null
         && AgentSurfaceDefaults.PROJECT_DELIVERY.equalsIgnoreCase(surface.trim())) {
       throw new DomainException(
           403, "The delivery desk never edits its own brief: project.delivery is a person's.");
     }
     // The development guide (qits-1679) is part of every brief, the desk's included.
-    if (identity.hasRole(DESK_ADMIN_ROLE)
+    if (deskAdmin
         && surface != null
         && DevelopmentGuideDefaults.isGuideKey(surface.trim().toLowerCase(java.util.Locale.ROOT))) {
       throw new DomainException(

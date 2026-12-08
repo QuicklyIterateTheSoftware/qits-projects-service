@@ -19,4 +19,11 @@ public class AgentMcpCatalogEntryRepository
   public List<AgentMcpCatalogEntry> allOrdered() {
     return list("order by catalogKey");
   }
+
+  /** The keys of the entries whose credential reference is {@code credentialKey}, by key. */
+  public List<String> keysNamingCredential(String credentialKey) {
+    return list("credentialKey = ?1 order by catalogKey", credentialKey).stream()
+        .map(entry -> entry.catalogKey)
+        .toList();
+  }
 }
