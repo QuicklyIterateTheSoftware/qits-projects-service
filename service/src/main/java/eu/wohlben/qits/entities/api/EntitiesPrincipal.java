@@ -55,9 +55,15 @@ public final class EntitiesPrincipal {
   private EntitiesPrincipal() {}
 
   /**
-   * The bearer's {@code entity} claim, trimmed; empty for a caller without a token or without the
-   * claim. Not parsed as a uuid: a malformed claim must still bind (and so match nothing), never
-   * read as "unbound".
+   * The bearer's {@code entity} claim, trimmed; empty for a caller without a token, without the
+   * claim, or with a blank one. Not parsed as a uuid: a malformed claim must still bind (and so match
+   * nothing), never read as "unbound".
+   *
+   * <p><b>A blank claim binds to nothing</b> (qits-3441): it names no entity, so it reads as the
+   * absent claim does rather than as a binding to the empty entity. No issuer states one — qits-idp
+   * refuses a commission whose claim is blank and drops a stored one that does not match its value
+   * pattern, and an exchange copies the subject's claim as it stands — so this decides only what a
+   * hand-made token means.
    */
   public static Optional<String> entityOf(SecurityIdentity identity) {
     if (identity == null || !(identity.getPrincipal() instanceof JsonWebToken jwt)) {
@@ -71,7 +77,8 @@ public final class EntitiesPrincipal {
         claim instanceof JsonString json
             ? json.getString()
             : claim instanceof String text ? text : claim.toString();
-    return Optional.of(value.trim());
+    String trimmed = value.trim();
+    return trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);
   }
 
   /**
