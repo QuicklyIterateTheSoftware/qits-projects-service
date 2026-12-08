@@ -664,8 +664,10 @@ public class ProjectService {
    * The project's {@code qits-agent-config}, created when it has none yet (qits-1382) — the seam
    * behind {@code POST /projects/api/projects/{projectId}/agent-config-repository}.
    *
-   * <p><b>Idempotent on the name.</b> A repository already answering to {@link
-   * RepositoryService#AGENT_CONFIG_NAME} in this project is answered as it stands, untouched. Two
+   * <p><b>Idempotent on the name and the archetype.</b> A repository already answering to {@link
+   * RepositoryService#AGENT_CONFIG_NAME} with archetype {@link RepositoryArchetype#AGENT_CONFIG} in
+   * this project is answered as it stands, untouched; one answering to the name with any other
+   * archetype is a 409 (qits-3501). Two
    * presses racing each other converge too: the loser's create fails on the taken name, and the read
    * after it finds the winner's row.
    *
@@ -691,9 +693,32 @@ public class ProjectService {
     }
   }
 
+  /**
+   * The project's agent configuration repository: the one answering to {@link
+   * RepositoryService#AGENT_CONFIG_NAME} <em>and</em> carrying {@link
+   * RepositoryArchetype#AGENT_CONFIG} (qits-3501). The name alone is not an identity — a repository
+   * that came to hold it any other way is refused with 409 rather than answered, because the
+   * platform loads the agents' configuration from whatever this returns.
+   */
   private Optional<Repository> agentConfigOf(String projectId) {
-    return repositoryNameRepository.findRepositoryByProjectAndName(
-        projectId, RepositoryService.AGENT_CONFIG_NAME);
+    Optional<Repository> named =
+        repositoryNameRepository.findRepositoryByProjectAndName(
+            projectId, RepositoryService.AGENT_CONFIG_NAME);
+    named
+        .filter(repo -> repo.archetype != RepositoryArchetype.AGENT_CONFIG)
+        .ifPresent(
+            impostor -> {
+              throw new DomainException(
+                  409,
+                  "Repository "
+                      + impostor.id
+                      + " answers to '"
+                      + RepositoryService.AGENT_CONFIG_NAME
+                      + "' but is not the project's agent configuration repository (archetype "
+                      + impostor.archetype
+                      + "), so it is not answered as one. Rename or remove it first.");
+            });
+    return named;
   }
 
   /**

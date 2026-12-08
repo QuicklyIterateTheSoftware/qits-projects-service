@@ -378,6 +378,38 @@ public class RepositoryService {
    *     when any claim at all is one
    */
   private String requireCreatableName(Project project, String name, String heldBy) {
+    requireUnreservedName(name);
+    return requireFreeName(project, name, heldBy);
+  }
+
+  /**
+   * Refuses {@link #AGENT_CONFIG_NAME} to everybody but {@link #createAgentConfigRepository}
+   * (qits-3501). The platform loads a project's agent configuration from the repository answering
+   * to that name, so a create, clone, adopt or rename that let another repository take it would
+   * hand whoever controls that repository the agents' configuration. The githost holds the same
+   * rule ({@code repositories.ReservedName}).
+   */
+  static void requireUnreservedName(String name) {
+    if (AGENT_CONFIG_NAME.equals(name)) {
+      throw new BadRequestException(
+          "The name '"
+              + name
+              + "' is reserved for the project's agent configuration repository, which only POST"
+              + " …/agent-config-repository makes.");
+    }
+  }
+
+  /** Whether {@code name} is reserved — see {@link #requireUnreservedName}. */
+  public static boolean isReservedName(String name) {
+    return AGENT_CONFIG_NAME.equals(name);
+  }
+
+  /**
+   * The shape and availability half of {@link #requireCreatableName}, without the reservation —
+   * the agent configuration repository's own creation is the one caller entitled to the reserved
+   * name.
+   */
+  private String requireFreeName(Project project, String name, String heldBy) {
     if (name == null || !ADOPTABLE_ID.matcher(name).matches()) {
       throw new BadRequestException(
           "Invalid repository name '"
@@ -493,7 +525,8 @@ public class RepositoryService {
    */
   @Transactional
   public Repository createAgentConfigRepository(Project project) {
-    requireCreatableName(project, AGENT_CONFIG_NAME);
+    // The one caller entitled to the reserved name, so the reservation is not asked here.
+    requireFreeName(project, AGENT_CONFIG_NAME, null);
 
     Repository repo = new Repository();
     repo.id = Ids.newId().toString();
@@ -1286,6 +1319,16 @@ public class RepositoryService {
               + " the project's wrapper repository, which ProjectService.adoptWrapperRepository"
               + " owns.");
     }
+    // The agent configuration repository is made by createAgentConfigRepository alone, under its
+    // reserved name (qits-3501): an adoption that could state either would let a repository
+    // somebody else controls answer as the project's agent configuration.
+    if (archetype == RepositoryArchetype.AGENT_CONFIG) {
+      throw new BadRequestException(
+          "A repository cannot be adopted with archetype AGENT_CONFIG: that archetype is reserved"
+              + " for the project's agent configuration repository, which only POST"
+              + " …/agent-config-repository makes.");
+    }
+    requireUnreservedName(name);
 
     Optional<Repository> existing = repositoryRepository.findByIdOptional(repoId);
     if (existing.isPresent()) {
@@ -2390,9 +2433,9 @@ public class RepositoryService {
    *
    * <p><b>What is refused:</b> the project's wrapper (its name is derived from the project's slug,
    * which is immutable — {@code <slug>-<slug>} — so renaming it would leave the wrapper addressable
-   * under a name the project does not derive), a name that is not a legal addressable segment, and a
-   * name another repository in the project already answers to. All three are {@code
-   * BadRequestException}.
+   * under a name the project does not derive), the project's agent configuration repository and the
+   * name reserved for it (qits-3501), a name that is not a legal addressable segment, and a name
+   * another repository in the project already answers to. All are {@code BadRequestException}.
    *
    * <p><b>Renaming does not touch the wrapper's {@code .gitmodules}.</b> That is step 3 of the
    * per-repo runbook and a push to another service, deliberately not folded in here — but it is why
@@ -2420,6 +2463,13 @@ public class RepositoryService {
                     "This is the project's wrapper repository — the project root — and its name is"
                         + " derived from the project's slug, which cannot change. Rename the"
                         + " project instead; its wrapper keeps the name it has.");
+              }
+              if (repo.archetype == RepositoryArchetype.AGENT_CONFIG) {
+                // Its name is how the platform finds it (qits-3501), so it keeps the one it has.
+                throw new BadRequestException(
+                    "This is the project's agent configuration repository, which keeps the name "
+                        + AGENT_CONFIG_NAME
+                        + ".");
               }
               String trimmed = newName == null ? null : newName.trim();
               String projectId = repo.project.id;

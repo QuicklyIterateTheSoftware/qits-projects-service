@@ -627,4 +627,103 @@ public class WrapperReconcileServiceTest {
     }
     return target;
   }
+  // ---------------------------------------------------------------------------------------------
+  // qits-3501: AGENT_CONFIG and its name are the agent configuration repository's alone
+  // ---------------------------------------------------------------------------------------------
+
+  /** A copy of {@code bare} whose {@code branch} carries one more commit writing {@code file}. */
+  private Path withCommit(String bare, String branch, String file, String content)
+      throws Exception {
+    Path copy = copyBare(Path.of(fixture(bare)));
+    Path work = Files.createTempDirectory("qits-3501-work");
+    run(work.getParent(), "git", "clone", "-q", "-b", branch, copy.toString(), work.toString());
+    Path target = work.resolve(file);
+    Files.createDirectories(target.getParent());
+    Files.writeString(target, content);
+    run(work, "git", "add", "-A");
+    run(
+        work,
+        "git",
+        "-c",
+        "user.name=qits tests",
+        "-c",
+        "user.email=tests@qits.local",
+        "commit",
+        "-q",
+        "-m",
+        "test commit");
+    run(work, "git", "push", "-q", "origin", branch);
+    return copy;
+  }
+
+  private static String run(Path cwd, String... argv) throws Exception {
+    Process process = new ProcessBuilder(argv).directory(cwd.toFile()).redirectErrorStream(true).start();
+    String out = new String(process.getInputStream().readAllBytes());
+    assertEquals(0, process.waitFor(), String.join(" ", argv) + ": " + out);
+    return out;
+  }
+
+  /** A component stating AGENT_CONFIG in its committed config is not believed: the row keeps none. */
+  @Test
+  public void aCommittedAgentConfigArchetypeIsNeverApplied() throws Exception {
+    Project project = projectWithManifest("Reconcile Refuses Agent Config Kind");
+    Path claiming =
+        withCommit(
+            "sample-javalib.git",
+            "master",
+            ".config/qits/repository.yml",
+            "version: 1\nrepository:\n  main-branch: master\n  archetype: AGENT_CONFIG\n");
+    Repository repo =
+        projectService.createRepositoryUnderProject(project.id, claiming.toString(), null);
+    assertEquals(null, reconcileService.committedArchetype(repo.id, "master"));
+
+    var outcome = outcomesByName(reconcileService.reconcile(project.id)).get("sample-javalib");
+
+    assertEquals(null, outcome.archetype(), "the line reports no kind");
+    assertEquals(
+        0,
+        repositoryRepository.count("archetype = ?1 and project.id = ?2", RepositoryArchetype.AGENT_CONFIG, project.id),
+        "and no row of the project became the agent configuration");
+  }
+
+  /** The agent configuration row keeps its kind whatever a commit in it states. */
+  @Test
+  public void theAgentConfigRowsArchetypeIsNeverChanged() throws Exception {
+    Project project = projectWithManifest("Reconcile Keeps Agent Config Kind");
+    Repository repo =
+        projectService.createRepositoryUnderProject(
+            project.id, fixture("sample-javalib.git"), RepositoryArchetype.SERVICE);
+    io.quarkus.narayana.jta.QuarkusTransaction.requiringNew()
+        .run(() -> repositoryService.get(repo.id).archetype = RepositoryArchetype.AGENT_CONFIG);
+
+    reconcileService.reconcile(project.id);
+
+    assertEquals(
+        1,
+        repositoryRepository.count(
+            "id = ?1 and archetype = ?2", repo.id, RepositoryArchetype.AGENT_CONFIG),
+        "the committed DAEMON was not applied over it");
+  }
+
+  /** A wrapper entry naming the reserved name is skipped and leaves the real row alone. */
+  @Test
+  public void anEntryNamingTheAgentConfigRepositoryIsSkipped() throws Exception {
+    String gitmodules =
+        run(Path.of(fixture("qits-qits.git")), "git", "show", "main:.gitmodules")
+            + "[submodule \"qits-agent-config\"]\n"
+            + "\tpath = components/agents/qits-agent-config\n"
+            + "\turl = ../qits-agent-config.git\n";
+    Path wrapper = withCommit("qits-qits.git", "main", ".gitmodules", gitmodules);
+    Project project =
+        projectService.create("Reconcile Skips Agent Config", "qits", null, wrapper.toString());
+    String agentConfig = projectService.ensureAgentConfigRepository(project.id).repository().id;
+
+    var outcome = outcomesByName(reconcileService.reconcile(project.id)).get("qits-agent-config");
+
+    assertEquals(WrapperReconcileService.Outcome.SKIPPED, outcome.outcome());
+    assertEquals(null, outcome.repositoryId(), "the line names no row");
+    Repository row = repositoryService.get(agentConfig);
+    assertEquals(RepositoryArchetype.AGENT_CONFIG, row.archetype);
+    assertEquals(null, row.component, "the entry did not mount it anywhere");
+  }
 }
