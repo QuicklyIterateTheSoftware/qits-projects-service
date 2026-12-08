@@ -77,6 +77,9 @@ class ConsumerCallCoverageTest {
   /** The quarkus-oidc tenant's key read, as a derived call. */
   static final String OIDC_TENANT_JWKS = "quarkus-oidc:jwks";
 
+  /** qits-ingress-core's gate, as a derived call: present while the library is a dependency. */
+  static final String INGRESS_GATE = "qits-ingress-core:IdpCalls";
+
   /**
    * Calls the code makes that are not REST contracts, each with the reason it has no row. Empty
    * today: the WebSockets (the events stream, the daemon control sockets) and the browser proxies
@@ -139,7 +142,15 @@ class ConsumerCallCoverageTest {
               Set.of(OIDC_TENANT_DISCOVERY)),
           Map.entry(
               IdpContract.JWKS_TRIGGER + ": getJwks",
-              Set.of(OIDC_TENANT_JWKS)));
+              Set.of(OIDC_TENANT_JWKS)),
+          // qits-ingress-core's gate (qits-3260): the library makes these, the rows stand in.
+          Map.entry(IdpContract.GATE_GRANT + ": issueToken", Set.of(INGRESS_GATE)),
+          Map.entry(IdpContract.GATE_INTROSPECT + ": introspectToken", Set.of(INGRESS_GATE)),
+          Map.entry(
+              IdpContract.GATE_INTROSPECT_REFUSED + ": introspectToken", Set.of(INGRESS_GATE)),
+          Map.entry(IdpContract.GATE_SESSION + ": introspectSession", Set.of(INGRESS_GATE)),
+          Map.entry(
+              IdpContract.GATE_SESSION_REFUSED + ": introspectSession", Set.of(INGRESS_GATE)));
 
   private static final String CONTAINERS_CLIENT = "eu.wohlben.qits.containers.client.ContainersClient";
 
@@ -272,6 +283,7 @@ class ConsumerCallCoverageTest {
     }
     out.addAll(oidcClients());
     out.addAll(oidcTenant());
+    out.addAll(ingressGate());
     return out;
   }
 
@@ -292,6 +304,16 @@ class ConsumerCallCoverageTest {
       out.add(OIDC_TENANT_DISCOVERY);
     }
     return out;
+  }
+
+  /** The gate's idp calls, while qits-ingress-core is on the class path (qits-3260). */
+  private static Set<String> ingressGate() {
+    try {
+      Class.forName("eu.wohlben.qits.ingress.IdpCalls", false, ConsumerCallCoverageTest.class.getClassLoader());
+      return Set.of(INGRESS_GATE);
+    } catch (ClassNotFoundException e) {
+      return Set.of();
+    }
   }
 
   /** Whether {@code start} sends a request itself or through a method of its own class. */

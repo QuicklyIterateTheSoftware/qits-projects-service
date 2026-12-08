@@ -274,6 +274,11 @@
         <skipITs>false</skipITs>
         <!-- Surefire's @{argLine} has no value unless something (jacoco/quarkus) sets it. -->
         <argLine/>
+        <!-- qits-ingress-core (qits-3260): TLS on 443 from the deployer's certificate, and the gate
+             that takes over the private edge's credential checks. Off until the deployer hands
+             over the certificate (tls: wildcard), decided at run time. -->
+        <qits.ingress-core.version>2026.1207.153532</qits.ingress-core.version>
+        <qits.pact-consumer.version>2026.1205.2328</qits.pact-consumer.version>
     </properties>
 
     <dependencyManagement>
@@ -625,6 +630,16 @@
                 <version>${project.version}</version>
                 <type>test-jar</type>
                 <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>eu.wohlben.qits</groupId>
+                <artifactId>qits-ingress-core</artifactId>
+                <version>${qits.ingress-core.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>eu.wohlben.qits</groupId>
+                <artifactId>qits-pact-consumer</artifactId>
+                <version>${qits.pact-consumer.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

@@ -151,8 +151,10 @@ class ConsumerPactFilesTest {
     assertEquals("4.0", pact.path("metadata").path("pactSpecification").path("version").asText());
     JsonNode interactions = pact.path("interactions");
     assertEquals(rows, interactions.size(), provider + ": one interaction per recorded row");
+    // "call": a library's own call on this service's behalf, as qits-pact-consumer names it — the
+    // ingress gate's idp calls (qits-3260).
     Map<String, String> keyOfKind =
-        Map.of("operation", "operationId", "event", "event", "schedule", "schedule");
+        Map.of("operation", "operationId", "event", "event", "schedule", "schedule", "call", "call");
     for (JsonNode interaction : interactions) {
       String description = interaction.path("description").asText();
       JsonNode refs = interaction.path("comments").path("references");
