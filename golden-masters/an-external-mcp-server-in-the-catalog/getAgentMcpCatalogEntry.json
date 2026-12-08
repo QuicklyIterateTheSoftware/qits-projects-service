@@ -2,8 +2,8 @@
   "key": "weather",
   "displayName": "Weather",
   "url": "https://mcp.weather.example.test/sse",
-  "headerName": "Authorization",
-  "credentialKey": "env.WEATHER_TOKEN",
+  "headerName": "",
+  "credentialKey": "",
   "allowedTools": [
     "forecast"
   ],

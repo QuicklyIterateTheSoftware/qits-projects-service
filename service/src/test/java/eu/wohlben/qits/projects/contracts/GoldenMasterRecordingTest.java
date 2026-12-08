@@ -1951,6 +1951,16 @@ class GoldenMasterRecordingTest {
             204,
             null,
             null));
+    // qits-3436: a credential a catalog entry names is refused, naming the entry.
+    all.add(
+        new Interaction(
+            ProviderStates.AN_MCP_CREDENTIAL_A_CATALOG_ENTRY_NAMES,
+            "deleteAgentMcpCredential",
+            "DELETE",
+            "/projects/api/agent-mcp-catalog/credentials/{credentialKey}",
+            400,
+            null,
+            null));
     return List.copyOf(all);
   }
 

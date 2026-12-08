@@ -179,6 +179,78 @@ class EntityDeleteRefinementCleanupTest {
     person().when().get("/projects/api/work/" + epic).then().statusCode(200);
   }
 
+  // ---- the bulk transition and the PUT (qits-3441) -------------------------------------------
+
+  /** The ticket {@link #ticket} files, restated whole at {@code status}. */
+  private static Map<String, Object> ticketAt(String status) {
+    Map<String, Object> row = new java.util.LinkedHashMap<>();
+    row.put("archetype", "TICKET");
+    row.put("title", "Filed then deleted");
+    row.put("impetus", "it occurs");
+    row.put("ticketType", "BUG");
+    row.put("acceptanceCriteria", List.of("It no longer occurs."));
+    row.put("status", status);
+    if (status.equals("DROPPED")) {
+      row.put("outcome", "WONT_DO");
+    }
+    row.put("membership", java.util.Collections.singletonMap("parent", null));
+    return row;
+  }
+
+  @Test
+  void theBulkTransitionResolvingATicketDiscardsItsRoom() {
+    String projectId = project("Bulk drop discards ticket room");
+    String ticket = ticket(projectId);
+    long room = open(ticket);
+
+    person()
+        .body(Map.of(ticket, ticketAt("DROPPED")))
+        .when()
+        .post("/projects/api/work/transition")
+        .then()
+        .statusCode(200);
+
+    assertFalse(exists(room));
+  }
+
+  @Test
+  void thePutResolvingATicketDiscardsItsRoom() {
+    String projectId = project("PUT drop discards ticket room");
+    String ticket = ticket(projectId);
+    long room = open(ticket);
+
+    person()
+        .body(ticketAt("DROPPED"))
+        .when()
+        .put("/projects/api/work/" + ticket)
+        .then()
+        .statusCode(200);
+
+    assertFalse(exists(room));
+  }
+
+  @Test
+  void aBulkTransitionThatResolvesNothingOrIsRefusedLeavesTheRoom() {
+    String projectId = project("Bulk reshape keeps room");
+    String ticket = ticket(projectId);
+    long room = open(ticket);
+
+    person()
+        .body(Map.of(ticket, ticketAt("REPORTED")))
+        .when()
+        .post("/projects/api/work/transition")
+        .then()
+        .statusCode(200);
+    person()
+        .body(Map.of(ticket, ticketAt("DONE")))
+        .when()
+        .post("/projects/api/work/transition")
+        .then()
+        .statusCode(409);
+
+    assertTrue(exists(room));
+  }
+
   // ---- the sweep -----------------------------------------------------------------------------
 
   @Test

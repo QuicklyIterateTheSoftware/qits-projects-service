@@ -9643,6 +9643,30 @@
       ]
     },
     {
+      "name": "an MCP credential a catalog entry names",
+      "slug": "an-mcp-credential-a-catalog-entry-names",
+      "params": {
+        "catalogKey": "weather",
+        "credentialKey": "env.WEATHER_TOKEN"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "deleteAgentMcpCredential",
+          "method": "DELETE",
+          "path": "/projects/api/agent-mcp-catalog/credentials/{credentialKey}",
+          "status": 400,
+          "file": "an-mcp-credential-a-catalog-entry-names/deleteAgentMcpCredential.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "branch ticket/qits-9001 is RELEASED in qits-demo-service",
       "slug": "branch-ticket-qits-9001-is-released-in-qits-demo-service",
       "params": {

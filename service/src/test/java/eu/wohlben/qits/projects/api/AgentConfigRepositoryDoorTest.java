@@ -10,7 +10,11 @@ import eu.wohlben.qits.projects.contracts.ContractBearers;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
+import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -23,6 +27,16 @@ import org.junit.jupiter.api.Test;
  */
 @QuarkusTest
 public class AgentConfigRepositoryDoorTest {
+
+  @Inject ContractBearers bearers;
+
+  /** A bearer bound to {@code projectId} by its {@code project} claim, holding {@code roles}. */
+  private RequestSpecification bound(String projectId, String... roles) {
+    String bearer = "Bearer agent-config-" + UUID.randomUUID();
+    bearers.grant(
+        bearer, "tok-" + bearer.substring(7), Map.of("project", projectId, "groups", List.of(roles)), roles);
+    return given().header("Authorization", bearer);
+  }
 
   private RequestSpecification as(String user, String roles) {
     return given()
@@ -105,7 +119,7 @@ public class AgentConfigRepositoryDoorTest {
         .then()
         .statusCode(Response.Status.UNAUTHORIZED.getStatusCode());
 
-    press(as("agent-qits-1382", "qits:agent"), projectId)
+    press(bound(projectId, "qits:agent"), projectId)
         .then()
         .statusCode(Response.Status.CREATED.getStatusCode());
     press(as("bob", "qits:admin-agent"), projectId)
@@ -116,6 +130,55 @@ public class AgentConfigRepositoryDoorTest {
         .header("Authorization", ContractBearers.caller("alice", "qits:admin"))
         .when()
         .post("/projects/api/projects/" + projectId + "/agent-config-repository")
+        .then()
+        .statusCode(Response.Status.OK.getStatusCode());
+  }
+
+  /**
+   * qits-3436: every caller but the platform-wide roles is bound to its token's project — an agent
+   * and the desk's coordinator rights as well as a {@code qits:desk} token. Another project's token,
+   * or one with no {@code project} claim, is a 403 and creates nothing; its own project passes; an
+   * admin and the coordinator reach any project.
+   */
+  @Test
+  public void everyCallerButAnAdminIsBoundToItsOwnProject() {
+    String projectId = createProject("Agent Config Door Binding");
+    String otherId = createProject("Agent Config Door Binding Elsewhere");
+
+    press(bound(otherId, "qits:agent"), projectId)
+        .then()
+        .statusCode(Response.Status.FORBIDDEN.getStatusCode());
+    press(bound(otherId, "qits:desk-admin"), projectId)
+        .then()
+        .statusCode(Response.Status.FORBIDDEN.getStatusCode());
+    press(bound(otherId, "qits:agent", "qits:desk", "qits:desk-admin"), projectId)
+        .then()
+        .statusCode(Response.Status.FORBIDDEN.getStatusCode());
+    press(as("agent-without-a-project", "qits:agent"), projectId)
+        .then()
+        .statusCode(Response.Status.FORBIDDEN.getStatusCode());
+    // Nothing was created by the refusals: the listing holds the wrapper alone.
+    session()
+        .when()
+        .get("/projects/api/projects/" + projectId + "/repositories")
+        .then()
+        .statusCode(Response.Status.OK.getStatusCode())
+        .body("entries", hasSize(1));
+    // An unknown project is still the 404, before the binding.
+    press(bound(otherId, "qits:agent"), "no-such-project")
+        .then()
+        .statusCode(Response.Status.NOT_FOUND.getStatusCode());
+
+    press(bound(projectId, "qits:desk-admin"), projectId)
+        .then()
+        .statusCode(Response.Status.CREATED.getStatusCode());
+    press(bound(projectId, "qits:agent"), projectId)
+        .then()
+        .statusCode(Response.Status.OK.getStatusCode());
+    press(bound(otherId, "qits:admin-agent"), projectId)
+        .then()
+        .statusCode(Response.Status.OK.getStatusCode());
+    press(bound(otherId, "qits:admin", "qits:desk-admin"), projectId)
         .then()
         .statusCode(Response.Status.OK.getStatusCode());
   }

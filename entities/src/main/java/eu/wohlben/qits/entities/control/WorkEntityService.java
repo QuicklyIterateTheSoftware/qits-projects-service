@@ -208,6 +208,23 @@ public class WorkEntityService {
    */
   public record PlannedTransition(WorkEntity entity, EntityStatus target, boolean resolving) {}
 
+  /**
+   * Whether the status word {@code status} {@linkplain EntityLifecycle#resolves resolves} a work
+   * item — the question {@link PlannedTransition#resolving} answers for a move, asked of a status a
+   * write already landed (qits-3441: the bulk transition and the PUT). False for a word that names
+   * no lifecycle status, such as an issue's.
+   */
+  public static boolean resolves(String status) {
+    if (status == null) {
+      return false;
+    }
+    try {
+      return EntityLifecycle.resolves(EntityStatus.valueOf(status));
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
+  }
+
   // --- the per-archetype data ---------------------------------------------------------------------
 
   /**

@@ -404,8 +404,10 @@ public class AgentMcpCatalogControllerTest {
   public void anUnresolvableCredentialFailsTheDocumentBuildLoudlyAndNamesTheKey() {
     define("weather", KEY);
     attach("project.work", List.of("weather"));
-    // Deleted after the entry was saved: the document build is the gate that catches it.
-    given().when().delete(CREDENTIALS + "/" + KEY).then().statusCode(204);
+    // Gone underneath the entry — the door refuses that delete (qits-3436), so the row goes
+    // directly, as a store edited by hand or a row from before the refusal would: the document
+    // build is still the gate that catches it.
+    QuarkusTransaction.requiringNew().run(() -> credentials.deleteById(KEY));
 
     InternalServerErrorException failure =
         assertThrows(
@@ -487,6 +489,29 @@ public class AgentMcpCatalogControllerTest {
     assertThat(
         externalServerOf(surfaceService.documentForContainerSpec()).headerValue(),
         is("rotated-value"));
+  }
+
+  /**
+   * qits-3436: a credential a catalog entry still names cannot be deleted — a 400 naming every such
+   * entry, the catalog's own refusal for an entry a surface still attaches, and the value stays.
+   * Point the entries elsewhere and it goes.
+   */
+  @Test
+  public void aCredentialAnEntryStillNamesCannotBeDeletedAndTheRefusalNamesTheEntries() {
+    define("weather", KEY);
+    define("maps", KEY);
+
+    String detail =
+        given().when().delete(CREDENTIALS + "/" + KEY).then().statusCode(400).extract().asString();
+    assertThat(detail, containsString("maps, weather"));
+    assertThat(
+        given().when().get(CREDENTIALS).then().extract().jsonPath()
+            .getList("credentials.key", String.class),
+        is(List.of(KEY)));
+
+    given().when().delete(CATALOG + "/maps").then().statusCode(204);
+    given().when().delete(CATALOG + "/weather").then().statusCode(204);
+    given().when().delete(CREDENTIALS + "/" + KEY).then().statusCode(204);
   }
 
   @Test

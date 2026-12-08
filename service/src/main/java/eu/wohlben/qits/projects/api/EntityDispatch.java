@@ -19,6 +19,7 @@ import eu.wohlben.qits.projects.control.ProjectService;
 import eu.wohlben.qits.projects.control.WorkspaceAgentDispatch;
 import eu.wohlben.qits.projects.control.WorkspaceAgentTurns;
 import eu.wohlben.qits.projects.error.DomainException;
+import eu.wohlben.qits.projects.persistence.RefinementRepository;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
@@ -53,6 +54,12 @@ import org.jboss.logging.Logger;
  *       ({@code assigneeClaimed}) rather than reading the text, because the assignee every press
  *       writes is the agent's and nothing clears it — the next phase's press still goes through.
  *       Clearing the assignee lets it dispatch.
+ *   <li><b>A refinement room, for the refine phase</b> (409, qits-3459): an item at REPORTED that
+ *       has a refinement room is being refined there by a person, and a refine press would put an
+ *       agent on the same draft — the collision the room's own open refuses the other way round
+ *       ({@code RefinementService.findOrCreate}). Asked after the item's own refusals and before
+ *       the phase. A room stays open through REFINED until the item resolves, but scope is frozen
+ *       from REFINED on, so no later press is refused for it.
  *   <li><b>The phase</b>, from {@link PhasePrompts#phaseOf} — VERIFIED, DONE and DROPPED start
  *       none and are a <b>409</b> naming the status. REFINED starts none either (qits-887) and has a
  *       409 of its own, asked before the block: it waits for a person to schedule it
@@ -227,6 +234,9 @@ public class EntityDispatch {
 
   /** The agent variant's guide-hash, stated in every dispatched turn (qits-1734). */
   @Inject DevelopmentGuideService guide;
+
+  /** The refinement rooms, read for the refine press's refusal (qits-3459). */
+  @Inject RefinementRepository rooms;
 
   /**
    * What one press did.
@@ -436,7 +446,8 @@ public class EntityDispatch {
             && !isReservedForHuman(entity)
             && !isClaimed(entity)
             && !isCondition(entity)
-            && unmetNeeds.holding(entity).isEmpty(),
+            && unmetNeeds.holding(entity).isEmpty()
+            && roomRefining(entity).isEmpty(),
         lifecycle ? DispatchMode.of(entity.dispatchContinues) : null,
         entity.preApprovedBy,
         block.source(),
@@ -673,6 +684,7 @@ public class EntityDispatch {
     refuseClaimed(entity);
     refuseCondition(entity);
     refuseUnmetNeeds(entity);
+    refuseRoomRefining(entity);
     return PhasePrompts.phaseOf(entity)
         .orElseThrow(
             () ->
@@ -798,6 +810,40 @@ public class EntityDispatch {
             + UnmetNeeds.describe(unmet)
             + ", so its implementation does not start yet. Dispatch it once those are met, or"
             + " change its needs.");
+  }
+
+  /**
+   * The refusal a refine press answers on an entity whose refinement room is open (qits-3459),
+   * whoever pressed: a person is refining it there, and an agent refining it beside them would
+   * overwrite their draft — the reverse of the room's own refusal of an item an agent works.
+   */
+  private void refuseRoomRefining(WorkEntity entity) {
+    Long room = roomRefining(entity).orElse(null);
+    if (room == null) {
+      return;
+    }
+    throw new DispatchRefused(
+        409,
+        capitalised(noun(entity))
+            + " "
+            + nameOf(entity)
+            + " has a refinement room open (refinement "
+            + room
+            + "), so no agent is dispatched to refine it beside the room — two authors on one"
+            + " draft would overwrite each other. Finish refining in the room, or discard it, then"
+            + " dispatch.");
+  }
+
+  /**
+   * The id of {@code entity}'s refinement room when a press would start the refine phase on it —
+   * an epic or a ticket at REPORTED — and it has one; empty otherwise, without a read.
+   */
+  private java.util.Optional<Long> roomRefining(WorkEntity entity) {
+    if (!nextPhaseAware(entity) || !EntityStatus.REPORTED.name().equals(entity.status)) {
+      return java.util.Optional.empty();
+    }
+    return QuarkusTransaction.requiringNew()
+        .call(() -> rooms.findByEntity(entity.id).map(room -> room.id));
   }
 
   /**

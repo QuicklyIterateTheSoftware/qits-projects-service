@@ -799,4 +799,9 @@ class ConsumerPactVerificationTest {
   Map<String, String> anExternalMcpServerInTheCatalog() {
     return states.params(ProviderStates.AN_EXTERNAL_MCP_SERVER_IN_THE_CATALOG);
   }
+
+  @State(ProviderStates.AN_MCP_CREDENTIAL_A_CATALOG_ENTRY_NAMES)
+  Map<String, String> anMcpCredentialACatalogEntryNames() {
+    return states.params(ProviderStates.AN_MCP_CREDENTIAL_A_CATALOG_ENTRY_NAMES);
+  }
 }

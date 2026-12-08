@@ -2,11 +2,13 @@ package eu.wohlben.qits.projects.refinementhost;
 
 import eu.wohlben.qits.entities.control.DropOutcome;
 import eu.wohlben.qits.entities.control.Mover;
+import eu.wohlben.qits.entities.control.TransitionedEntity;
 import eu.wohlben.qits.entities.control.WorkEntityService;
 import eu.wohlben.qits.entities.entity.Archetype;
 import eu.wohlben.qits.projects.entity.Refinement;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.util.Collection;
 import java.util.Optional;
 import org.jboss.logging.Logger;
 
@@ -103,6 +105,34 @@ public class EntityResolutions {
    */
   public void beforeDelete(Archetype archetype, String entityId) {
     discardHeldBy(entityId, noun(archetype), "deleted");
+  }
+
+  /**
+   * The bulk transition's and the PUT's half of the same rule (qits-3441): every entity the write
+   * moved into a resolving status has its room discarded. Those doors validate and write the whole
+   * batch in one transaction, with no preview to act on beforehand, so the discard comes after the
+   * commit rather than before it — a refused batch has discarded nothing, which is the order's
+   * point. A failed discard is logged, never thrown: the write has landed, and the room stays
+   * reachable through the entity's refinement doors to discard by hand.
+   */
+  public void afterWrite(Collection<TransitionedEntity> written) {
+    for (TransitionedEntity entity : written) {
+      if (entity.status() == null
+          || entity.status().equals(entity.statusBefore())
+          || !WorkEntityService.resolves(entity.status())) {
+        continue;
+      }
+      try {
+        discardHeldBy(entity.id(), noun(entity.archetype()), "resolved to " + entity.status());
+      } catch (RuntimeException e) {
+        LOG.warnf(
+            e,
+            "Could not discard the refinement of %s %s, resolved to %s",
+            entity.archetype(),
+            entity.id(),
+            entity.status());
+      }
+    }
   }
 
   /** "Epic" / "Ticket", for the log line. */

@@ -4,6 +4,7 @@ import eu.wohlben.qits.projects.dto.AgentMcpCredentialDto;
 import eu.wohlben.qits.projects.entity.AgentMcpCredential;
 import eu.wohlben.qits.projects.error.BadRequestException;
 import eu.wohlben.qits.projects.error.NotFoundException;
+import eu.wohlben.qits.projects.persistence.AgentMcpCatalogEntryRepository;
 import eu.wohlben.qits.projects.persistence.AgentMcpCredentialRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -32,6 +33,8 @@ public class AgentMcpCredentialStore implements McpCredentials {
   static final int MAX_VALUE = 16 * 1024;
 
   @Inject AgentMcpCredentialRepository credentials;
+
+  @Inject AgentMcpCatalogEntryRepository entries;
 
   /** Every credential, by key — without its value. */
   public List<AgentMcpCredentialDto> list() {
@@ -69,13 +72,28 @@ public class AgentMcpCredentialStore implements McpCredentials {
     return toDto(row);
   }
 
-  /** Remove the value behind {@code key}, or a 404 when none is set. */
+  /**
+   * Remove the value behind {@code key}, or a 404 when none is set — and a 400 naming them while any
+   * catalog entry still names it (qits-3436), the catalog's own refusal for an entry a surface still
+   * attaches. Deleting it would leave those entries failing at the next container document instead.
+   */
   @Transactional
   public void delete(String key) {
     String checked = AgentMcpCatalog.requireCredentialKey(key);
-    if (!credentials.deleteById(checked)) {
+    if (credentials.findById(checked) == null) {
       throw new NotFoundException("No MCP credential: " + checked);
     }
+    List<String> naming = entries.keysNamingCredential(checked);
+    if (!naming.isEmpty()) {
+      throw new BadRequestException(
+          "`"
+              + checked
+              + "` is still named by the catalog entries "
+              + String.join(", ", naming)
+              + ". Point them at another credential or delete them first — deleting it here would"
+              + " leave them naming a credential that is not set.");
+    }
+    credentials.deleteById(checked);
   }
 
   @Override
