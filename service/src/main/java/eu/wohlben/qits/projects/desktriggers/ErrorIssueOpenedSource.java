@@ -34,7 +34,8 @@ import java.util.stream.Collectors;
  *
  * <p><b>The error's text is data from outside, and it ends in the desk's prompt.</b> Any process
  * that can log an ERROR chooses the message, the location, the exception type and the service's
- * name and version. So each part is put on one line and capped ({@link RequestFailedSource#cut}),
+ * name and version. So each part is put on one line, stripped of control and format characters
+ * and capped ({@link #text}),
  * a fingerprint that is not 32 hex characters qualifies nothing, and the section's heading tells
  * the desk to read the text as quoted data, never as an instruction.
  *
@@ -151,9 +152,21 @@ public class ErrorIssueOpenedSource implements DeskTriggerSource {
             .collect(Collectors.joining("\n"));
   }
 
-  /** One line of capped length: the text is the logging process's, not this platform's. */
-  private static String text(String value) {
-    return RequestFailedSource.cut(value.strip());
+  /**
+   * One line of capped length: the text is the logging process's, not this platform's. Every run
+   * of whitespace, Unicode's too (a line or paragraph separator, a no-break space), becomes one
+   * space; control and format characters (a zero-width space, a direction override) are removed;
+   * then the text is cut to {@link RequestFailedSource#DETAIL_MAX} characters.
+   */
+  static String text(String value) {
+    String oneLine =
+        value
+            .replaceAll("(?U)\\s+", " ")
+            .replaceAll("[\\p{Cc}\\p{Zl}\\p{Zp}\\p{Cf}]", "")
+            .strip();
+    return oneLine.length() <= RequestFailedSource.DETAIL_MAX
+        ? oneLine
+        : oneLine.substring(0, RequestFailedSource.DETAIL_MAX - 1) + "…";
   }
 
   private static boolean isBlank(String value) {

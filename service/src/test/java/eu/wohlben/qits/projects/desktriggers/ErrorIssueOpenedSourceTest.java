@@ -210,6 +210,17 @@ class ErrorIssueOpenedSourceTest {
   }
 
   @Test
+  void unicodeSeparatorsAndControlAndFormatCharactersDoNotSurvive() {
+    assertEquals(
+        "a b c d e fg hi j",
+        ErrorIssueOpenedSource.text(
+            " a\u2028b\u2029c\u0085d\u00a0e\u000b\ff\u0000g h\u200bi\u202e \u001bj\ufeff "));
+    String cut = ErrorIssueOpenedSource.text("x".repeat(299) + "\u2028" + "y".repeat(50));
+    assertEquals(RequestFailedSource.DETAIL_MAX, cut.length(), "capped after the cleaning");
+    assertTrue(cut.endsWith("xx…"), cut);
+  }
+
+  @Test
   void itsSectionSaysHowToReadAndCloseAnError() {
     DeskTriggerEventRow row =
         new DeskTriggerEventRow(
