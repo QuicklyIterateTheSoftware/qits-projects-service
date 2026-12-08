@@ -33,10 +33,10 @@ import java.util.regex.Pattern;
  *
  * <p><b>The reference count.</b> {@link #syncReferences} runs inside the same transaction as every
  * page save: it scans the body for this epic's asset URLs, rewrites the page's rows in
- * {@code dossier_page_asset}, and deletes any asset of the epic no page names any more. Reference
- * counting, not a sweeper — so a dossier is self-contained at every instant, with no
- * seal-at-the-end step that can fail to run. Deleting a page runs the same path with an empty
- * body.
+ * {@code dossier_page_asset}, and deletes any asset of the epic no page names any more. Only the
+ * epic's own assets count as references. Reference counting, not a sweeper — so a dossier is
+ * self-contained at every instant, with no seal-at-the-end step that can fail to run. Deleting a
+ * page runs the same path with an empty body.
  */
 @ApplicationScoped
 public class DossierAssetService {
@@ -131,15 +131,23 @@ public class DossierAssetService {
    * Rewrite one page's references from its body, then delete any asset of this epic nothing names
    * any more. Runs inside the caller's transaction — the save's — so the reference count is exact at
    * every instant rather than eventually.
+   *
+   * <p>Only this epic's own assets count as references: the names a body carries are narrowed to the
+   * assets {@code epicId} holds before anything is written. A row pointing at another epic's asset
+   * is therefore never created, and one an earlier save wrote is absent from the narrowed set, so
+   * the next save of the page deletes it.
    */
   public void syncReferences(String pageId, String epicId, String body) {
+    // Only this epic's own assets count: a URL naming another epic's asset id under this epic's
+    // path matches the pattern but is not a reference, whatever the id resolves to elsewhere.
     Set<String> named = referencedIds(epicId, body);
+    named = new HashSet<>(assets.idsHeldByEpic(epicId, named));
     Set<String> before = new HashSet<>();
     for (DossierPageAsset row : references.listByPage(pageId)) {
       before.add(row.assetId);
     }
     for (String assetId : named) {
-      if (!before.contains(assetId) && assets.findById(assetId) != null) {
+      if (!before.contains(assetId)) {
         DossierPageAsset row = new DossierPageAsset();
         row.pageId = pageId;
         row.assetId = assetId;

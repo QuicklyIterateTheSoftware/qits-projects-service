@@ -121,6 +121,29 @@ class DossierAssetServiceTest extends EntitiesTestSupport {
   }
 
   @Test
+  void anotherEpicsAssetGetsNoReferenceRowFromThisEpicsPage() {
+    WorkEntity mine = epic();
+    WorkEntity theirs = epic();
+    String assetId = copy(mine.id, UUID.randomUUID().toString()).id;
+    DossierPage minePage =
+        dossier.create(DossierOwner.epic(mine.id), "Mine", line(mine.id, assetId), "t");
+
+    // Theirs names mine's asset under theirs' own path: no reference row may come of it.
+    dossier.create(DossierOwner.epic(theirs.id), "Theirs", line(theirs.id, assetId), "t");
+    assertEquals(
+        List.of(minePage.id),
+        QuarkusTransaction.requiringNew()
+            .call(() -> dossierPageAssetRepository.listByAsset(assetId))
+            .stream()
+            .map(row -> row.pageId)
+            .toList());
+
+    // So theirs' page does not keep mine's asset alive once mine's page drops it.
+    dossier.update(minePage.id, null, "the figure is gone from this argument", 0L, "t");
+    assertNull(stored(assetId), "only the owning epic's pages hold an asset");
+  }
+
+  @Test
   void aFigureWhoseSourceIsLongGoneStillRenders() {
     WorkEntity e = epic();
     // Nothing here reads the source at all — the copy IS the reason a discarded refinement costs
