@@ -4,10 +4,12 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto;
+import eu.wohlben.qits.projects.dto.AgentConfigurationReadoutDto;
 import eu.wohlben.qits.projects.dto.AgentDocumentSurfaceDto;
 import eu.wohlben.qits.projects.dto.AgentMcpAttachmentDto;
 import eu.wohlben.qits.projects.dto.AgentMcpCatalogEntryDto;
 import eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto;
+import eu.wohlben.qits.projects.dto.AgentSurfaceReadoutDto;
 import eu.wohlben.qits.projects.entity.AgentHarness;
 import eu.wohlben.qits.projects.entity.AgentPermissionMode;
 import eu.wohlben.qits.projects.entity.AgentSurfaceConfiguration;
@@ -135,6 +137,30 @@ public class AgentSurfaceConfigurationService {
    */
   public AgentConfigurationDocumentDto document() {
     return document(Instant.now().toString());
+  }
+
+  /**
+   * The document as {@code GET /agent-configuration} answers it: every surface, as of now, with each
+   * external server saying whether its credential is set and <b>never carrying its value</b>
+   * (qits-3435).
+   *
+   * <p>That door admits {@code qits:agent}, and it used to answer {@link #document()} — so every
+   * agent token could read every MCP credential. No caller needs the value over HTTP: this service
+   * builds its own container's document in process ({@link #documentForContainerSpec}). No value is
+   * read on this path at all, and a missing credential does not fail it: it reads {@code
+   * credentialSet: false}, which is how an operator finds out why a container's document would not
+   * build.
+   */
+  public AgentConfigurationReadoutDto readout() {
+    List<AgentSurfaceReadoutDto> surfaces = new ArrayList<>();
+    for (AgentSurfaceConfigurationDto configuration : listAll()) {
+      surfaces.add(
+          new AgentSurfaceReadoutDto(configuration, catalog.readout(configuration.surface())));
+    }
+    return new AgentConfigurationReadoutDto(
+        AgentConfigurationDocumentDto.CURRENT_VERSION,
+        Instant.now().toString(),
+        List.copyOf(surfaces));
   }
 
   /**

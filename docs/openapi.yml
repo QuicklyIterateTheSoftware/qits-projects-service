@@ -44,7 +44,7 @@ components:
           type: string
         reportedAt:
           type: string
-    AgentConfigurationDocumentDto:
+    AgentConfigurationReadoutDto:
       type: object
       properties:
         version:
@@ -55,7 +55,7 @@ components:
         surfaces:
           type: array
           items:
-            $ref: "#/components/schemas/AgentDocumentSurfaceDto"
+            $ref: "#/components/schemas/AgentSurfaceReadoutDto"
     AgentContainerResponse:
       type: object
       properties:
@@ -63,15 +63,6 @@ components:
           $ref: "#/components/schemas/ContainerView"
           description: "The project's front desk, as this service last observed it."
           type: object
-    AgentDocumentSurfaceDto:
-      type: object
-      properties:
-        configuration:
-          $ref: "#/components/schemas/AgentSurfaceConfigurationDto"
-        externalMcpServers:
-          type: array
-          items:
-            $ref: "#/components/schemas/AgentResolvedMcpServerDto"
     AgentHarness:
       type: string
       enum:
@@ -163,12 +154,7 @@ components:
           $ref: "#/components/schemas/Instant"
         updatedBy:
           type: string
-    AgentPermissionMode:
-      type: string
-      enum:
-      - SKIP_PERMISSIONS
-      - PROMPT
-    AgentResolvedMcpServerDto:
+    AgentMcpServerReadoutDto:
       type: object
       properties:
         key:
@@ -177,12 +163,17 @@ components:
           type: string
         headerName:
           type: string
-        headerValue:
-          type: string
+        credentialSet:
+          type: boolean
         allowedTools:
           type: array
           items:
             type: string
+    AgentPermissionMode:
+      type: string
+      enum:
+      - SKIP_PERMISSIONS
+      - PROMPT
     AgentRuntimeStatus:
       type: string
       enum:
@@ -224,6 +215,15 @@ components:
             $ref: "#/components/schemas/AgentMcpCatalogEntryDto"
         shipped:
           type: boolean
+    AgentSurfaceReadoutDto:
+      type: object
+      properties:
+        configuration:
+          $ref: "#/components/schemas/AgentSurfaceConfigurationDto"
+        externalMcpServers:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentMcpServerReadoutDto"
     ApprovalEligibilityDto:
       type: object
       properties:
@@ -4501,7 +4501,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AgentConfigurationDocumentDto"
+                $ref: "#/components/schemas/AgentConfigurationReadoutDto"
         "401":
           description: Not Authorized
         "403":

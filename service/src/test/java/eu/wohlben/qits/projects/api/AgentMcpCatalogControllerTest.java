@@ -8,8 +8,13 @@ import static org.hamcrest.Matchers.anyOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import eu.wohlben.qits.projects.contracts.ContractBearers;
+import eu.wohlben.qits.projects.control.AgentSurfaceConfigurationService;
+import eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto;
+import eu.wohlben.qits.projects.dto.AgentResolvedMcpServerDto;
+import eu.wohlben.qits.projects.error.InternalServerErrorException;
 import eu.wohlben.qits.projects.persistence.AgentMcpCatalogEntryRepository;
 import eu.wohlben.qits.projects.persistence.AgentMcpCredentialRepository;
 import eu.wohlben.qits.projects.persistence.AgentSurfaceExternalMcpAttachmentRepository;
@@ -53,6 +58,8 @@ public class AgentMcpCatalogControllerTest {
   private static final String SECRET = "s3cr3t-do-not-log-me";
 
   @Inject AgentSurfaceSeed seed;
+
+  @Inject AgentSurfaceConfigurationService surfaceService;
 
   @Inject AgentMcpCredentialRepository credentials;
 
@@ -309,24 +316,63 @@ public class AgentMcpCatalogControllerTest {
 
   /**
    * The one place a header value is allowed to be: the document a container is created with, fully
-   * rendered, so the container needs no second lookup.
+   * rendered, so the container needs no second lookup — built in process, never answered over HTTP.
    */
   @Test
-  public void theDocumentCarriesTheFullyRenderedServer() {
+  public void theContainerDocumentCarriesTheFullyRenderedServer() {
     define("weather", KEY);
     attach("project.work", List.of("weather"));
 
-    JsonPath document = given().when().get(DOCUMENT).then().statusCode(200).extract().jsonPath();
+    AgentResolvedMcpServerDto server = externalServerOf(surfaceService.documentForContainerSpec());
+    assertThat(server.key(), is("weather"));
+    assertThat(server.url(), is("https://mcp.example.com/sse"));
+    assertThat(server.headerName(), is("Authorization"));
+    assertThat(server.headerValue(), is(SECRET));
+    assertThat(server.allowedTools(), is(List.of("mcp__weather__forecast")));
+  }
 
+  /**
+   * qits-3435: the door answers the server with its header name and whether its credential is set,
+   * and never the value — the door admits {@code qits:agent}, so a value here was every agent
+   * reading every credential.
+   */
+  @Test
+  public void theDoorAnswersTheServerWithoutItsCredential() {
+    define("weather", KEY);
+    attach("project.work", List.of("weather"));
+
+    String body = given().when().get(DOCUMENT).then().statusCode(200).extract().asString();
+    assertFalse(body.contains(SECRET), "the door answered a credential's value");
+    JsonPath document = JsonPath.from(body);
     int work =
         document.getList("surfaces.configuration.surface", String.class).indexOf("project.work");
     String at = "surfaces[" + work + "].externalMcpServers[0].";
     assertThat(document.getString(at + "key"), is("weather"));
     assertThat(document.getString(at + "url"), is("https://mcp.example.com/sse"));
     assertThat(document.getString(at + "headerName"), is("Authorization"));
-    assertThat(document.getString(at + "headerValue"), is(SECRET));
+    assertThat(document.getBoolean(at + "credentialSet"), is(true));
+    assertThat(document.getMap(at), not(hasKey("headerValue")));
     assertThat(
         document.getList(at + "allowedTools", String.class), is(List.of("mcp__weather__forecast")));
+  }
+
+  /** qits-3435: no role the door admits reads a credential's value, the agent's least of all. */
+  @Test
+  public void noAdmittedRoleReadsACredentialValue() {
+    define("weather", KEY);
+    attach("project.work", List.of("weather"));
+
+    for (String roles :
+        List.of(
+            "qits:agent",
+            "qits:agent,qits:desk,qits:desk-admin",
+            "qits:admin-agent",
+            "qits:system",
+            "qits:admin")) {
+      String body = as("a-caller", roles).when().get(DOCUMENT).then().statusCode(200).extract().asString();
+      assertFalse(body.contains(SECRET), roles + " read a credential's value");
+      assertFalse(body.contains("headerValue"), roles + " was answered a headerValue field");
+    }
   }
 
   /**
@@ -349,9 +395,10 @@ public class AgentMcpCatalogControllerTest {
   }
 
   /**
-   * A reference that cannot be resolved fails the whole document build, naming the key — rather than
-   * rendering an unauthenticated server that 401s on the agent's first tool call, which surfaces as
-   * a confused agent hours later with nothing pointing back here.
+   * A reference that cannot be resolved fails the whole container document build, naming the key —
+   * rather than rendering an unauthenticated server that 401s on the agent's first tool call, which
+   * surfaces as a confused agent hours later with nothing pointing back here. The door, which reads
+   * no value, says {@code credentialSet: false} instead, which is how an operator finds out why.
    */
   @Test
   public void anUnresolvableCredentialFailsTheDocumentBuildLoudlyAndNamesTheKey() {
@@ -360,11 +407,18 @@ public class AgentMcpCatalogControllerTest {
     // Deleted after the entry was saved: the document build is the gate that catches it.
     given().when().delete(CREDENTIALS + "/" + KEY).then().statusCode(204);
 
-    String detail =
-        given().when().get(DOCUMENT).then().statusCode(500).extract().asString();
+    InternalServerErrorException failure =
+        assertThrows(
+            InternalServerErrorException.class, () -> surfaceService.documentForContainerSpec());
+    assertThat(failure.getMessage(), containsString(KEY));
+    assertThat(failure.getMessage(), containsString("weather"));
 
-    assertThat(detail, containsString(KEY));
-    assertThat(detail, containsString("weather"));
+    JsonPath document = given().when().get(DOCUMENT).then().statusCode(200).extract().jsonPath();
+    int work =
+        document.getList("surfaces.configuration.surface", String.class).indexOf("project.work");
+    assertThat(
+        document.getBoolean("surfaces[" + work + "].externalMcpServers[0].credentialSet"),
+        is(false));
   }
 
   /** With nothing attached, the document is built without any credential set at all. */
@@ -423,18 +477,15 @@ public class AgentMcpCatalogControllerTest {
         is(List.of(KEY)));
   }
 
-  /** A rotated value is what the next document carries. */
+  /** A rotated value is what the next container document carries. */
   @Test
   public void theDocumentReadsTheValueFromTheStore() {
     define("weather", KEY);
     attach("project.work", List.of("weather"));
     setCredential(KEY, "rotated-value");
 
-    JsonPath document = given().when().get(DOCUMENT).then().statusCode(200).extract().jsonPath();
-    int work =
-        document.getList("surfaces.configuration.surface", String.class).indexOf("project.work");
     assertThat(
-        document.getString("surfaces[" + work + "].externalMcpServers[0].headerValue"),
+        externalServerOf(surfaceService.documentForContainerSpec()).headerValue(),
         is("rotated-value"));
   }
 
@@ -504,6 +555,16 @@ public class AgentMcpCatalogControllerTest {
   }
 
   // -----------------------------------------------------------------------------------------
+
+  /** project.work's one external server, from a container document built in process. */
+  private static AgentResolvedMcpServerDto externalServerOf(AgentConfigurationDocumentDto document) {
+    return document.surfaces().stream()
+        .filter(surface -> surface.configuration().surface().equals("project.work"))
+        .findFirst()
+        .orElseThrow()
+        .externalMcpServers()
+        .getFirst();
+  }
 
   private static RequestSpecification as(String user, String roles) {
     return given()

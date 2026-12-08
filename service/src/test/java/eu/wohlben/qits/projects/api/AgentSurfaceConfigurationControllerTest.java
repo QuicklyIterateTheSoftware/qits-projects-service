@@ -276,8 +276,9 @@ public class AgentSurfaceConfigurationControllerTest {
    * <p><b>A document surface is {@code {configuration, externalMcpServers}}</b> since the external
    * MCP catalog landed, which is what version 2 says. The wrapper is not decoration: the resolved
    * external servers carry credentials and had nowhere honest to sit inside a record the editor also
-   * reads, so the configuration stayed one record and the credential-bearing half went beside it,
-   * behind this door alone.
+   * reads, so the configuration stayed one record and the credential-bearing half went beside it.
+   * This door answers that half without the credential values (qits-3435); a container gets them
+   * only in a document built in process.
    */
   @Test
   public void theContainerDoorAnswersTheWholeDocument() {

@@ -3,6 +3,9 @@ package eu.wohlben.qits.projects.agenthost;
 import eu.wohlben.qits.projects.dto.AgentCapabilityCatalogueDto;
 import eu.wohlben.qits.projects.dto.AgentCapabilityImageVersionDto;
 import eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto;
+import eu.wohlben.qits.projects.dto.AgentConfigurationReadoutDto;
+import eu.wohlben.qits.projects.dto.AgentMcpServerReadoutDto;
+import eu.wohlben.qits.projects.dto.AgentSurfaceReadoutDto;
 import eu.wohlben.qits.projects.dto.AgentDocumentSurfaceDto;
 import eu.wohlben.qits.projects.dto.AgentHarnessCapabilityDto;
 import eu.wohlben.qits.projects.dto.AgentMcpAttachmentDto;
@@ -57,6 +60,11 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
       // into a container, which is the exact shape this class exists for.
       AgentMcpCatalogEntryDto.class,
       AgentResolvedMcpServerDto.class,
+      // The readout GET /agent-configuration answers in place of the document (qits-3435): a REST
+      // return type only, on the list because it is the document's own family.
+      AgentConfigurationReadoutDto.class,
+      AgentSurfaceReadoutDto.class,
+      AgentMcpServerReadoutDto.class,
       // The capability catalogue. A REST return type today; on the list because it is the same
       // family and because a cached catalogue written to a file is the obvious next use of it.
       AgentCapabilityCatalogueDto.class,

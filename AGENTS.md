@@ -3868,11 +3868,14 @@ defaults in `domain`; two controllers and the boot seed in `service`.
   (`/agent-surfaces`, `qits:admin`) is the editor's — list, read, replace, plus the revision trail;
   it validates a known harness, a known permission mode, an MCP attachment naming a server that
   exists, and the same server attached twice (both harnesses render one `key → config` object, so a
-  repeat silently displaces). `api/AgentConfigurationController` (`/agent-configuration`,
-  `qits:admin` + `qits:system`) is the container's — one versioned snapshot of **every** surface,
-  which qits-workspaces fetches at provision and this service will read for its own agent container.
-  A snapshot, not a subscription: a container keeps what it was born with and an edit applies to the
-  next one, deliberately and with nothing in the UI about staleness.
+  repeat silently displaces). `api/AgentConfigurationController` (`/agent-configuration`, admitting
+  `qits:agent` too) is the readout of the container's document — one versioned snapshot of **every**
+  surface, with each external MCP server's credential reported as `credentialSet` and **never its
+  value** (qits-3435: it used to answer the resolved document, so every agent token read every MCP
+  credential). The document a container actually runs with, values included, is built in process
+  (`documentForContainerSpec`) and leaves this service only inside a container spec; nothing fetches
+  it over HTTP. A snapshot, not a subscription: a container keeps what it was born with and an edit
+  applies to the next one, deliberately and with nothing in the UI about staleness.
 - **The revision trail is `AuditEntry`'s shape**, because that is this estate's answer for edited
   text with a history and an author: append-only, one row per write, the principal beside a JSON
   snapshot of the whole configuration afterwards, and **not** foreign-keyed to the row it describes
@@ -3941,14 +3944,18 @@ and this service caches the report — `V17`, `entity/AgentHarnessCapability`,
   verb; the document build checks again, because a credential can be deleted after the entry.
 - **`AgentMcpCatalogEntryDto` never carries a value; `AgentResolvedMcpServerDto` is the only shape
   that does.** The first goes into the editor's answers, revision snapshots and the OpenAPI document;
-  the second exists only inside `AgentDocumentSurfaceDto`, in the document mounted into a container.
-  `AgentMcpCatalogControllerTest.theEditorsAnswersNeverCarryAHeaderValue` is the load-bearing
-  negative here, and `theDocumentCarriesTheFullyRenderedServer` is the positive it pairs with.
+  the second exists only inside `AgentDocumentSurfaceDto`, in the document built in process for a
+  container spec — never in an HTTP answer: `GET /agent-configuration` answers
+  `AgentMcpServerReadoutDto`, which says `credentialSet` instead (qits-3435).
+  `AgentMcpCatalogControllerTest.theEditorsAnswersNeverCarryAHeaderValue` and
+  `noAdmittedRoleReadsACredentialValue` are the load-bearing negatives here, and
+  `theContainerDocumentCarriesTheFullyRenderedServer` is the positive they pair with.
 - **The document is version 2 and a surface is `{configuration, externalMcpServers}`.** The previous
   feature answered both doors with one record so operator and container could not drift, and the
   configuration record is still shared — what could not be shared is the *bytes*, because the
   container needs a header value the editor must never see.
-- **An unresolvable reference fails the whole document build, naming the key and the surface.** Never
+- **An unresolvable reference fails the whole document build, naming the key and the surface** (the
+  readout door reads no value and answers `credentialSet: false` instead). Never
   a partially-resolved document: a server rendered without its credential 401s on the agent's first
   tool call, which surfaces as a confused agent hours later with nothing pointing back at the store.
 - **A delete is refused while any surface attaches the entry**, naming them — which is why

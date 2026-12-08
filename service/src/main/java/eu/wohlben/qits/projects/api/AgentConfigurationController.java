@@ -1,7 +1,7 @@
 package eu.wohlben.qits.projects.api;
 
 import eu.wohlben.qits.projects.control.AgentSurfaceConfigurationService;
-import eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto;
+import eu.wohlben.qits.projects.dto.AgentConfigurationReadoutDto;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
@@ -10,33 +10,29 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 
 /**
- * <b>The container's door</b>: the whole resolved agent configuration a container is created with.
+ * <b>The readout of the container's document</b>: the whole agent configuration a container is
+ * created with, every surface, <b>with no credential value in it</b>.
  *
- * <p>One GET, one body, no parameters. This is the read qits-workspaces' container factory makes
- * when it provisions a workspace container, and the read this service makes for its own agent
- * container; what comes back is written to a file and mounted, and the daemon inside validates it at
- * boot the way it already reads the hook port and the claude mount.
+ * <p>One GET, one body, no parameters. qits-projects builds its own agent container's document in
+ * process ({@code AgentSurfaceConfigurationService.documentForContainerSpec}), and nothing fetches
+ * this door for the values: so it answers what an operator needs to check a configuration — every
+ * surface, every attached external MCP server with its url, header name and whether its credential
+ * is set — and never the credential itself.
  *
- * <p><b>A snapshot, not a subscription.</b> There is no long poll here and no event: a container
- * keeps what it was born with for its whole life, and an edit reaches the next container. That is
- * the epic's decision, and the trade it buys is that the launch path inside a container stays a pure
- * local render with no runtime dependency on this service.
+ * <p><b>Why no value, for anyone (qits-3435).</b> The door admits {@code qits:agent} beside the
+ * operator and peer roles, and it used to answer the container document itself, header values
+ * resolved — so every agent token could read every MCP credential. The value now leaves this service
+ * only inside a container spec. Narrowing the roles instead would have kept a door whose answer is a
+ * secret; a readout that carries none is safe to whoever may read the configuration. A caller that
+ * one day needs the resolved document over HTTP gets a door of its own, scoped to that caller's
+ * role, rather than this one reopened.
  *
- * <p><b>Every surface, not the caller's guess at its own.</b> Which surfaces a given container will
- * serve is the caller's knowledge and it changes as the product grows; the document is a handful of
- * kilobytes, and a container that turns out to serve a surface the fetcher did not predict is better
- * off holding a configuration for it than silently falling back to the library's constants. It also
- * keeps this door free of a parameter every caller would have to be taught to send correctly.
+ * <p><b>A snapshot, not a subscription.</b> A container keeps what it was born with for its whole
+ * life, and an edit reaches the next container.
  *
  * <p>Beside {@link AgentContainerController} and {@link AgentSurfaceConfigurationController} — the
- * three are the same subject from three sides: stand the container up, decide what it runs, hand it
- * the answer.
- *
- * <p><b>Two roles, and the second is the point.</b> {@code qits:system} is what a peer service
- * presents; {@code qits:admin} is here so an operator can read the same document the containers get,
- * which is the only way to check what a container was actually handed. The document carries no
- * credential today; when the external MCP catalog lands it will carry resolved header values, and
- * this door's scoping is where that has to be reconsidered rather than inherited.
+ * three are the same subject from three sides: stand the container up, decide what it runs, read
+ * back what it would be handed.
  */
 @Path("/agent-configuration")
 @Produces(MediaType.APPLICATION_JSON)
@@ -45,9 +41,9 @@ public class AgentConfigurationController {
 
   @Inject AgentSurfaceConfigurationService surfaces;
 
-  /** The whole document, resolved as of now. */
+  /** Every surface as of now, each external server's credential reported as set or not. */
   @GET
-  public AgentConfigurationDocumentDto document() {
-    return surfaces.document();
+  public AgentConfigurationReadoutDto document() {
+    return surfaces.readout();
   }
 }
