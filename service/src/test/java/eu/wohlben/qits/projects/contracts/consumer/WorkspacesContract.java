@@ -40,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 final class WorkspacesContract {
 
-  static final String PROVIDER = "qits-workspaces-service";
+  static final String PROVIDER = "qits-workspaces-goservice";
   static final String APP = "qits-workspaces";
 
   /** A wrapper repository and a ticket with no agent yet. */
