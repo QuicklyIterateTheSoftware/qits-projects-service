@@ -1,6 +1,9 @@
 package eu.wohlben.qits.projects.api;
 
+import eu.wohlben.qits.entities.entity.WorkEntity;
 import eu.wohlben.qits.projects.entitieshost.EntityIdResolver;
+import eu.wohlben.qits.projects.error.DomainException;
+import eu.wohlben.qits.projects.security.AgentAccess;
 import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
@@ -31,9 +34,15 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
  * roles: the press is {@code qits:admin} (and {@code qits:admin-agent}) — standing a workspace up is
  * a person's press — and, since epic qits-1440, a project's delivery desk ({@code qits:desk}), which
  * names the rule it dispatches under and is bound to its own project, its loop and its cap ({@link
- * EntityDispatch}'s desk refusals). A plain {@code qits:agent} is still refused. The read admits
- * {@code qits:agent}. In {@code projects.api} for {@link EntityDispatch}'s reason: it needs {@code
- * domain}.
+ * EntityDispatch}'s desk refusals). A plain {@code qits:agent} is still refused. {@code
+ * qits:desk-admin} is named beside {@code qits:admin-agent} for the parity every such door keeps,
+ * but it presses only beside {@code qits:desk} (qits-3459): a token holding it without the desk
+ * role, and without a wider one, is a 403 — otherwise it would press as an unbound machine, past the
+ * desk's project, rule and loop checks. The read admits {@code qits:agent}, and binds every caller
+ * but {@code qits:admin}, {@code qits:admin-agent} and {@code qits:system} to its token's {@code
+ * project} claim (qits-3459): the item is resolved first, so an unknown one is still a 404, and
+ * another project's is a 403. In {@code projects.api} for {@link EntityDispatch}'s reason: it needs
+ * {@code domain}.
  */
 @Path("/work/{qualifiedId}/dispatch")
 @Produces(MediaType.APPLICATION_JSON)
@@ -95,16 +104,20 @@ public class WorkDispatchController {
       description = "A missing or unknown mode, or a delivery desk naming no rule")
   @APIResponse(
       responseCode = "403",
-      description = "A delivery desk reaching for another project's item")
+      description =
+          "A delivery desk reaching for another project's item, or a qits:desk-admin token without"
+              + " qits:desk")
   @APIResponse(responseCode = "404", description = "No entity with this id")
   @APIResponse(
       responseCode = "409",
       description =
-          "A status that starts no phase, a feature or a task, a blocked entity, a project with no"
+          "A status that starts no phase, a feature or a task, a blocked entity, a refine press on an"
+              + " item with an open refinement room, a project with no"
               + " wrapper; for the delivery desk also its loop off, an item of its project waiting for a"
               + " workspace, or no target able to grant a workspace lease")
   public Response dispatch(
       @PathParam("qualifiedId") String qualifiedId, WorkDispatchRequest request) {
+    refuseDeskAdminAlone();
     String mode = request == null ? null : request.mode();
     String rule = request == null ? null : request.rule();
     DispatchMode.parse(mode); // the 400 first, before the entity is looked up
@@ -128,8 +141,35 @@ public class WorkDispatchController {
           @Content(
               mediaType = MediaType.APPLICATION_JSON,
               schema = @Schema(implementation = WorkDispatchState.class)))
+  @APIResponse(responseCode = "403", description = "An agent or desk reading another project's item")
   @APIResponse(responseCode = "404", description = "No entity with this id")
   public WorkDispatchState state(@PathParam("qualifiedId") String qualifiedId) {
-    return new WorkDispatchState(doors.state(ids.resolve(qualifiedId).id));
+    WorkEntity entity = ids.resolve(qualifiedId); // 404 first
+    if (!platformWide() && !AgentAccess.coversProject(identity, entity.projectId)) {
+      throw new DomainException(
+          403, "This token may read the dispatch state of its own project's items only.");
+    }
+    return new WorkDispatchState(doors.state(entity.id));
+  }
+
+  /**
+   * The press's refusal of {@code qits:desk-admin} alone (qits-3459): the role opens the door for the
+   * delivery desk's token, which always carries {@code qits:desk} beside it and is bound by {@link
+   * EntityDispatch}'s desk refusals. A caller holding a wider role is judged by that role.
+   */
+  private void refuseDeskAdminAlone() {
+    if (identity.hasRole(AgentAccess.DESK_ADMIN_ROLE)
+        && !identity.hasRole(AgentAccess.DESK_ROLE)
+        && !platformWide()) {
+      throw new DomainException(
+          403, "qits:desk-admin dispatches only beside qits:desk, as its project's delivery desk.");
+    }
+  }
+
+  /** {@code qits:admin}, {@code qits:admin-agent} or {@code qits:system}: every project's. */
+  private boolean platformWide() {
+    return identity.hasRole(AgentAccess.ADMIN_ROLE)
+        || identity.hasRole(AgentAccess.ADMIN_AGENT_ROLE)
+        || identity.hasRole(AgentAccess.SYSTEM_ROLE);
   }
 }

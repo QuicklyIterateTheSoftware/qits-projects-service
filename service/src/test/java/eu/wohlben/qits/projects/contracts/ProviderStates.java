@@ -512,6 +512,14 @@ public class ProviderStates {
   public static final String AN_EXTERNAL_MCP_SERVER_IN_THE_CATALOG =
       "an external MCP server in the catalog";
 
+  /**
+   * {@link #AN_EXTERNAL_MCP_SERVER_IN_THE_CATALOG}'s credential, named by a catalog entry (qits-3436):
+   * the credential a delete is refused for while the entry names it. The catalog state's own entry
+   * takes no credential, so its credential deletes — the answer the {@code qits} CLI's pact holds.
+   */
+  public static final String AN_MCP_CREDENTIAL_A_CATALOG_ENTRY_NAMES =
+      "an MCP credential a catalog entry names";
+
   /** The image a {@link #A_CONTAINER_REPORTED_ITS_HARNESS_CAPABILITIES} report names: fixed. */
   static final String CAPABILITY_IMAGE_VERSION = "2026.101.0";
 
@@ -996,6 +1004,7 @@ public class ProviderStates {
         EVERY_AGENT_SURFACE_AT_ITS_SHIPPED_DEFAULT, this::everyAgentSurfaceAtItsShippedDefault);
     states.put(AN_AGENT_SURFACE_WITH_A_SAVED_REVISION, this::anAgentSurfaceWithASavedRevision);
     states.put(AN_EXTERNAL_MCP_SERVER_IN_THE_CATALOG, this::anExternalMcpServerInTheCatalog);
+    states.put(AN_MCP_CREDENTIAL_A_CATALOG_ENTRY_NAMES, this::anMcpCredentialACatalogEntryNames);
   }
 
   /** Every state name this provider answers for. */
@@ -4947,7 +4956,29 @@ public class ProviderStates {
     return new Setup(params("surface", CONTRACT_SURFACE), List.of());
   }
 
+  /**
+   * The catalog entry takes no credential (qits-3436): a credential an entry names cannot be
+   * deleted, and the state's credential is the one the {@code qits} CLI's pact deletes with a 204.
+   * {@link #AN_MCP_CREDENTIAL_A_CATALOG_ENTRY_NAMES} is the entry that names it.
+   */
   private Setup anExternalMcpServerInTheCatalog() {
+    resetAgentConfiguration();
+    agentConfigurationTouched = true;
+    mcpCredentials.set(CONTRACT_MCP_CREDENTIAL, CONTRACT_MCP_CREDENTIAL_VALUE, SEEDER);
+    mcpCatalog.save(
+        CONTRACT_MCP_KEY,
+        "Weather",
+        "https://mcp.weather.example.test/sse",
+        "",
+        "",
+        List.of("forecast"),
+        SEEDER);
+    return new Setup(
+        params("catalogKey", CONTRACT_MCP_KEY, "credentialKey", CONTRACT_MCP_CREDENTIAL),
+        List.of());
+  }
+
+  private Setup anMcpCredentialACatalogEntryNames() {
     resetAgentConfiguration();
     agentConfigurationTouched = true;
     mcpCredentials.set(CONTRACT_MCP_CREDENTIAL, CONTRACT_MCP_CREDENTIAL_VALUE, SEEDER);

@@ -104,6 +104,36 @@ public final class AgentAccess {
   }
 
   /**
+   * True when the caller comes in as the delivery desk's coordinator rights (qits-3436): it holds
+   * {@link #DESK_ADMIN_ROLE} and none of {@code qits:admin}, {@code qits:admin-agent} or {@code
+   * qits:system}. The refusals that keep the desk off its own rights ask this rather than the role
+   * alone, so a person's or the coordinator's token that happens to hold the desk-admin role too is
+   * judged by its wider role, as {@link #isDesk} judges the desk.
+   */
+  public static boolean isDeskAdmin(SecurityIdentity identity) {
+    return identity != null
+        && !identity.isAnonymous()
+        && identity.hasRole(DESK_ADMIN_ROLE)
+        && !identity.hasRole(ADMIN_ROLE)
+        && !identity.hasRole(ADMIN_AGENT_ROLE)
+        && !identity.hasRole(SYSTEM_ROLE);
+  }
+
+  /**
+   * True when the caller reaches every project: it holds {@code qits:admin}, {@code
+   * qits:admin-agent} or {@code qits:system}. Every other caller a door admits — an agent, the desk,
+   * the desk's coordinator rights — is bound to its token's {@code project} claim where a door binds
+   * by project (qits-3436).
+   */
+  public static boolean isPlatformWide(SecurityIdentity identity) {
+    return identity != null
+        && !identity.isAnonymous()
+        && (identity.hasRole(ADMIN_ROLE)
+            || identity.hasRole(ADMIN_AGENT_ROLE)
+            || identity.hasRole(SYSTEM_ROLE));
+  }
+
+  /**
    * Refuses, with a 403, a {@linkplain #isDesk delivery desk} whose token's {@code project} claim
    * does not cover {@code projectId}; every other caller passes untouched (qits-1596). Called with
    * the project resolved from the row the write names, so an id naming nothing still answers 404

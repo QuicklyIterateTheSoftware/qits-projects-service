@@ -174,6 +174,36 @@ class DeskAdminRightsDoorTest {
   }
 
   /**
+   * qits-3436: the refusal is the desk's, not the role string's. A token that holds {@code
+   * qits:admin} or {@code qits:admin-agent} beside {@code qits:desk-admin} is judged by the wider
+   * role: the same malformed body reaches validation (400) on the brief and on a guide surface, where
+   * the desk-admin alone is still the 403.
+   */
+  @Test
+  void aWiderRoleBesideTheDeskAdminIsNotRefusedItsBriefOrTheGuide() {
+    String projectId = project("Desk admin beside an admin");
+    Map<String, Object> body = Map.of("harness", "no-such-harness", "systemPrompt", "Anything.");
+
+    for (String wider : List.of("qits:admin", "qits:admin-agent")) {
+      for (String surface : List.of("project.delivery", "guide.flow")) {
+        desk(projectId, "qits:agent", "qits:desk", "qits:desk-admin", wider)
+            .body(body)
+            .when()
+            .put("/projects/api/agent-surfaces/" + surface)
+            .then()
+            .statusCode(400);
+      }
+    }
+    deskAdmin(projectId)
+        .body(body)
+        .when()
+        .put("/projects/api/agent-surfaces/guide.flow")
+        .then()
+        .statusCode(403)
+        .body("message", containsString("development guide"));
+  }
+
+  /**
    * A variant of its own brief's key — different case, padded with whitespace — must not slip past
    * the guard either (qits-1621 follow-up): the comparison is trimmed and case-insensitive, matching
    * how {@code AgentSurfaceConfigurationService} itself keys surfaces on the trimmed string.

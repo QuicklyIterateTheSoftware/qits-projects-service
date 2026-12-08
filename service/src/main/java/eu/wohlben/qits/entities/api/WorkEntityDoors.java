@@ -176,8 +176,8 @@ public class WorkEntityDoors {
   @Inject ProjectService projects;
 
   /**
-   * The only way a door moves a lifecycle: discards a refinement a resolving move would strand, and
-   * the one a delete would (qits-3219).
+   * The only way a door moves a lifecycle: discards a refinement a resolving move would strand, the
+   * one a delete would (qits-3219), and those the bulk transition and the PUT resolve (qits-3441).
    */
   @Inject EntityResolutions resolutions;
 
@@ -1148,6 +1148,8 @@ public class WorkEntityDoors {
     requireCreateAndPatchRules(identity, stated);
     Map<String, TransitionedEntity> written =
         transitions.transition(stated, EntitiesPrincipal.changedBy(identity));
+    // A resolved entity's room goes as the status move's does (qits-3441), here after the commit.
+    resolutions.afterWrite(written.values());
 
     Set<String> projects = new LinkedHashSet<>();
     for (TransitionedEntity entity : written.values()) {

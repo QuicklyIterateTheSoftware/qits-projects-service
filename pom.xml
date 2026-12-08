@@ -30,7 +30,7 @@
          the mandatory -Dqits.variant=oauth|forwardauth|local auth profiles. -->
     <groupId>eu.wohlben.qits</groupId>
     <artifactId>qits-projects</artifactId>
-    <version>2026.1208.150127</version>
+    <version>2026.1208.165518</version>
     <packaging>pom</packaging>
     <name>qits-projects</name>
 
@@ -151,7 +151,7 @@
              qits-platform-maintenance moves it on `maintenance/dependencies` like any other internal
              pin, and it is gated here. Do not hand-edit it to chase a release you just cut — the
              next bump overwrites the edit, and in between it asserts a pairing nobody proved. -->
-        <qits.workspace-daemon-protocol.version>2026.1208.72756</qits.workspace-daemon-protocol.version>
+        <qits.workspace-daemon-protocol.version>2026.1208.133303</qits.workspace-daemon-protocol.version>
 
         <!-- qits-integrations-quarkus ships two jars this repo consumes, released together, so they
              carry ONE version property rather than drifting apart:
@@ -225,14 +225,13 @@
              scope at the declaration site; a pin in <properties> like every other qits jar, so
              qits-maintenance bumps it when the consumer releases a changed pact (its PomParser
              reads pins regardless of scope). -->
-        <qits.workspaces-service-pacts-qits-projects-service.version>2026.1205.101144</qits.workspaces-service-pacts-qits-projects-service.version>
         <qits.landing-app-pacts-qits-projects-service.version>2026.1207.161038</qits.landing-app-pacts-qits-projects-service.version>
         <qits.platform-access-monorepo-pacts-qits-projects-service.version>2026.1208.10152</qits.platform-access-monorepo-pacts-qits-projects-service.version>
-        <qits.maintenance-service-pacts-qits-projects-service.version>2026.1111.173803</qits.maintenance-service-pacts-qits-projects-service.version>
+        <qits.maintenance-service-pacts-qits-projects-service.version>2026.1208.115504</qits.maintenance-service-pacts-qits-projects-service.version>
         <qits.artifacts-service-pacts-qits-projects-service.version>2026.1018.153037</qits.artifacts-service-pacts-qits-projects-service.version>
         <qits.bootstrap-cli-pacts-qits-projects-service.version>2026.1103.103841</qits.bootstrap-cli-pacts-qits-projects-service.version>
         <qits.ci-service-pacts-qits-projects-service.version>2026.1205.90209</qits.ci-service-pacts-qits-projects-service.version>
-        <qits.orchestrator-service-pacts-qits-projects-service.version>2026.1018.172917</qits.orchestrator-service-pacts-qits-projects-service.version>
+        <qits.orchestrator-service-pacts-qits-projects-service.version>2026.1208.112105</qits.orchestrator-service-pacts-qits-projects-service.version>
         <qits.agents-service-pacts-qits-projects-service.version>2026.1123.194720</qits.agents-service-pacts-qits-projects-service.version>
         <qits.agents-daemon-pacts-qits-projects-service.version>2026.1124.114205</qits.agents-daemon-pacts-qits-projects-service.version>
         <qits.toggles-service-pacts-qits-projects-service.version>2026.1127.64618</qits.toggles-service-pacts-qits-projects-service.version>
@@ -248,19 +247,19 @@
              contract whose state is not recorded yet is skipped with the state it needs, and turns
              live when a bump of one of these pins brings that state in. Moved by qits-maintenance
              like every other pin; do not hand-edit them to chase a release. -->
-        <qits.githost-golden-masters.version>2026.1207.223017</qits.githost-golden-masters.version>
+        <qits.githost-golden-masters.version>2026.1208.101250</qits.githost-golden-masters.version>
         <qits.workspaces-golden-masters.version>2026.1126.230805</qits.workspaces-golden-masters.version>
         <qits.maintenance-golden-masters.version>2026.1207.134310</qits.maintenance-golden-masters.version>
         <qits.events-golden-masters.version>2026.1201.102620</qits.events-golden-masters.version>
         <qits.ci-golden-masters.version>2026.1207.230502</qits.ci-golden-masters.version>
         <qits.idp-golden-masters.version>2026.1202.215958</qits.idp-golden-masters.version>
-        <qits.deployments-golden-masters.version>2026.1207.132712</qits.deployments-golden-masters.version>
+        <qits.deployments-golden-masters.version>2026.1208.124713</qits.deployments-golden-masters.version>
         <qits.containers-golden-masters.version>2026.1114.40637</qits.containers-golden-masters.version>
         <qits.projects-daemon-golden-masters.version>2026.1129.204100</qits.projects-daemon-golden-masters.version>
         <!-- qits-system's golden masters (epic qits-1481): the lease, work-volume and target doors
              targethost/HttpSystemLeases calls (contracts/consumer/SystemContract), recorded for the
              DESK tenant. The same rule: a qits-maintenance bump moves it. -->
-        <qits.system-golden-masters.version>2026.1208.61603</qits.system-golden-masters.version>
+        <qits.system-golden-masters.version>2026.1208.144409</qits.system-golden-masters.version>
         <!-- pact-jvm's JUnit 5 provider, the estate's first pact provider dependency. The SAME
              pact-jvm version the consumers write their pacts with (qits-workspaces: 4.6.21), so the
              model that reads a pact is the one that wrote it. Plain pact-jvm with an HttpTestTarget
@@ -432,13 +431,6 @@
                 <groupId>eu.wohlben.qits</groupId>
                 <artifactId>qits-workspace-daemon-protocol</artifactId>
                 <version>${qits.workspace-daemon-protocol.version}</version>
-            </dependency>
-            <dependency>
-                <!-- Test scope at every declaration site: a consumer's pact, verified by
-                     ConsumerPactVerificationTest. -->
-                <groupId>eu.wohlben.qits</groupId>
-                <artifactId>qits-workspaces-service-pacts-qits-projects-service</artifactId>
-                <version>${qits.workspaces-service-pacts-qits-projects-service.version}</version>
             </dependency>
             <dependency>
                 <!-- Test scope at every declaration site: a consumer's pact, verified by

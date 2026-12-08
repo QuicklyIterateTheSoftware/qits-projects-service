@@ -46,12 +46,14 @@ public class RefinementPromptAttachments {
       long refinementId, String label, String source, String dataBase64) {
     byte[] bytes = decode(dataBase64);
     String mimeType = sniff(bytes);
+    RefinementPromptAttachment.Source kind = sourceOf(source);
+    String named = labelOf(label);
     RefinementPromptAttachment row = new RefinementPromptAttachment();
     row.id = Ids.newId().toString();
     row.refinementId = refinementId;
     row.mimeType = mimeType;
-    row.label = label;
-    row.source = sourceOf(source);
+    row.label = named;
+    row.source = kind;
     row.bytes = bytes;
     row.createdAt = Instant.now();
     QuarkusTransaction.requiringNew().run(() -> store.persist(row));
@@ -72,9 +74,11 @@ public class RefinementPromptAttachments {
                       store
                           .findByRefinementAndId(refinementId, attachmentId)
                           .orElseThrow(() -> new NotFoundException("No such attachment"));
+                  RefinementPromptAttachment.Source kind = sourceOf(source);
+                  String named = labelOf(label);
                   row.mimeType = mimeType;
-                  row.label = label;
-                  row.source = sourceOf(source);
+                  row.label = named;
+                  row.source = kind;
                   row.bytes = bytes;
                   return row;
                 });
@@ -137,6 +141,18 @@ public class RefinementPromptAttachments {
       return "image/jpeg";
     }
     throw new DomainException(400, "Only PNG and JPEG images can be attached.");
+  }
+
+  /**
+   * The label, or a 400 (qits-3441): the column is not null, and a missing label used to reach it
+   * and answer a 500. A blank one names nothing either, so it is refused the same way. Stored as
+   * sent — never trimmed, the panel shows what the caller chose.
+   */
+  private static String labelOf(String label) {
+    if (label == null || label.isBlank()) {
+      throw new DomainException(400, "The attachment carries no label.");
+    }
+    return label;
   }
 
   private static RefinementPromptAttachment.Source sourceOf(String source) {
