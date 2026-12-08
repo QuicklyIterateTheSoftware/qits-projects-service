@@ -933,10 +933,14 @@ write** (user ruling, 2026-09-12):
   declared. `POST /projects/{projectId}/agent-config-repository` (qits-1382) takes the same three
   roles on the same argument: it creates the project's one `qits-agent-config` or reads it back
   (`api/AgentConfigRepositoryDoorTest`).
-- **The control socket takes it, bound to the agent's own container** (a socket is a control
-  channel, not a read): `/projects/daemon/{projectId}` wants the token's `project`, and
-  `AgentControlSocketAccess` answers 403 at the upgrade. (The refinement containers' socket went
-  with them, qits-1316.)
+- **The control socket does not take it** (qits-3454, as qits-projects-goservice): only the token
+  the project's desk holds (its `tok-` subject is the desk's `token_subject`) or a `qits:system`
+  caller that is no `tok-` subject opens `/projects/daemon/{projectId}`; any other agent, its own
+  project's included, is a 403 at the upgrade (`AgentControlSocketAccess`). A socket of another
+  identity does not replace a live, still-admitted one: 409 at the upgrade, and
+  `AgentDaemonRegistry.register` judges it again on open (a lost race is closed 1008). The same
+  subject reconnecting, or a holder no longer admitted (a swapped desk token), is replaced. (The
+  refinement containers' socket went with them, qits-1316.)
 - **A caller that also holds `qits:system` or `qits:admin` is judged as before.** The checks read
   the token's claims directly (`security/AgentAccess`), not `MachineAuth`: `MachineAuth` passes
   every caller while `qits.auth.machine.required` is off, and an agent role that came from a
@@ -3019,7 +3023,7 @@ agent-container doors keep their paths:
 | --- | --- |
 | `POST …/agent-container/ensure` | creates the row if absent, stamps demand, clears a lease failure (an explicit Start tries again), recomputes desired, asks for the lease, answers the state |
 | `POST …/agent-container/stop` | ON_DEMAND: clears the demand, so desired is STOPPED and the lease is ended (the work volume is kept on the target). ALWAYS_ON: **409** `{"error":"FRONT_DESK_ALWAYS_ON"}` |
-| `GET …/agent-container` | the state; `+ qits:agent` |
+| `GET …/agent-container` | the state; `+ qits:agent`. Every door here binds every caller but `qits:admin`, `qits:admin-agent` and `qits:system` to its token's `project` (`AgentAccess.requireCallerProject`, qits-3454): the desk-admin with or without `qits:desk`, and an agent on the read |
 | `DELETE …/agent-container` | row deleted, lease ended and, once ENDED, the work volume `desk-<projectId>` purged, every token revoked; 204. A wanted desk is created afresh and leased by the next sweep |
 
 - **Desired state** (`FrontDeskDemand`, a list of `FrontDeskDemandSource` beans): RUNNING while the
@@ -3145,8 +3149,9 @@ agent-container doors keep their paths:
   idp client of kind `agent-container` is deleted, and a `qits_project_<projectId>` volume that
   survives its place is named in a WARN for a person — there is deliberately no volume door. It is
   the one production class left naming the `project-agent` workload.
-- **Binding**: `AgentControlSocketAccess` and `DaemonStreamRoute` require a `tok-` subject to be
-  the desk's `token_subject`; the dial-back requires an authenticated caller (the nonce stays the
+- **Binding**: `AgentControlSocketAccess` admits only the desk's `token_subject` or a non-`tok-`
+  `qits:system` caller, and never lets another identity replace a live admitted socket (409,
+  qits-3454); `DaemonStreamRoute` requires a `tok-` subject to be the desk's `token_subject`; the dial-back requires an authenticated caller (the nonce stays the
   second factor). `SocketBearerLifetime` keeps `/projects/daemon/*` and `/projects/daemon/stream/*`
   open past the edge's 300 s JWT for `tok-` subjects.
 
@@ -3588,7 +3593,9 @@ bookkeeping (`attempts`, `lastStatus`, `lastDetail`, `acceptedAt`, `commandId`, 
 and its lines (`DeskTriggerEvent`, by `admitted_at` then `item_ref`). Every member is present, a
 missing value `null`. `limit` is 20 when omitted and 1..100, else 400; an unknown project is a 404.
 The roles are `ProjectReleaseRequestsController`'s, `qits:agent` included, because that is what the
-desk's own token holds and the desk's transcript is not readable on it: `acceptedAt` and
+desk's own token holds and the desk's transcript is not readable on it — and every caller but
+`qits:admin`, `qits:admin-agent` and `qits:system` reads only its own project's (403 after the 404,
+`AgentAccess.requireCallerProject`, qits-3454): `acceptedAt` and
 `commandId` are the evidence a message arrived. The three schemas are named, so no anonymous one in
 `docs/openapi.yml` is renumbered. The provider state `a project whose desk received a trigger
 message` writes one DELIVERED window with a `work-verified` and an `approval-needed` line straight
