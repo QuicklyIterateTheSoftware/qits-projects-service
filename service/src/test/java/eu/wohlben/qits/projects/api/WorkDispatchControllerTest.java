@@ -72,6 +72,14 @@ public class WorkDispatchControllerTest {
   /** The row read the dispatch path itself uses, fresh and patient — for reading a number back. */
   @Inject eu.wohlben.qits.entities.control.EntityDispatchService dispatchEntities;
 
+  /** The bearers granted with a {@code project} claim (qits-3459), reset after every test. */
+  @Inject ContractBearers bearers;
+
+  /** The refinement rooms a test opened by hand (qits-3459), deleted after it. */
+  @Inject eu.wohlben.qits.projects.persistence.RefinementRepository rooms;
+
+  private final List<Long> roomIds = new ArrayList<>();
+
   /** Every project this class made, so the requests its releases opened can be taken away again. */
   private final List<String> projectIds = new ArrayList<>();
 
@@ -88,6 +96,9 @@ public class WorkDispatchControllerTest {
     QuarkusTransaction.requiringNew()
         .run(() -> projectIds.forEach(id -> ReleaseRequest.delete("projectId = ?1", id)));
     projectIds.clear();
+    QuarkusTransaction.requiringNew().run(() -> roomIds.forEach(rooms::deleteById));
+    roomIds.clear();
+    bearers.reset();
   }
 
   // ---- fixtures ------------------------------------------------------------------------------
@@ -910,42 +921,77 @@ public class WorkDispatchControllerTest {
   }
 
   /**
-   * The press is {@code qits:admin} alone, exactly as the doors it replaces; the read admits an
-   * agent, by the standing rule that an agent reads everywhere.
+   * The press is refused to a plain agent; the read admits one, bound to its token's {@code project}
+   * claim (qits-3459): its own project's item answers, another project's — or a caller with no claim
+   * at all — is a 403, and an unknown item is still a 404.
    */
   @Test
-  public void anAgentMayReadButNotPress() {
+  public void anAgentMayReadItsOwnProjectButNotPress() {
     String projectId = createProject("Dispatch Roles");
+    String otherId = createProject("Dispatch Roles Other");
     String ticketId = createTicket(projectId, "Not for agents");
+    String own = agentOf(projectId);
+    String other = agentOf(otherId);
     given()
         .contentType(ContentType.JSON)
-        .header("Authorization", ContractBearers.caller("agent", "qits:agent"))
+        .header("Authorization", own)
         .body(Map.of("mode", "FLOW"))
         .when()
         .post("/projects/api/work/" + ticketId + "/dispatch")
         .then()
         .statusCode(403);
     given()
-        .header("Authorization", ContractBearers.caller("agent", "qits:agent"))
+        .header("Authorization", own)
         .when()
         .get("/projects/api/work/" + ticketId + "/dispatch")
         .then()
         .statusCode(200)
         .body("state.nextPhase", equalTo("refine"));
+    given()
+        .header("Authorization", other)
+        .when()
+        .get("/projects/api/work/" + ticketId + "/dispatch")
+        .then()
+        .statusCode(403)
+        .body("message", containsString("its own project's items only"));
+    given()
+        .header("Authorization", ContractBearers.caller("agent", "qits:agent"))
+        .when()
+        .get("/projects/api/work/" + ticketId + "/dispatch")
+        .then()
+        .statusCode(403);
+    given()
+        .header("Authorization", other)
+        .when()
+        .get("/projects/api/work/no-such-entity/dispatch")
+        .then()
+        .statusCode(404);
+    // The desk's coordinator rights are bound the same way; the admin-agent reads every project.
+    given()
+        .header("Authorization", ContractBearers.caller("desk-admin", "qits:desk-admin"))
+        .when()
+        .get("/projects/api/work/" + ticketId + "/dispatch")
+        .then()
+        .statusCode(403);
+    asAdminAgent()
+        .when()
+        .get("/projects/api/work/" + ticketId + "/dispatch")
+        .then()
+        .statusCode(200);
     assertTrue(dispatch.calls().isEmpty());
 
     // qits-1075: at REFINED neither may an agent press, and its read says nothing is next.
     transitionTicket(ticketId, "REFINED");
     given()
         .contentType(ContentType.JSON)
-        .header("Authorization", ContractBearers.caller("agent", "qits:agent"))
+        .header("Authorization", own)
         .body(Map.of("mode", "FLOW"))
         .when()
         .post("/projects/api/work/" + ticketId + "/dispatch")
         .then()
         .statusCode(403);
     given()
-        .header("Authorization", ContractBearers.caller("agent", "qits:agent"))
+        .header("Authorization", own)
         .when()
         .get("/projects/api/work/" + ticketId + "/dispatch")
         .then()
@@ -954,6 +1000,106 @@ public class WorkDispatchControllerTest {
         .body("state.preApprovedBy", nullValue());
     assertTrue(dispatch.calls().isEmpty());
     assertEquals("REFINED", statusOf(Archetype.TICKET, ticketId), "nothing scheduled it");
+  }
+
+  /**
+   * {@code qits:desk-admin} presses only beside {@code qits:desk} (qits-3459): alone, or with only
+   * {@code qits:agent} beside it, it is a 403 before anything is read; the desk's own token, which
+   * carries all three, passes it and meets the desk's refusals.
+   */
+  @Test
+  public void aDeskAdminWithoutTheDeskMayNotPress() {
+    String projectId = createProject("Dispatch Desk Admin");
+    String ticketId = createTicket(projectId, "Not the coordinator's");
+    for (String alone :
+        List.of(
+            ContractBearers.caller("desk-admin", "qits:desk-admin"),
+            ContractBearers.caller("desk-admin", "qits:agent", "qits:desk-admin"))) {
+      given()
+          .contentType(ContentType.JSON)
+          .header("Authorization", alone)
+          .body(Map.of("mode", "PHASE"))
+          .when()
+          .post("/projects/api/work/" + ticketId + "/dispatch")
+          .then()
+          .statusCode(403)
+          .body("message", containsString("only beside qits:desk"));
+    }
+    // The desk's token: past this refusal, to the desk's own (no claim here, so another project's).
+    given()
+        .contentType(ContentType.JSON)
+        .header(
+            "Authorization",
+            ContractBearers.caller("desk", "qits:agent", "qits:desk", "qits:desk-admin"))
+        .body(Map.of("mode", "PHASE", "rule", "backlog-order"))
+        .when()
+        .post("/projects/api/work/" + ticketId + "/dispatch")
+        .then()
+        .statusCode(403)
+        .body("message", equalTo(EntityDispatch.DESK_OTHER_PROJECT));
+    assertTrue(dispatch.calls().isEmpty());
+    assertEquals("REPORTED", statusOf(Archetype.TICKET, ticketId));
+  }
+
+  /**
+   * A refine press onto an item whose refinement room is open is a 409 (qits-3459), and its read
+   * says it is not dispatchable; the room stays open past REFINED, and a press there is not refused
+   * for it. Discarding the room lets the refine press through.
+   */
+  @Test
+  public void anOpenRoomRefusesTheRefinePress() {
+    String projectId = createProject("Dispatch Room");
+    String ticketId = createTicket(projectId, "Being refined");
+    String epicId = createEpic(projectId, "Being planned");
+    long ticketRoom = openRoom(projectId, ticketId);
+    openRoom(projectId, epicId);
+
+    pressRefused(ticketId, "PHASE", "has a refinement room open (refinement " + ticketRoom + ")");
+    pressRefused(ticketId, "FLOW", "two authors on one draft");
+    pressRefusedForAMachine(epicId, "PHASE", "has a refinement room open");
+    assertFalse(dispatchableOf(ticketId));
+    assertFalse(dispatchableOf(epicId));
+    assertTrue(dispatch.calls().isEmpty(), "no refused press stood a workspace up");
+    assertNull(preApprovedByOf(ticketId), "a refused FLOW press pre-approved nothing");
+
+    transitionTicket(ticketId, "REFINED");
+    transitionTicket(ticketId, "READY_FOR_DEV");
+    assertTrue(dispatchableOf(ticketId), "the room refuses the refine phase only");
+    assertEquals("implement", press(ticketId, "PHASE"));
+
+    QuarkusTransaction.requiringNew().run(() -> rooms.deleteById(roomIds.remove(1)));
+    assertTrue(dispatchableOf(epicId));
+    assertEquals("refine", press(epicId, "PHASE"));
+  }
+
+  /** A refinement room on {@code entityId}, as its open leaves the row; deleted after the test. */
+  private long openRoom(String projectId, String entityId) {
+    long id =
+        QuarkusTransaction.requiringNew()
+            .call(
+                () -> {
+                  var room = new eu.wohlben.qits.projects.entity.Refinement();
+                  room.entityId = entityId;
+                  room.projectId = projectId;
+                  room.repositoryId = "wrap-" + entityId;
+                  room.label = "refining-" + entityId;
+                  room.createdAt = java.time.Instant.now();
+                  rooms.persist(room);
+                  return room.id;
+                });
+    roomIds.add(id);
+    return id;
+  }
+
+  /** An agent's bearer bound to {@code projectId}, as qits-idp commissions one. */
+  private String agentOf(String projectId) {
+    String bearer = "Bearer agent-of-" + projectId;
+    bearers.grant(
+        bearer,
+        "agent-of-" + projectId,
+        Map.of("context_kind", "agent", "project", projectId, "groups", List.of("qits:agent")),
+        "qits:agent");
+    return bearer;
   }
 
   // ---- the assignee is the dispatched agent (qits-887) ---------------------------------------
