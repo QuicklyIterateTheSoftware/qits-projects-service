@@ -1401,10 +1401,10 @@
           "site" : "AgentMcpCatalogService.toDto(AgentMcpCatalogEntry, List)"
         },
         {
-          "type" : "eu.wohlben.qits.projects.dto.AgentResolvedMcpServerDto",
+          "type" : "eu.wohlben.qits.projects.dto.AgentMcpServerReadoutDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.projects.dto.AgentMcpCatalogEntryDto",
-          "site" : "AgentMcpCatalogService.resolve(String)"
+          "site" : "AgentMcpCatalogService.readout(String)"
         },
         {
           "type" : "eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto",
@@ -1527,16 +1527,10 @@
           "site" : "SurfaceListResponse.<init>(List, List)"
         },
         {
-          "type" : "eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto",
+          "type" : "eu.wohlben.qits.projects.dto.AgentConfigurationReadoutDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto",
-          "site" : "AgentSurfaceConfigurationService.document(String)"
-        },
-        {
-          "type" : "eu.wohlben.qits.projects.dto.AgentDocumentSurfaceDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto",
-          "site" : "AgentDocumentSurfaceDto.<init>(AgentSurfaceConfigurationDto, List)"
+          "site" : "AgentSurfaceConfigurationService.readout()"
         },
         {
           "type" : "eu.wohlben.qits.projects.dto.AgentMcpAttachmentDto",
@@ -1555,6 +1549,12 @@
           "kind" : "mapper",
           "via" : null,
           "site" : "AgentSurfaceConfigurationService.toDto(AgentSurfaceConfiguration, List, List)"
+        },
+        {
+          "type" : "eu.wohlben.qits.projects.dto.AgentSurfaceReadoutDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto",
+          "site" : "AgentSurfaceConfigurationService.readout()"
         }
       ],
       "operations" : [
@@ -1562,7 +1562,7 @@
           "operationId" : "AgentConfigurationController.document",
           "method" : "GET",
           "path" : "/agent-configuration",
-          "dto" : "eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto",
+          "dto" : "eu.wohlben.qits.projects.dto.AgentConfigurationReadoutDto",
           "kind" : "returns",
           "cardinality" : "collection"
         },
@@ -1643,16 +1643,10 @@
           "site" : "SurfaceListResponse.<init>(List, List)"
         },
         {
-          "type" : "eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto",
-          "kind" : "assembler",
-          "via" : null,
-          "site" : "AgentSurfaceConfigurationService.documentForContainerSpec()"
-        },
-        {
-          "type" : "eu.wohlben.qits.projects.dto.AgentDocumentSurfaceDto",
+          "type" : "eu.wohlben.qits.projects.dto.AgentConfigurationReadoutDto",
           "kind" : "via",
-          "via" : "eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto",
-          "site" : "AgentConfigurationDocumentDto.surfaces()"
+          "via" : "eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto",
+          "site" : "AgentSurfaceConfigurationService.readout()"
         },
         {
           "type" : "eu.wohlben.qits.projects.dto.AgentMcpAttachmentDto",
@@ -1671,6 +1665,12 @@
           "kind" : "assembler",
           "via" : null,
           "site" : "AgentSurfaceConfigurationService.save(String, AgentSurfaceConfigurationDto, String)"
+        },
+        {
+          "type" : "eu.wohlben.qits.projects.dto.AgentSurfaceReadoutDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto",
+          "site" : "AgentSurfaceConfigurationService.readout()"
         }
       ],
       "operations" : [
@@ -1678,9 +1678,9 @@
           "operationId" : "AgentConfigurationController.document",
           "method" : "GET",
           "path" : "/agent-configuration",
-          "dto" : "eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto",
+          "dto" : "eu.wohlben.qits.projects.dto.AgentConfigurationReadoutDto",
           "kind" : "returns",
-          "cardinality" : "single"
+          "cardinality" : "collection"
         },
         {
           "operationId" : "AgentMcpCatalogController.get",
@@ -1761,16 +1761,10 @@
           "site" : "SurfaceListResponse.<init>(List, List)"
         },
         {
-          "type" : "eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto",
+          "type" : "eu.wohlben.qits.projects.dto.AgentConfigurationReadoutDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto",
-          "site" : "AgentSurfaceConfigurationService.document(String)"
-        },
-        {
-          "type" : "eu.wohlben.qits.projects.dto.AgentDocumentSurfaceDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto",
-          "site" : "AgentDocumentSurfaceDto.<init>(AgentSurfaceConfigurationDto, List)"
+          "site" : "AgentSurfaceConfigurationService.readout()"
         },
         {
           "type" : "eu.wohlben.qits.projects.dto.AgentMcpAttachmentDto",
@@ -1785,16 +1779,22 @@
           "site" : "AgentMcpCatalogService.attachedTo(String)"
         },
         {
-          "type" : "eu.wohlben.qits.projects.dto.AgentResolvedMcpServerDto",
+          "type" : "eu.wohlben.qits.projects.dto.AgentMcpServerReadoutDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.projects.dto.AgentMcpCatalogEntryDto",
-          "site" : "AgentMcpCatalogService.resolve(String)"
+          "site" : "AgentMcpCatalogService.readout(String)"
         },
         {
           "type" : "eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto",
           "kind" : "assembler",
           "via" : null,
           "site" : "AgentSurfaceConfigurationService.save(String, AgentSurfaceConfigurationDto, String)"
+        },
+        {
+          "type" : "eu.wohlben.qits.projects.dto.AgentSurfaceReadoutDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto",
+          "site" : "AgentSurfaceConfigurationService.readout()"
         }
       ],
       "operations" : [
@@ -1802,7 +1802,7 @@
           "operationId" : "AgentConfigurationController.document",
           "method" : "GET",
           "path" : "/agent-configuration",
-          "dto" : "eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto",
+          "dto" : "eu.wohlben.qits.projects.dto.AgentConfigurationReadoutDto",
           "kind" : "returns",
           "cardinality" : "collection"
         },
@@ -1877,16 +1877,10 @@
           "site" : "SurfaceListResponse.<init>(List, List)"
         },
         {
-          "type" : "eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto",
+          "type" : "eu.wohlben.qits.projects.dto.AgentConfigurationReadoutDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto",
-          "site" : "AgentSurfaceConfigurationService.document(String)"
-        },
-        {
-          "type" : "eu.wohlben.qits.projects.dto.AgentDocumentSurfaceDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto",
-          "site" : "AgentDocumentSurfaceDto.<init>(AgentSurfaceConfigurationDto, List)"
+          "site" : "AgentSurfaceConfigurationService.readout()"
         },
         {
           "type" : "eu.wohlben.qits.projects.dto.AgentMcpAttachmentDto",
@@ -1901,16 +1895,22 @@
           "site" : "AgentMcpCatalogService.save(String, String, String, String, String, List, String)"
         },
         {
-          "type" : "eu.wohlben.qits.projects.dto.AgentResolvedMcpServerDto",
+          "type" : "eu.wohlben.qits.projects.dto.AgentMcpServerReadoutDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.projects.dto.AgentMcpCatalogEntryDto",
-          "site" : "AgentMcpCatalogService.resolve(String)"
+          "site" : "AgentMcpCatalogService.readout(String)"
         },
         {
           "type" : "eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto",
           "kind" : "mapper",
           "via" : null,
           "site" : "AgentSurfaceConfigurationService.toDto(AgentSurfaceConfiguration, List, List)"
+        },
+        {
+          "type" : "eu.wohlben.qits.projects.dto.AgentSurfaceReadoutDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.projects.dto.AgentSurfaceConfigurationDto",
+          "site" : "AgentSurfaceConfigurationService.readout()"
         }
       ],
       "operations" : [
@@ -1918,7 +1918,7 @@
           "operationId" : "AgentConfigurationController.document",
           "method" : "GET",
           "path" : "/agent-configuration",
-          "dto" : "eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto",
+          "dto" : "eu.wohlben.qits.projects.dto.AgentConfigurationReadoutDto",
           "kind" : "returns",
           "cardinality" : "collection"
         },

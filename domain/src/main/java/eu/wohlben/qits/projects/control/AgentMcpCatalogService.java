@@ -1,6 +1,7 @@
 package eu.wohlben.qits.projects.control;
 
 import eu.wohlben.qits.projects.dto.AgentMcpCatalogEntryDto;
+import eu.wohlben.qits.projects.dto.AgentMcpServerReadoutDto;
 import eu.wohlben.qits.projects.dto.AgentResolvedMcpServerDto;
 import eu.wohlben.qits.projects.entity.AgentMcpCatalogEntry;
 import eu.wohlben.qits.projects.entity.AgentSurfaceExternalMcpAttachment;
@@ -101,7 +102,8 @@ public class AgentMcpCatalogService {
    * The entries a surface attaches, <b>fully rendered</b> — this is where a credential is read, and
    * the only place.
    *
-   * <p>Called when a container's document is built and never on the editor's path. An unresolvable
+   * <p>Called when a container's document is built in process, and never on the editor's path nor on
+   * any HTTP door: {@code GET /agent-configuration} answers {@link #readout} (qits-3435). An unresolvable
    * reference throws, naming the key and the surface: the document build fails rather than handing a
    * container a server it cannot authenticate to, because that server would 401 on the agent's first
    * tool call and nothing in the failure would point back here.
@@ -132,6 +134,27 @@ public class AgentMcpCatalogService {
       answer.add(
           new AgentResolvedMcpServerDto(
               entry.key(), entry.url(), entry.headerName(), headerValue, entry.allowedTools()));
+    }
+    return List.copyOf(answer);
+  }
+
+  /**
+   * The entries a surface attaches as {@code GET /agent-configuration} answers them: each one says
+   * whether its credential is set and <b>never reads the value</b> (qits-3435).
+   *
+   * <p>That door admits {@code qits:agent}; answering {@link #resolve} there handed every agent
+   * every credential. This asks the store only whether a key {@link McpCredentials#exists exists},
+   * and does not fail on a missing one: the readout is what an operator reads to find out why a
+   * container's document would not build, so it says {@code credentialSet: false} rather than
+   * refusing to answer.
+   */
+  public List<AgentMcpServerReadoutDto> readout(String surfaceKey) {
+    List<AgentMcpServerReadoutDto> answer = new ArrayList<>();
+    for (AgentMcpCatalogEntryDto entry : attachedTo(surfaceKey)) {
+      boolean set = !entry.credentialKey().isBlank() && credentials.exists(entry.credentialKey());
+      answer.add(
+          new AgentMcpServerReadoutDto(
+              entry.key(), entry.url(), entry.headerName(), set, entry.allowedTools()));
     }
     return List.copyOf(answer);
   }

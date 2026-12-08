@@ -7,6 +7,9 @@ import eu.wohlben.qits.projects.api.AgentCapabilityController;
 import eu.wohlben.qits.projects.dto.AgentCapabilityCatalogueDto;
 import eu.wohlben.qits.projects.dto.AgentCapabilityImageVersionDto;
 import eu.wohlben.qits.projects.dto.AgentConfigurationDocumentDto;
+import eu.wohlben.qits.projects.dto.AgentConfigurationReadoutDto;
+import eu.wohlben.qits.projects.dto.AgentMcpServerReadoutDto;
+import eu.wohlben.qits.projects.dto.AgentSurfaceReadoutDto;
 import eu.wohlben.qits.projects.dto.AgentDocumentSurfaceDto;
 import eu.wohlben.qits.projects.dto.AgentHarnessCapabilityDto;
 import eu.wohlben.qits.projects.dto.AgentMcpAttachmentDto;
@@ -45,6 +48,9 @@ public class AgentConfigurationWireReflectionTest {
             AgentMcpAttachmentDto.class,
             AgentMcpCatalogEntryDto.class,
             AgentResolvedMcpServerDto.class,
+            AgentConfigurationReadoutDto.class,
+            AgentSurfaceReadoutDto.class,
+            AgentMcpServerReadoutDto.class,
             AgentCapabilityCatalogueDto.class,
             AgentHarnessCapabilityDto.class,
             AgentCapabilityImageVersionDto.class,
@@ -79,6 +85,9 @@ public class AgentConfigurationWireReflectionTest {
           AgentMcpAttachmentDto.class,
           AgentMcpCatalogEntryDto.class,
           AgentResolvedMcpServerDto.class,
+          AgentConfigurationReadoutDto.class,
+          AgentSurfaceReadoutDto.class,
+          AgentMcpServerReadoutDto.class,
           AgentCapabilityCatalogueDto.class,
           AgentHarnessCapabilityDto.class,
           AgentCapabilityImageVersionDto.class,
