@@ -151,6 +151,8 @@ public class EventWireReflectionTest {
             eu.wohlben.qits.projects.desktriggers.TargetOomKilledSource.TargetOomKilledPayload
                 .class,
             eu.wohlben.qits.projects.desktriggers.WaitBrokenSource.AgentWaitClosedPayload.class,
+            eu.wohlben.qits.projects.desktriggers.ErrorIssueOpenedSource.ErrorIssueOpenedPayload
+                .class,
             eu.wohlben.qits.projects.targethost.TargetLeaseChanged.class,
             EventEnvelope.class,
             EventFrame.class),
@@ -818,6 +820,10 @@ public class EventWireReflectionTest {
           java.util.Map.entry(
               "AgentWaitClosed",
               eu.wohlben.qits.projects.desktriggers.WaitBrokenSource.AgentWaitClosedPayload
+                  .class),
+          java.util.Map.entry(
+              "ErrorIssueOpened",
+              eu.wohlben.qits.projects.desktriggers.ErrorIssueOpenedSource.ErrorIssueOpenedPayload
                   .class));
 
   /**

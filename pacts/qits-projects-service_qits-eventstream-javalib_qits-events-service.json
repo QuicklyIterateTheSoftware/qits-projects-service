@@ -310,8 +310,8 @@
           }
         }
       },
-      "description": "CatchupSweeper.catchUp(projects-desk-triggers): listEvents (9 names)",
-      "key": "4ba7677",
+      "description": "CatchupSweeper.catchUp(projects-desk-triggers): listEvents (10 names)",
+      "key": "13342b27",
       "pending": false,
       "providerStates": [
         {
@@ -326,7 +326,7 @@
             "200"
           ],
           "name": [
-            "AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,EntityCommented,EntityTransitioned,ReleaseRequestStateChanged,TargetOomKilled"
+            "AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,EntityCommented,EntityTransitioned,ErrorIssueOpened,ReleaseRequestStateChanged,TargetOomKilled"
           ],
           "order": [
             "asc"
@@ -874,8 +874,8 @@
           }
         }
       },
-      "description": "CatchupSweeper.initialize(projects-desk-triggers): listEvents (9 names)",
-      "key": "53a93f27",
+      "description": "CatchupSweeper.initialize(projects-desk-triggers): listEvents (10 names)",
+      "key": "a21e7877",
       "pending": false,
       "providerStates": [
         {
@@ -890,7 +890,7 @@
             "1"
           ],
           "name": [
-            "AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,EntityCommented,EntityTransitioned,ReleaseRequestStateChanged,TargetOomKilled"
+            "AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,EntityCommented,EntityTransitioned,ErrorIssueOpened,ReleaseRequestStateChanged,TargetOomKilled"
           ]
         }
       },
