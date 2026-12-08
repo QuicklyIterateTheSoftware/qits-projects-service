@@ -548,7 +548,44 @@ class AgentDaemonRegistryTest {
     assertFalse(registry.isDaemonLive(PROJECT));
   }
 
-  // --- sessionCredentials (qits-1482) --------------------------------------------------------------
+  // --- who holds the socket (qits-3454) -----------------------------------------------------------
+
+  private static final AgentDaemonRegistry.Holder DESK =
+      new AgentDaemonRegistry.Holder("tok-desk", false);
+
+  private static final AgentDaemonRegistry.Holder OTHER =
+      new AgentDaemonRegistry.Holder("tok-other", false);
+
+  @Test
+  void aSocketOfAnotherIdentityDoesNotReplaceALiveAdmittedOne() {
+    WebSocketConnection first = connection("c1");
+    assertTrue(registry.register(PROJECT, first, DESK, live -> false));
+
+    assertFalse(
+        registry.register(PROJECT, connection("c2"), OTHER, live -> false),
+        "the live holder is still admitted");
+
+    assertEquals(DESK, registry.holder(PROJECT).orElseThrow());
+  }
+
+  @Test
+  void theSameSubjectReplacesItsOwnSocket() {
+    registry.register(PROJECT, connection("c1"), DESK, live -> false);
+
+    assertTrue(registry.register(PROJECT, connection("c2"), DESK, live -> false));
+  }
+
+  @Test
+  void aHolderThatIsNoLongerAdmittedGivesWay() {
+    registry.register(PROJECT, connection("c1"), DESK, live -> false);
+
+    assertTrue(
+        registry.register(PROJECT, connection("c2"), OTHER, live -> live.equals(DESK)),
+        "a desk whose token was swapped");
+    assertEquals(OTHER, registry.holder(PROJECT).orElseThrow());
+  }
+
+    // --- sessionCredentials (qits-1482) --------------------------------------------------------------
 
   private static final SessionCredentials FRAME =
       new SessionCredentials(

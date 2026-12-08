@@ -67,6 +67,7 @@ class DeskTriggerListenerTest {
             "AgentObsolete",
             "AgentRemoved",
             "TargetOomKilled",
+            "ErrorIssueOpened",
             "AgentWaitClosed"),
         listener.signatures());
     assertTrue(!listener.replayFromEpoch(), "a desk is told what happens from now on");

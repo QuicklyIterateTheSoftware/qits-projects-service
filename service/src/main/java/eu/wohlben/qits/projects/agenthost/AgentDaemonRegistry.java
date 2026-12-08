@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
@@ -258,13 +259,73 @@ public class AgentDaemonRegistry {
       Instant daemonBuildTime,
       int capabilityVersion) {}
 
-  /** Register a freshly-connected client, replacing any stale entry for the same project. */
+  /**
+   * Who opened a control socket (qits-3454): the token's {@code sub}, and whether it came in as a
+   * platform service ({@code qits:system} on a subject that is no platform-minted {@code tok-}).
+   * Null on a connection registered without one, which any newcomer replaces.
+   */
+  public record Holder(String subject, boolean system) {}
+
+  /**
+   * Register a freshly-connected client, replacing any stale entry for the same project. Carries no
+   * {@link Holder}; the control socket registers through {@link #register(String,
+   * WebSocketConnection, Holder, Predicate)}.
+   */
   public void register(String projectId, WebSocketConnection connection) {
-    clients.put(projectId, new DaemonConnection(connection));
+    register(projectId, connection, null, live -> true);
+  }
+
+  /**
+   * Register a freshly-connected client opened by {@code holder}, unless the project's socket is
+   * already held by an open connection that {@code mayReplace} keeps (qits-3454): a socket of another
+   * identity does not take the place of a live one that is still admitted. A closed connection, one
+   * registered without a holder, and the same subject are always replaced.
+   *
+   * @return whether {@code connection} now holds the project's socket
+   */
+  public boolean register(
+      String projectId,
+      WebSocketConnection connection,
+      Holder holder,
+      Predicate<Holder> mayReplace) {
+    DaemonConnection fresh = new DaemonConnection(connection, holder);
+    // Judged outside the map's lock (the predicate may read the desk's bound subject), then swapped
+    // in only if the entry it judged is still the one there.
+    while (true) {
+      DaemonConnection existing = clients.get(projectId);
+      boolean replaceable =
+          existing == null
+              || !existing.connection.isOpen()
+              || existing.holder == null
+              || (holder != null
+                  && java.util.Objects.equals(existing.holder.subject(), holder.subject()))
+              || mayReplace.test(existing.holder);
+      if (!replaceable) {
+        LOG.infof(
+            "Refused a projects-daemon control socket for project %s: another identity holds it"
+                + " (connection %s)",
+            projectId, connection.id());
+        return false;
+      }
+      if (existing == null
+          ? clients.putIfAbsent(projectId, fresh) == null
+          : clients.replace(projectId, existing, fresh)) {
+        break;
+      }
+    }
     touch(projectId);
     provisionFailures.remove(projectId);
     LOG.debugf(
         "projects-daemon connected for project %s (connection %s)", projectId, connection.id());
+    return true;
+  }
+
+  /** Who holds the project's open control socket, or empty when none is open or none was named. */
+  public Optional<Holder> holder(String projectId) {
+    DaemonConnection client = clients.get(projectId);
+    return client == null || !client.connection.isOpen()
+        ? Optional.empty()
+        : Optional.ofNullable(client.holder);
   }
 
   /**
@@ -882,8 +943,12 @@ public class AgentDaemonRegistry {
      */
     private volatile int capabilityVersion;
 
-    DaemonConnection(WebSocketConnection connection) {
+    /** Who opened it (qits-3454); null when it was registered without one. */
+    private final Holder holder;
+
+    DaemonConnection(WebSocketConnection connection, Holder holder) {
       this.connection = connection;
+      this.holder = holder;
     }
   }
 }

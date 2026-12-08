@@ -5,6 +5,8 @@ import eu.wohlben.qits.projects.desktriggers.DeskTriggerHistory;
 import eu.wohlben.qits.projects.entity.DeskTriggerEvent;
 import eu.wohlben.qits.projects.entity.DeskTriggerWindow;
 import eu.wohlben.qits.projects.error.BadRequestException;
+import eu.wohlben.qits.projects.security.AgentAccess;
+import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -34,7 +36,9 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
  * platform service and a plain agent. The last matters most — the delivery desk's own token holds
  * {@code qits:agent}, and this is how the desk, or an agent verifying it, reads what it was sent;
  * the desk's transcript is not readable on that credential, so the window's {@code acceptedAt} and
- * {@code commandId} are the evidence of delivery.
+ * {@code commandId} are the evidence of delivery. Every caller but {@code qits:admin}, {@code
+ * qits:admin-agent} and {@code qits:system} reads only its own project's messages ({@link
+ * AgentAccess#requireCallerProject}, qits-3454): another project's is a 403, after the 404.
  *
  * <p>An unknown project is a 404 rather than an empty list, {@link
  * ProjectReleaseRequestsController}'s reasoning: "nothing was sent" must not be something a
@@ -59,6 +63,8 @@ public class ProjectDeskTriggersController {
   @Inject DeskTriggerHistory history;
 
   @Inject ProjectService projects;
+
+  @Inject SecurityIdentity identity;
 
   /** The read's envelope. */
   @Schema(
@@ -240,6 +246,7 @@ public class ProjectDeskTriggersController {
           "limit must be between 1 and " + MAX_LIMIT + ", was " + limit);
     }
     projects.get(projectId); // 404 if the project does not exist
+    AgentAccess.requireCallerProject(identity, projectId);
     return new Messages(history.recent(projectId, n).stream().map(Message::of).toList());
   }
 }

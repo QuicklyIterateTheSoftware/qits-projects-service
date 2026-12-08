@@ -17,6 +17,7 @@ import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
+import jakarta.inject.Inject;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +74,15 @@ public class ProjectDeskTriggersTest {
           "occurredAt",
           "droppedAt",
           "droppedReason");
+
+  @Inject ContractBearers bearers;
+
+  /** A token bound to {@code projectId} by its {@code project} claim, holding {@code roles}. */
+  private RequestSpecification bound(String projectId, String... roles) {
+    String authorization = "Bearer desk-triggers-" + UUID.randomUUID();
+    bearers.grant(authorization, "bound-" + projectId, Map.of("project", projectId), roles);
+    return given().contentType(ContentType.JSON).header("Authorization", authorization);
+  }
 
   private RequestSpecification as(String user, String roles) {
     return given()
@@ -385,7 +395,7 @@ public class ProjectDeskTriggersTest {
   public void anAgentAndTheSystemReadIt() {
     String projectId = createProject();
     UUID id = window(projectId, T0, DeskTriggerWindowState.QUEUED);
-    for (String roles : List.of("qits:agent", "qits:system", "qits:admin-agent")) {
+    for (String roles : List.of("qits:system", "qits:admin-agent")) {
       as("reader", roles)
           .when()
           .get(door(projectId))
@@ -393,6 +403,40 @@ public class ProjectDeskTriggersTest {
           .statusCode(200)
           .body("messages.id", contains(id.toString()));
     }
+    bound(projectId, "qits:agent")
+        .when()
+        .get(door(projectId))
+        .then()
+        .statusCode(200)
+        .body("messages.id", contains(id.toString()));
+  }
+
+  /**
+   * qits-3454: an agent, the desk and the desk-admin read only their own project's messages —
+   * another project's is a 403 after the 404, and so is a token with no project claim.
+   */
+  @Test
+  public void anotherProjectsCallerIsA403() {
+    String projectId = createProject();
+    String otherId = createProject();
+    window(projectId, T0, DeskTriggerWindowState.QUEUED);
+    bound(otherId, "qits:agent").when().get(door(projectId)).then().statusCode(403);
+    bound(otherId, "qits:agent", "qits:desk", "qits:desk-admin")
+        .when()
+        .get(door(projectId))
+        .then()
+        .statusCode(403);
+    bound(otherId, "qits:agent", "qits:desk-admin")
+        .when()
+        .get(door(projectId))
+        .then()
+        .statusCode(403);
+    as("unbound", "qits:agent").when().get(door(projectId)).then().statusCode(403);
+    bound(otherId, "qits:agent")
+        .when()
+        .get(door("no-such-project-" + UUID.randomUUID()))
+        .then()
+        .statusCode(404);
   }
 
   /** A caller holding none of the four roles — the desk's narrow {@code qits:desk} alone — is a 403. */

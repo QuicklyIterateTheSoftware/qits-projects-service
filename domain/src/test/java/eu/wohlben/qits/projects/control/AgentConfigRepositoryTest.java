@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import eu.wohlben.qits.projects.entity.Repository;
 import eu.wohlben.qits.projects.entity.RepositoryArchetype;
 import eu.wohlben.qits.projects.error.BadRequestException;
+import eu.wohlben.qits.projects.error.DomainException;
 import eu.wohlben.qits.projects.persistence.RepositoryNameRepository;
 import eu.wohlben.qits.projects.testsupport.RecordingWorkspaceLifecycle;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -136,5 +137,106 @@ public class AgentConfigRepositoryTest {
             .findRepositoryByProjectAndName(project.id, RepositoryService.AGENT_CONFIG_NAME)
             .isEmpty(),
         "and created nothing");
+  }
+  // ---------------------------------------------------------------------------------------------
+  // qits-3501: the name and the archetype are the agent configuration repository's alone
+  // ---------------------------------------------------------------------------------------------
+
+  /** A component may not be created under the reserved name, whatever kind it states or none. */
+  @Test
+  public void theReservedNameCannotBeTakenByAnOrdinaryCreate() {
+    var project = projectService.create("Agent Config Name Create", "agent-config-name-create", null);
+
+    assertThrows(
+        BadRequestException.class,
+        () ->
+            projectService.createRepository(
+                project.id, null, RepositoryService.AGENT_CONFIG_NAME, RepositoryArchetype.SERVICE));
+    assertThrows(
+        BadRequestException.class,
+        () ->
+            projectService.createRepository(
+                project.id, null, RepositoryService.AGENT_CONFIG_NAME, null));
+    assertTrue(
+        repositoryNameRepository
+            .findRepositoryByProjectAndName(project.id, RepositoryService.AGENT_CONFIG_NAME)
+            .isEmpty(),
+        "and created nothing, so the real one can still be made");
+    assertTrue(projectService.ensureAgentConfigRepository(project.id).created());
+  }
+
+  /** No repository may be renamed to the reserved name, and the real one keeps it. */
+  @Test
+  public void renameRefusesTheReservedNameAndTheAgentConfigRepositoryItself() {
+    var project = projectService.create("Agent Config Rename", "agent-config-rename", null);
+    String other =
+        projectService
+            .createRepository(project.id, null, "some-service", RepositoryArchetype.SERVICE)
+            .repository()
+            .id;
+    String agentConfig = projectService.ensureAgentConfigRepository(project.id).repository().id;
+
+    assertThrows(
+        BadRequestException.class,
+        () -> repositoryService.rename(other, RepositoryService.AGENT_CONFIG_NAME));
+    assertThrows(BadRequestException.class, () -> repositoryService.rename(agentConfig, "elsewhere"));
+    assertThrows(
+        BadRequestException.class,
+        () -> repositoryService.rename(agentConfig, RepositoryService.AGENT_CONFIG_NAME),
+        "not even to the name it already has");
+    assertEquals(
+        agentConfig,
+        repositoryNameRepository
+            .findRepositoryByProjectAndName(project.id, RepositoryService.AGENT_CONFIG_NAME)
+            .orElseThrow()
+            .id);
+  }
+
+  /** Adoption can state neither the reserved name nor the archetype; both are refused up front. */
+  @Test
+  public void adoptRefusesTheReservedNameAndTheArchetype() {
+    var project = projectService.create("Agent Config Adopt", "agent-config-adopt", null);
+
+    assertThrows(
+        BadRequestException.class,
+        () ->
+            projectService.adoptRepository(
+                project.id, "adopted-under-reserved", RepositoryService.AGENT_CONFIG_NAME, null, null));
+    assertThrows(
+        BadRequestException.class,
+        () ->
+            projectService.adoptRepository(
+                project.id,
+                "adopted-as-agent-config",
+                "adopted-as-agent-config",
+                null,
+                RepositoryArchetype.AGENT_CONFIG));
+  }
+
+  /**
+   * A repository that came to answer to the name some other way — data from before the
+   * reservation — is not answered as the agent configuration: ensure refuses with 409.
+   */
+  @Test
+  public void ensureRefusesARepositoryHoldingTheNameWithAnotherArchetype() {
+    var project = projectService.create("Agent Config Impostor", "agent-config-impostor", null);
+    Repository impostor =
+        projectService
+            .createRepository(project.id, null, "impostor", RepositoryArchetype.SERVICE)
+            .repository();
+    QuarkusTransaction.requiringNew()
+        .run(
+            () -> {
+              Repository row = repositoryService.get(impostor.id);
+              repositoryNameRepository.forgetNames(row);
+              repositoryNameRepository.ensureAlias(
+                  row.project, RepositoryService.AGENT_CONFIG_NAME, row);
+            });
+
+    DomainException refused =
+        assertThrows(
+            DomainException.class, () -> projectService.ensureAgentConfigRepository(project.id));
+    assertEquals(409, refused.statusCode());
+    assertEquals(RepositoryArchetype.SERVICE, reread(impostor.id).archetype, "and changed nothing");
   }
 }

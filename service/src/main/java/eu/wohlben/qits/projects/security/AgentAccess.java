@@ -146,6 +146,26 @@ public final class AgentAccess {
     }
   }
 
+  /**
+   * Binds every caller that does not reach every project ({@link #isPlatformWide}) to its token's
+   * {@code project} claim, with a 403 (qits-3454, as {@code ProjectController} does since qits-3436):
+   * an agent, the desk, and a {@code qits:desk-admin} token whether or not it carries {@code
+   * qits:desk} — where {@link #requireDeskProject} binds only a {@link #isDesk desk}. The desk's own
+   * doors ask this: its container, its prompts and answers, its named agents and its trigger
+   * messages. A token with no {@code project} claim at all is refused too. The caller reads the
+   * project first where an unknown id must stay a 404.
+   */
+  public static void requireCallerProject(SecurityIdentity identity, String projectId) {
+    if (isPlatformWide(identity)) {
+      return;
+    }
+    requireDeskProject(identity, projectId);
+    if (!coversProject(identity, projectId)) {
+      throw new DomainException(
+          403, "This token may act only in its own project, and this belongs to another.");
+    }
+  }
+
   /** True when the token's {@code project} claim covers this project. */
   public static boolean coversProject(SecurityIdentity identity, String projectId) {
     return MachineIdentity.claimMatches(identity, QitsClaims.PROJECT, projectId);

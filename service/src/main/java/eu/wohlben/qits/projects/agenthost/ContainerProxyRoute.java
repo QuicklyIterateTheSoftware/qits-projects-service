@@ -58,7 +58,9 @@ import org.jboss.logging.Logger;
  * interceptor chain <em>and</em> pipes the socket with no flow control whatsoever. That method
  * carries the measurement.
  *
- * <p><b>Two interceptors on the ordinary path, and the reason each is there.</b> The bearer is
+ * <p><b>Three interceptors on the ordinary path, and the reason each is there.</b> The third drops
+ * every {@code Set-Cookie} the daemon answers ({@link #dropCookies}, qits-3454) — on the upgrade
+ * path too — so a container cannot set a cookie on the platform's host. The bearer is
  * added here rather than being anything the caller supplies — it is peer authentication between
  * qits and the container, so a caller-supplied one would be meaningless and a forwarded one would
  * be a credential leak. The host rewrite pins the authority the daemon sees to a constant, so it
@@ -213,6 +215,7 @@ public class ContainerProxyRoute {
         .origin(port, "127.0.0.1")
         .addInterceptor(bearer(daemonApiToken))
         .addInterceptor(hostRewrite(daemonApiPort))
+        .addInterceptor(dropCookies())
         .handle(rc.request());
   }
 
@@ -328,9 +331,10 @@ public class ContainerProxyRoute {
     if (response.statusCode() != 101) {
       out.setStatusCode(response.statusCode());
       for (Map.Entry<String, String> header : response.headers()) {
-        // Hop-by-hop framing belongs to this response, not to the origin's.
+        // Hop-by-hop framing belongs to this response, not to the origin's; a cookie is never passed.
         if (!HttpHeaders.CONNECTION.toString().equalsIgnoreCase(header.getKey())
-            && !HttpHeaders.TRANSFER_ENCODING.toString().equalsIgnoreCase(header.getKey())) {
+            && !HttpHeaders.TRANSFER_ENCODING.toString().equalsIgnoreCase(header.getKey())
+            && !HttpHeaders.SET_COOKIE.toString().equalsIgnoreCase(header.getKey())) {
           out.headers().add(header.getKey(), header.getValue());
         }
       }
@@ -340,6 +344,7 @@ public class ContainerProxyRoute {
     }
     out.setStatusCode(101);
     out.headers().addAll(response.headers());
+    out.headers().remove(HttpHeaders.SET_COOKIE);
     NetSocket daemon = response.netSocket();
     UpgradePipe.marry(daemon, inboundContext, inbound::toNetSocket);
   }
@@ -374,6 +379,22 @@ public class ContainerProxyRoute {
       public Future<ProxyResponse> handleProxyRequest(ProxyContext context) {
         context.request().setAuthority(HostAndPort.create("localhost", port));
         return context.sendRequest();
+      }
+    };
+  }
+
+  /**
+   * Drop every {@code Set-Cookie} the daemon answers with (qits-3454, as qits-projects-goservice
+   * does): the response is served from the platform's own host, so a cookie a container set would
+   * land in the caller's browser beside the platform's session. The daemon sets none (its API
+   * carries no cookies), so nothing legitimate is lost; the upgrade path drops it too.
+   */
+  public static ProxyInterceptor dropCookies() {
+    return new ProxyInterceptor() {
+      @Override
+      public Future<Void> handleProxyResponse(ProxyContext context) {
+        context.response().headers().remove(HttpHeaders.SET_COOKIE);
+        return context.sendResponse();
       }
     };
   }

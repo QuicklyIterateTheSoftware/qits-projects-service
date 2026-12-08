@@ -3,6 +3,7 @@ package eu.wohlben.qits.projects.agenthost;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -78,7 +79,9 @@ class ContainerProxyAuthorizationTest {
             .requestHandler(
                 req -> {
                   daemonHits.incrementAndGet();
-                  req.response().end("daemon:" + req.path());
+                  req.response()
+                      .putHeader("Set-Cookie", "daemon=planted; Path=/")
+                      .end("daemon:" + req.path());
                 })
             .listen(0, "127.0.0.1")
             .toCompletionStage()
@@ -224,6 +227,17 @@ class ContainerProxyAuthorizationTest {
   @Test
   void anAdminReachesAnyProject() {
     forwarded(bearer(null, "qits:admin"), project);
+  }
+
+  /** qits-3454: a cookie the daemon sets never reaches the caller on the platform's host. */
+  @Test
+  void theDaemonsSetCookieIsDropped() {
+    as(bearer(null, "qits:admin"))
+        .when()
+        .get(path(project))
+        .then()
+        .statusCode(200)
+        .header("Set-Cookie", nullValue());
   }
 
   @Test

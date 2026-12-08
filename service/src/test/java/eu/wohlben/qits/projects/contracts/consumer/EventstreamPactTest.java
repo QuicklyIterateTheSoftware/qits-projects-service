@@ -15,6 +15,7 @@ import eu.wohlben.qits.projects.desktriggers.DeskMentionedSource;
 import eu.wohlben.qits.projects.desktriggers.DeskTriggerListener;
 import eu.wohlben.qits.projects.desktriggers.RequestFailedSource;
 import eu.wohlben.qits.projects.desktriggers.RequestStalledSource;
+import eu.wohlben.qits.projects.desktriggers.ErrorIssueOpenedSource;
 import eu.wohlben.qits.projects.desktriggers.TargetOomKilledSource;
 import eu.wohlben.qits.projects.desktriggers.WaitBrokenSource;
 import eu.wohlben.qits.projects.desktriggers.WaitClosedSource;
@@ -55,6 +56,7 @@ class EventstreamPactTest {
                       new RequestFailedSource(),
                       new RequestStalledSource(),
                       new TargetOomKilledSource(),
+                      new ErrorIssueOpenedSource(),
                       new AgentIdleSource(),
                       new WaitBrokenSource(),
                       new CapacityOpenedSource()),

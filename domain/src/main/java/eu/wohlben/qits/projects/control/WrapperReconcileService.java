@@ -479,6 +479,21 @@ public class WrapperReconcileService {
     }
     String name = parsed.name();
     String component = parsed.component();
+    if (RepositoryService.isReservedName(name)) {
+      // The agent configuration repository is never a component, and the row answering to its name
+      // must not be claimed, moved or adopted by an entry naming it (qits-3501).
+      return new EntryOutcome(
+          path,
+          name,
+          null,
+          null,
+          component,
+          Outcome.SKIPPED,
+          "The name '"
+              + name
+              + "' is reserved for the project's agent configuration repository, which is not a"
+              + " component of the project; the wrapper does not declare it as one.");
+    }
 
     SyncTarget syncTarget = syncTargetFor(project, entry);
     Repository existing = match(project, entry, name);
@@ -657,8 +672,10 @@ public class WrapperReconcileService {
    * <p>A readable committed value that differs from the row's — a null row included — is applied,
    * logged, and answered as the line's warning so the reconcile says what it changed. With no
    * committed value (no mirror yet, no file, no key, a file that will not parse) the row keeps what
-   * it has: a reconcile never nulls a kind somebody stated at creation. The wrapper row is never
-   * changed, and {@link RepositoryArchetype#PROJECT} is never applied (the parser refuses it too).
+   * it has: a reconcile never nulls a kind somebody stated at creation. The wrapper row and the
+   * agent configuration row are never changed, {@link RepositoryArchetype#PROJECT} is never applied
+   * (the parser refuses it too), and neither is {@link RepositoryArchetype#AGENT_CONFIG} (qits-3501,
+   * {@link #committedArchetype} drops it).
    *
    * <p>Either way it clears {@code config_warning}, which only the retired "the row wins" note ever
    * wrote: that disagreement can no longer stand.
@@ -669,7 +686,8 @@ public class WrapperReconcileService {
     // The retired "the row wins" note was this column's only writer; that disagreement can no
     // longer stand, so whatever it left is stale.
     repo.configWarning = null;
-    if (repo.archetype == RepositoryArchetype.PROJECT) {
+    if (repo.archetype == RepositoryArchetype.PROJECT
+        || repo.archetype == RepositoryArchetype.AGENT_CONFIG) {
       return null;
     }
     RepositoryArchetype committed = committedArchetype(repo.id, repo.mainBranch);
@@ -711,7 +729,11 @@ public class WrapperReconcileService {
       QitsConfig config =
           configParser.readConfig(
               gitDir.toFile(), branch == null || branch.isBlank() ? "main" : branch);
-      return config.repository() == null ? null : config.repository().archetype();
+      RepositoryArchetype stated =
+          config.repository() == null ? null : config.repository().archetype();
+      // AGENT_CONFIG is the project's qits-agent-config's alone, made by its own door (qits-3501):
+      // a repository stating it in a commit is not believed, as PROJECT is not.
+      return stated == RepositoryArchetype.AGENT_CONFIG ? null : stated;
     } catch (RuntimeException e) {
       LOG.debugf("Could not read the committed config of %s: %s", repoId, e.getMessage());
       return null;

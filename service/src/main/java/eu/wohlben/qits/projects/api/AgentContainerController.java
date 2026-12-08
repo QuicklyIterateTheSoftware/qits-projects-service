@@ -51,14 +51,16 @@ public class AgentContainerController {
   @Inject SecurityIdentity identity;
 
   /**
-   * The delivery desk ({@code qits:desk}, carried by {@code qits:desk-admin} too, epic qits-1621)
-   * manages only its own project's container: the project is read first, so an unknown id is still
-   * a 404, then another project's is a 403. Every other caller passes untouched.
+   * Every caller but {@code qits:admin}, {@code qits:admin-agent} and {@code qits:system} reaches
+   * only its own project's container ({@link AgentAccess#requireCallerProject}, qits-3454): the
+   * delivery desk, a {@code qits:desk-admin} token with or without {@code qits:desk}, and on the
+   * read an agent. The project is read first, so an unknown id is still a 404, then another
+   * project's is a 403. A platform-wide caller passes untouched.
    */
   private void requireDeskProject(String projectId) {
-    if (AgentAccess.isDesk(identity)) {
+    if (!AgentAccess.isPlatformWide(identity)) {
       projects.get(projectId);
-      AgentAccess.requireDeskProject(identity, projectId);
+      AgentAccess.requireCallerProject(identity, projectId);
     }
   }
 
@@ -137,10 +139,14 @@ public class AgentContainerController {
     return AgentContainerResponse.of(frontDesks.stop(projectId));
   }
 
-  /** What the desk is doing, changing nothing. {@code ABSENT} when there is none. */
+  /**
+   * What the desk is doing, changing nothing. {@code ABSENT} when there is none. An agent and the
+   * desk read only their own project's (qits-3454).
+   */
   @GET
   @jakarta.annotation.security.RolesAllowed({"qits:admin", "qits:admin-agent", "qits:desk-admin", "qits:agent"})
   public AgentContainerResponse get(@PathParam("projectId") String projectId) {
+    requireDeskProject(projectId);
     return AgentContainerResponse.of(frontDesks.status(projectId));
   }
 

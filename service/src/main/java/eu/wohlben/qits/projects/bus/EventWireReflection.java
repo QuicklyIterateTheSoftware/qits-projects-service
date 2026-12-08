@@ -3,6 +3,7 @@ package eu.wohlben.qits.projects.bus;
 import eu.wohlben.qits.eventstream.control.EventEnvelope;
 import eu.wohlben.qits.eventstream.control.EventFrame;
 import eu.wohlben.qits.projects.desktriggers.CapacityOpenedSource;
+import eu.wohlben.qits.projects.desktriggers.ErrorIssueOpenedSource;
 import eu.wohlben.qits.projects.desktriggers.TargetOomKilledSource;
 import eu.wohlben.qits.projects.desktriggers.WaitBrokenSource;
 import eu.wohlben.qits.projects.desktriggers.WaitClosedSource;
@@ -94,7 +95,9 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
  * TargetOomKilledSource.TargetOomKilledPayload} (qits-1818) is qits-system's {@code
  * TargetOomKilled}, read to tell the desk a target's node lost processes to an OOM killer. {@link
  * WaitBrokenSource.AgentWaitClosedPayload} (qits-1961) is the fifth: qits-workspaces' {@code
- * AgentWaitClosed}, read to tell the desk an agent's wait broke.
+ * AgentWaitClosed}, read to tell the desk an agent's wait broke. {@link
+ * ErrorIssueOpenedSource.ErrorIssueOpenedPayload} (qits-3555) is qits-observability's {@code
+ * ErrorIssueOpened}, read to name a new error to the desk.
  *
  * <p>{@link TargetLeaseChanged} (epic qits-1481, qits-1551) is the fourth bound consumption:
  * qits-system's lease event, which {@code targethost/TargetLeaseEvents} receives bound to that local
@@ -175,6 +178,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
       CapacityOpenedSource.AgentLeftPayload.class,
       TargetOomKilledSource.TargetOomKilledPayload.class,
       WaitBrokenSource.AgentWaitClosedPayload.class,
+      ErrorIssueOpenedSource.ErrorIssueOpenedPayload.class,
       TargetLeaseChanged.class,
       EventEnvelope.class,
       EventFrame.class
