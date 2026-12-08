@@ -172,9 +172,7 @@ public class ProjectAgentsController {
       content = @Content(schema = @Schema(implementation = Refusal.class)))
   public AgentsResponse list(@PathParam("projectId") String projectId) {
     projects.get(projectId); // 404 for an unknown project, before another project's 403
-    if (AgentAccess.isDesk(identity)) {
-      AgentAccess.requireDeskProject(identity, projectId);
-    }
+    AgentAccess.requireCallerProject(identity, projectId);
     return new AgentsResponse(agents.list(projectId).stream().map(AgentView::of).toList());
   }
 
@@ -361,9 +359,7 @@ public class ProjectAgentsController {
     } catch (NotFoundException e) {
       return refusal(404, "No project " + projectId + ".");
     }
-    if (AgentAccess.isDesk(identity)) {
-      AgentAccess.requireDeskProject(identity, projectId);
-    }
+    AgentAccess.requireCallerProject(identity, projectId);
     return null;
   }
 

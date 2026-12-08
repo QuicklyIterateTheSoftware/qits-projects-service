@@ -320,6 +320,59 @@ class DeskAdminRightsDoorTest {
   }
 
   /**
+   * qits-3454: the desk's doors bind every caller that is not platform-wide to its token's project —
+   * a {@code qits:desk-admin} token without {@code qits:desk} too, and an agent on the container read
+   * — where they used to bind only a token holding {@code qits:desk}.
+   */
+  @Test
+  void theDesksDoorsBindADeskAdminWithoutTheDeskRoleAndAnAgentsRead() {
+    String projectId = project("Desk doors bound");
+    String otherId = project("Desk doors bound elsewhere");
+
+    desk(otherId, "qits:agent", "qits:desk-admin")
+        .when()
+        .post("/projects/api/projects/" + projectId + "/agent-container/ensure")
+        .then()
+        .statusCode(403);
+    desk(otherId, "qits:agent", "qits:desk-admin")
+        .when()
+        .get("/projects/api/projects/" + projectId + "/agent-container")
+        .then()
+        .statusCode(403);
+    desk(otherId, "qits:agent", "qits:desk-admin")
+        .when()
+        .get("/projects/api/projects/" + projectId + "/front-desk/last-answer")
+        .then()
+        .statusCode(403);
+    desk(otherId, "qits:agent", "qits:desk-admin")
+        .when()
+        .get("/projects/api/projects/" + projectId + "/agents")
+        .then()
+        .statusCode(403);
+    desk(otherId, "qits:agent")
+        .when()
+        .get("/projects/api/projects/" + projectId + "/agent-container")
+        .then()
+        .statusCode(403);
+
+    desk(projectId, "qits:agent")
+        .when()
+        .get("/projects/api/projects/" + projectId + "/agent-container")
+        .then()
+        .statusCode(200);
+    desk(projectId, "qits:agent", "qits:desk-admin")
+        .when()
+        .get("/projects/api/projects/" + projectId + "/agents")
+        .then()
+        .statusCode(200);
+    person()
+        .when()
+        .get("/projects/api/projects/" + projectId + "/agent-container")
+        .then()
+        .statusCode(200);
+  }
+
+  /**
    * The MCP catalogue and a project's create or delete stay shut to it. (Its runners were here until
    * qits-1551 deleted them: a desk now runs under a DESK lease on a qits-system target.)
    */

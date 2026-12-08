@@ -58,7 +58,8 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
  *
  * <p>A person's doors, and an admin agent's: the class admits {@code qits:admin}, {@code
  * qits:admin-agent} and, since epic qits-1621, {@code qits:desk-admin} — bound to its own project
- * ({@link AgentAccess#isDesk}/{@link AgentAccess#requireDeskProject}, in {@link #unknownProject}:
+ * ({@link AgentAccess#requireCallerProject}, in {@link #unknownProject}, with or without {@code
+ * qits:desk} since qits-3454:
  * the project is resolved first, so an unknown id stays a 404 before another project's becomes a
  * 403). A plain {@code qits:agent} — and the delivery desk's own {@code qits:desk} token without
  * {@code qits:desk-admin} — is refused, the read included: the last answer is the desk's
@@ -238,8 +239,9 @@ public class ProjectFrontDeskController {
   }
 
   /**
-   * 404 for a project this service does not know, else null. Also binds the delivery desk ({@code
-   * qits:desk}, carried by {@code qits:desk-admin} too, epic qits-1621) to its own project: the
+   * 404 for a project this service does not know, else null. Also binds every caller that is not
+   * platform-wide — the desk-admin, with or without {@code qits:desk} (qits-3454) — to its own
+   * project ({@link AgentAccess#requireCallerProject}): the
    * project is resolved first, so an unknown id stays a 404, and only then is another project's a
    * 403. Every other caller passes untouched.
    */
@@ -249,9 +251,7 @@ public class ProjectFrontDeskController {
     } catch (NotFoundException e) {
       return refusal(404, "No project " + projectId + ".");
     }
-    if (AgentAccess.isDesk(identity)) {
-      AgentAccess.requireDeskProject(identity, projectId);
-    }
+    AgentAccess.requireCallerProject(identity, projectId);
     return null;
   }
 
