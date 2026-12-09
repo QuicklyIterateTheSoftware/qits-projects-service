@@ -122,7 +122,7 @@
              CausationScope. Published by libs/qits-eventstream into the platform Maven repository,
              which is the whole reason the <repositories> block below exists — these two are the only
              dependencies here that are neither on Maven Central nor built in this reactor. -->
-        <qits.eventstream.version>2026.1209.151637</qits.eventstream.version>
+        <qits.eventstream.version>2026.1209.172256</qits.eventstream.version>
 
         <!-- qits-containers' client jar: the orchestrator that owns every container this service
              starts, now that it holds no docker socket. Framework-free — one class, four answers,
@@ -132,7 +132,7 @@
              PINNED AT A RELEASED CALVER, never a snapshot, for the reason spelled out above the
              vocabulary jar: a snapshot that resolves only from a warm docker layer and a
              developer's ~/.m2 is a red release waiting for whoever next edits a file. -->
-        <qits.containers-client.version>2026.1209.145136</qits.containers-client.version>
+        <qits.containers-client.version>2026.1209.173830</qits.containers-client.version>
 
         <!-- THE REFINEMENT IMAGE PIN, AS A DEPENDENCY. This is not an ordinary library version: the
              artifact is qits-workspace-daemon's wire contract, and its version IS the tag of the
@@ -167,7 +167,7 @@
              The version moves with that repository rather than with the eventstream jar the rules
              judge — deliberately, since the rules name every type they judge as a string and depend
              on neither. -->
-        <qits.integrations-quarkus.version>2026.1209.154927</qits.integrations-quarkus.version>
+        <qits.integrations-quarkus.version>2026.1209.170101</qits.integrations-quarkus.version>
         <!-- qits-arch-rules by its own string: qits-integrations-quarkus publishes only the modules
              whose content changed, so a release can carry a new arch-rules (HttpClientRules) while
              auth-core and db-core stay where they are — one shared property would be moved to a
@@ -184,7 +184,7 @@
              stamps X-Qits-Caller. Released separately from qits-arch-rules/qits-db-core above and
              pinned on its own property because it ships out of the same reactor but is consumed by
              every class that still hand-rolls an HttpClient, not only test-scoped tooling. -->
-        <qits.http-core.version>2026.1209.154927</qits.http-core.version>
+        <qits.http-core.version>2026.1209.170101</qits.http-core.version>
         <!-- qits-telemetry-core (epic qits-428): the three OTLP/HTTP exporters as CDI beans whose
              header supplier carries the `qits` oidc client's current bearer, so spans, logs and
              metrics reach qits-observability at its edge host. Published by
@@ -196,7 +196,7 @@
              on qits-http-core at the same version (linked); this repo keeps its own qits-http-core
              pin above rather than bumping it for this. Published by qits-integrations-quarkus, like
              qits-http-core and qits-telemetry-core above. -->
-        <qits.trust-core.version>2026.1209.154927</qits.trust-core.version>
+        <qits.trust-core.version>2026.1209.170101</qits.trust-core.version>
 
         <!-- The user-story framework (test scope): every *IT under service/src/test/.../stories/
              is a userflow, plus TokenValidationBootstrapIT, so a run of them regenerates
@@ -238,6 +238,7 @@
         <qits.system-service-pacts-qits-projects-service.version>2026.1201.81624</qits.system-service-pacts-qits-projects-service.version>
         <qits.githost-goservice-pacts-qits-projects-service.version>2026.1207.171040</qits.githost-goservice-pacts-qits-projects-service.version>
         <qits.workspaces-goservice-pacts-qits-projects-service.version>2026.1207.215525</qits.workspaces-goservice-pacts-qits-projects-service.version>
+        <qits.artifacts-goservice-pacts-qits-projects-service.version>2026.1209.174224</qits.artifacts-goservice-pacts-qits-projects-service.version>
         <!-- THE PROVIDERS' GOLDEN MASTERS this repository's OWN consumer pacts read (ticket
              qits-1149): what qits-githost, qits-workspaces, qits-maintenance, qits-events, qits-ci,
              qits-idp, qits-deployments, qits-containers and
@@ -276,11 +277,11 @@
         <!-- qits-ingress-core (qits-3260): TLS on 443 from the deployer's certificate, and the gate
              that takes over the private edge's credential checks. Off until the deployer hands
              over the certificate (tls: wildcard), decided at run time. -->
-        <qits.ingress-core.version>2026.1209.132600</qits.ingress-core.version>
+        <qits.ingress-core.version>2026.1209.170101</qits.ingress-core.version>
         <!-- qits-certificates-client (qits-3258): the public certificate held in memory, fetched
              from qits-certificates and served per handshake, so a new one needs no restart. Test
              scope: qits-certificates' golden masters, which its consumer pact is built from. -->
-        <qits.certificates-client.version>2026.1209.153142</qits.certificates-client.version>
+        <qits.certificates-client.version>2026.1209.172956</qits.certificates-client.version>
         <qits.certificates-golden-masters.version>2026.1207.165839</qits.certificates-golden-masters.version>
         <qits.pact-consumer.version>2026.1205.2328</qits.pact-consumer.version>
     </properties>
@@ -527,6 +528,13 @@
                 <groupId>eu.wohlben.qits</groupId>
                 <artifactId>qits-workspaces-goservice-pacts-qits-projects-service</artifactId>
                 <version>${qits.workspaces-goservice-pacts-qits-projects-service.version}</version>
+            </dependency>
+            <dependency>
+                <!-- Test scope at every declaration site: a consumer's pact, verified by
+                     ConsumerPactVerificationTest. -->
+                <groupId>eu.wohlben.qits</groupId>
+                <artifactId>qits-artifacts-goservice-pacts-qits-projects-service</artifactId>
+                <version>${qits.artifacts-goservice-pacts-qits-projects-service.version}</version>
             </dependency>
             <dependency>
                 <!-- Test scope at every declaration site. -->
