@@ -56,6 +56,16 @@ class TargetConnectivitySourceTest {
         maximum, 6);
   }
 
+  /** A target as a qits-system that reports {@code connectionState} lists it (qits-3630). */
+  private static SystemLeases.Target stated(UUID id, String state) {
+    boolean upgrading = SystemLeases.Target.UPGRADING.equals(state);
+    boolean reachable = !SystemLeases.Target.DISCONNECTED.equals(state);
+    return new SystemLeases.Target(
+        id, "workstation", null, null, 0, SystemLeases.Target.CONNECTED.equals(state),
+        reachable ? SINCE : null, SINCE, "PRESENT", 0, 1, 6, state,
+        upgrading ? "2026.1209.105353" : null, upgrading ? "2026.1209.140000" : null);
+  }
+
   private List<DeskTrigger> pass(String projectId, Instant now, SystemLeases.Target... targets) {
     system.targets(List.of(targets));
     return QuarkusTransaction.requiringNew()
@@ -166,5 +176,70 @@ class TargetConnectivitySourceTest {
         "Targets that came online or went offline:\n"
             + "- workstation online since 20:24Z: ws 0/1, claude PRESENT",
         source.render("qits", List.of(row)));
+  }
+
+  @Test
+  void anUpgradeIsNoOfflineOnlinePair() {
+    String on = project(true);
+    UUID id = UUID.randomUUID();
+    Instant t0 = Instant.parse("2026-12-06T20:30:00Z");
+
+    assertTrue(pass(on, t0, stated(id, "CONNECTED")).isEmpty(), "the first pass only seeds");
+    for (int i = 1; i <= 3; i++) {
+      assertTrue(
+          pass(on, t0.plusSeconds(30L * i), stated(id, "UPGRADING")).isEmpty(),
+          "upgrading is not offline");
+    }
+    for (int i = 4; i <= 6; i++) {
+      assertTrue(
+          pass(on, t0.plusSeconds(30L * i), stated(id, "CONNECTED")).isEmpty(),
+          "back from an upgrade is not back online");
+    }
+  }
+
+  @Test
+  void aDisconnectStillReportsOffline() {
+    String on = project(true);
+    UUID id = UUID.randomUUID();
+    Instant t0 = Instant.parse("2026-12-06T20:30:00Z");
+
+    pass(on, t0, stated(id, "CONNECTED"));
+    assertTrue(pass(on, t0.plusSeconds(30), stated(id, "DISCONNECTED")).isEmpty(), "one pass");
+    List<DeskTrigger> lines = pass(on, t0.plusSeconds(60), stated(id, "DISCONNECTED"));
+
+    assertEquals(1, lines.size());
+    assertEquals("offline since 20:24Z: ws 0/1, claude PRESENT", lines.get(0).label());
+  }
+
+  @Test
+  void anUpgradingTargetThatComesBackIsOnlineAndSaysItIsUpgrading() {
+    String on = project(true);
+    UUID id = UUID.randomUUID();
+    Instant t0 = Instant.parse("2026-12-06T20:30:00Z");
+
+    pass(on, t0, stated(id, "DISCONNECTED"));
+    pass(on, t0.plusSeconds(30), stated(id, "UPGRADING"));
+    List<DeskTrigger> lines = pass(on, t0.plusSeconds(60), stated(id, "UPGRADING"));
+
+    assertEquals(1, lines.size());
+    assertEquals(
+        "online (upgrading from 2026.1209.105353 to 2026.1209.140000) since 20:24Z: ws 0/1,"
+            + " claude PRESENT",
+        lines.get(0).label());
+  }
+
+  @Test
+  void aMissingConnectionStateFallsBackToConnected() {
+    UUID id = UUID.randomUUID();
+    SystemLeases.Target up = target(id, true, 1, "PRESENT");
+    SystemLeases.Target down = target(id, false, 1, "PRESENT");
+
+    assertNull(up.connectionState());
+    assertEquals("CONNECTED", up.state());
+    assertTrue(up.reachable());
+    assertEquals("DISCONNECTED", down.state());
+    assertFalse(down.reachable());
+    assertFalse(stated(id, "UPGRADING").connected(), "upgrading takes no new leases");
+    assertTrue(stated(id, "UPGRADING").reachable());
   }
 }

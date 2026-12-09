@@ -51,6 +51,13 @@ import org.jboss.logging.Logger;
  * a window, and a line whose state the target's confirmed connection no longer matches resolves
  * ({@link #resolved}); with nothing confirmed (a restart) it holds.
  *
+ * <p><b>An upgrading runner is online</b> (qits-3630). While a runner drains toward its successor
+ * at the pin, qits-system reports {@code connectionState} {@code UPGRADING} and {@code connected}
+ * false (it takes no new leases). This source reads {@link SystemLeases.Target#reachable}, so an
+ * upgrade is no offline/online pair; a line about a target that is upgrading says {@code online
+ * (upgrading from X to Y)}. A qits-system that does not report the state is read off {@code
+ * connected}, as before.
+ *
  * <p>{@link CapacityOpenedSource} reads {@link #onlineSince} for its scan's key, so a target that
  * comes (back) online able to grant a workspace lease announces the slot again.
  */
@@ -133,15 +140,16 @@ public class TargetConnectivitySource implements DeskTriggerSource {
       if (target.connected() && target.name() != null) {
         nowOnline.put(target.name(), target.connectedSince());
       }
-      Boolean before = confirmed.putIfAbsent(target.id(), target.connected());
-      if (before == null || before == target.connected()) {
+      boolean reachable = target.reachable();
+      Boolean before = confirmed.putIfAbsent(target.id(), reachable);
+      if (before == null || before == reachable) {
         pending.remove(target.id());
-      } else if (Boolean.valueOf(target.connected()).equals(pending.get(target.id()))) {
-        confirmed.put(target.id(), target.connected());
+      } else if (Boolean.valueOf(reachable).equals(pending.get(target.id()))) {
+        confirmed.put(target.id(), reachable);
         pending.remove(target.id());
         flipped.add(target);
       } else {
-        pending.put(target.id(), target.connected());
+        pending.put(target.id(), reachable);
       }
     }
     confirmed.keySet().retainAll(seen);
@@ -153,7 +161,7 @@ public class TargetConnectivitySource implements DeskTriggerSource {
     List<Project> projects = Project.<Project>list("deliveryEnabled = true");
     List<DeskTrigger> triggers = new ArrayList<>();
     for (SystemLeases.Target target : flipped) {
-      Instant since = target.connected() ? target.connectedSince() : target.lastSeenAt();
+      Instant since = since(target);
       String label = label(target, now);
       String itemRef = target.name() == null ? target.id().toString() : target.name();
       for (Project project : projects) {
@@ -164,7 +172,7 @@ public class TargetConnectivitySource implements DeskTriggerSource {
                 target.id().toString(),
                 "target " + target.id().toString().substring(0, 8),
                 label,
-                key(project.id, target.id(), target.connected(), since),
+                key(project.id, target.id(), target.reachable(), since),
                 since == null ? now : since,
                 null,
                 null));
@@ -175,10 +183,11 @@ public class TargetConnectivitySource implements DeskTriggerSource {
 
   /**
    * {@code online since 20:24Z: ws 0/1, claude PRESENT}; the {@code since} part left out when the
-   * instant is unknown, and dated when it is more than a day before {@code now}.
+   * instant is unknown, and dated when it is more than a day before {@code now}. An upgrading
+   * target reads {@code online (upgrading from X to Y) since …}.
    */
   static String label(SystemLeases.Target target, Instant now) {
-    Instant since = target.connected() ? target.connectedSince() : target.lastSeenAt();
+    Instant since = since(target);
     String when =
         since == null
             ? ""
@@ -188,7 +197,8 @@ public class TargetConnectivitySource implements DeskTriggerSource {
                     : TIME.format(since));
     int capacity =
         target.workspaceMaximum() != null ? target.workspaceMaximum() : target.slotsTotal();
-    return (target.connected() ? ONLINE : OFFLINE)
+    return (target.reachable() ? ONLINE : OFFLINE)
+        + upgrading(target)
         + when
         + ": ws "
         + target.workspaceUsed()
@@ -196,6 +206,23 @@ public class TargetConnectivitySource implements DeskTriggerSource {
         + capacity
         + ", claude "
         + (target.claudeLogin() == null ? "UNKNOWN" : target.claudeLogin());
+  }
+
+  /** Online since {@code connectedSince}, offline since {@code lastSeenAt}. */
+  private static Instant since(SystemLeases.Target target) {
+    return target.reachable() ? target.connectedSince() : target.lastSeenAt();
+  }
+
+  /** {@code " (upgrading from X to Y)"} for an upgrading target, else empty. */
+  private static String upgrading(SystemLeases.Target target) {
+    if (!SystemLeases.Target.UPGRADING.equals(target.state())) {
+      return "";
+    }
+    return " (upgrading from "
+        + (target.upgradingFrom() == null ? "?" : target.upgradingFrom())
+        + " to "
+        + (target.upgradingTo() == null ? "?" : target.upgradingTo())
+        + ")";
   }
 
   /** The line's event id: one per project, target, state and the instant it holds since. */

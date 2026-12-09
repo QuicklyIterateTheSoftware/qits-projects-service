@@ -300,6 +300,23 @@ public class ReleasePipelineRuns {
         .findFirst();
   }
 
+  /**
+   * This request's QA runs at {@code sha} that the mirror holds as finished with a verdict, newest
+   * first (qits-3609): phase {@link #PHASE_RELEASE_REQUEST}, the mirror's {@code commitSha} equal to
+   * {@code sha}, a status in {@link #TERMINAL} other than {@code CANCELLED} — a cancelled run
+   * publishes no verdict, so there is none to have lost. Read in the caller's transaction.
+   */
+  public List<ReleasePipelineRun> settledQaRuns(String releaseRequestId, String sha) {
+    if (releaseRequestId == null || sha == null) {
+      return List.of();
+    }
+    return runs.findByRequest(releaseRequestId).stream()
+        .filter(run -> PHASE_RELEASE_REQUEST.equals(run.phase))
+        .filter(run -> sha.equals(run.commitSha))
+        .filter(run -> TERMINAL.contains(run.status) && !"CANCELLED".equals(run.status))
+        .toList();
+  }
+
   /** The request a mirrored run was correlated to, or empty where the mirror holds no row for it. */
   public Optional<String> requestOf(String runId) {
     return runId == null
