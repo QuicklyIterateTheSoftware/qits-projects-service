@@ -47,6 +47,10 @@ import java.util.List;
  *     it found and how to regenerate them ({@link StaleOutputs#note}) — which {@link
  *     BranchDeliveryNotices} appends to the {@code fyi}. Null where the run said nothing more or
  *     could not be asked, and on every other step
+ * @param addedBy {@code JOINED} by an add only (qits-3636): the principal that put the branch on
+ *     the request, its source's {@code addedBy}, from which qits-workspaces declares that agent's
+ *     outcome wait on the branch. Null on a refold's JOINED, on a hand-on's MOVED and on every
+ *     other step
  */
 public record BranchDeliveryStep(
     String projectId,
@@ -66,7 +70,50 @@ public record BranchDeliveryStep(
     String everywhere,
     Instant changedAt,
     List<BackingBranchMerger.Conflict> conflicts,
-    String buildNote) {
+    String buildNote,
+    String addedBy) {
+
+  /** A step nobody added: every step but an add's {@code JOINED}. */
+  public BranchDeliveryStep(
+      String projectId,
+      String repoId,
+      String repository,
+      String branch,
+      String requestId,
+      String qualifiedId,
+      String foldSha,
+      String foldAttempt,
+      String step,
+      String previousRequestId,
+      String previousQualifiedId,
+      String failure,
+      String runId,
+      String version,
+      String everywhere,
+      Instant changedAt,
+      List<BackingBranchMerger.Conflict> conflicts,
+      String buildNote) {
+    this(
+        projectId,
+        repoId,
+        repository,
+        branch,
+        requestId,
+        qualifiedId,
+        foldSha,
+        foldAttempt,
+        step,
+        previousRequestId,
+        previousQualifiedId,
+        failure,
+        runId,
+        version,
+        everywhere,
+        changedAt,
+        conflicts,
+        buildNote,
+        null);
+  }
 
   /** A step with no build note: every step but a red CI run's {@code FAILED}. */
   public BranchDeliveryStep(

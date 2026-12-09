@@ -290,6 +290,41 @@ public class BranchDeliveryChangedContractTest {
     assertEquals("RELEASED", payload.get("everywhere").asText());
   }
 
+  /**
+   * qits-3636: an add's JOINED names who added the branch, the principal qits-workspaces declares
+   * the outcome wait for; a step nobody added (the MOVED above) carries no addedBy key.
+   */
+  @Test
+  public void anAddsJoinNamesWhoAddedTheBranch() throws Exception {
+    JsonNode payload =
+        payload(
+            BranchDeliveryChangedAnnouncer.event(
+                new BranchDeliveryStep(
+                    "p-1",
+                    "r-1",
+                    "qits-projects-service",
+                    "ticket/qits-3636",
+                    "rr-369",
+                    "qits-projects-service-rr-369",
+                    null,
+                    null,
+                    "JOINED",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    "JOINED",
+                    AT,
+                    null,
+                    null,
+                    "tok-project-agent-qits-developer")));
+
+    assertEquals("JOINED", payload.get("step").asText());
+    assertEquals("tok-project-agent-qits-developer", payload.get("addedBy").asText());
+    assertFalse(payload(moved()).has("addedBy"), "a MOVED was added by nobody");
+  }
+
   @Test
   public void theRecordComponentsAreThePublishedOnes() {
     List<String> components =
@@ -314,7 +349,8 @@ public class BranchDeliveryChangedContractTest {
             "runId",
             "version",
             "everywhere",
-            "changedAt"),
+            "changedAt",
+            "addedBy"),
         components);
     for (String envelopeWord : List.of("signature", "name", "occurredAt")) {
       assertFalse(components.contains(envelopeWord), envelopeWord);

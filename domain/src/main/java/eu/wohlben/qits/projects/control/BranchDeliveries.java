@@ -265,10 +265,33 @@ public class BranchDeliveries {
    * fold that carries it — and keeps the fold.
    */
   public void joined(ReleaseRequest row, String branch) {
+    joined(row, branch, null);
+  }
+
+  /**
+   * {@link #joined(ReleaseRequest, String)} by {@code addedBy}, the principal that added the
+   * branch (qits-3636): it rides the step and its event, and qits-workspaces declares that agent's
+   * outcome wait on the branch from it.
+   */
+  public void joined(ReleaseRequest row, String branch, String addedBy) {
     if (Boolean.TRUE.equals(HANDING_ON.get())) {
       return;
     }
-    step(row, branch, Step.JOINED, null, null, null, null, null, null, false, null, null, false);
+    step(
+        row,
+        branch,
+        Step.JOINED,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        false,
+        null,
+        null,
+        false,
+        addedBy);
   }
 
   /**
@@ -795,6 +818,38 @@ public class BranchDeliveries {
       List<BackingBranchMerger.Conflict> conflicts,
       String buildNote,
       boolean atFold) {
+    step(
+        row,
+        branch,
+        step,
+        previousId,
+        previousQualifiedId,
+        foldAttempt,
+        failure,
+        runId,
+        version,
+        onlyFromPrevious,
+        conflicts,
+        buildNote,
+        atFold,
+        null);
+  }
+
+  private void step(
+      ReleaseRequest row,
+      String branch,
+      Step step,
+      String previousId,
+      String previousQualifiedId,
+      String foldAttempt,
+      String failure,
+      String runId,
+      String version,
+      boolean onlyFromPrevious,
+      List<BackingBranchMerger.Conflict> conflicts,
+      String buildNote,
+      boolean atFold,
+      String addedBy) {
     if (row == null) {
       return;
     }
@@ -826,7 +881,8 @@ public class BranchDeliveries {
               null,
               Instant.now(),
               conflicts,
-              buildNote),
+              buildNote,
+              addedBy),
           onlyFromPrevious,
           previousId);
     } catch (RuntimeException e) {
@@ -897,7 +953,8 @@ public class BranchDeliveries {
             everywhere(ledger.stepsOf(taken.projectId(), taken.branch())),
             taken.changedAt(),
             taken.conflicts(),
-            taken.buildNote());
+            taken.buildNote(),
+            taken.addedBy());
     for (BranchDeliveryStepListener listener : listeners) {
       try {
         listener.onStep(written);

@@ -53,6 +53,7 @@ public class BranchDeliveryChangedAnnouncer implements BranchDeliveryAnnouncer {
         step.runId(),
         step.version(),
         step.everywhere(),
-        step.changedAt());
+        step.changedAt(),
+        step.addedBy());
   }
 }

@@ -203,6 +203,7 @@ public class BranchDeliveryTest {
     assertEquals(id, joined.requestId());
     assertEquals("JOINED", joined.everywhere());
     assertEquals("JOINED", announced.recorded().get(0).committedStep(), "told after the commit");
+    assertEquals("dev", joined.addedBy(), "an add names who added it (qits-3636)");
 
     assertEquals(id, create(repoA, branch), "the re-ask answers where the branch is");
     assertEquals(List.of("JOINED@" + qid), announced.movesOf(branch), "and is no second JOINED");
@@ -210,6 +211,7 @@ public class BranchDeliveryTest {
     String second = ticketBranch();
     releaseRequests.join(id, second, "alice", null);
     assertEquals(List.of("JOINED@" + qid), announced.movesOf(second));
+    assertEquals("alice", announced.stepsOf(second).get(0).addedBy());
     assertNotNull(mergedShaOf(repoA, id), "the premise: the request had a fold to join");
     assertNull(
         announced.stepsOf(second).get(0).foldSha(),
@@ -298,6 +300,7 @@ public class BranchDeliveryTest {
     assertEquals(refold, joined.foldSha(), "JOINED at the fold the request is at now");
     assertEquals(id, joined.requestId());
     assertNull(joined.failure());
+    assertNull(joined.addedBy(), "a refold adds nobody, so it declares no second wait (qits-3636)");
     assertNull(joined.runId());
     assertEquals("JOINED", joined.everywhere());
     assertEquals("JOINED", ledgerStep(repoA, branch));
@@ -618,6 +621,7 @@ public class BranchDeliveryTest {
     assertEquals(id, moved.previousRequestId());
     assertEquals(qid, moved.previousQualifiedId());
     assertEquals("JOINED", moved.everywhere());
+    assertNull(moved.addedBy(), "a hand-on adds nobody: the branch's wait follows it (qits-3636)");
   }
 
   /** {@link ReleaseSupersessionTest}'s red release: its branches are MOVED onto the successor. */

@@ -9812,7 +9812,7 @@ public class ReleaseRequests {
     participants.add(requestId, actor);
     // JOINED (qits-1719) — for every add but the default branch's, and silenced when the add is
     // a hand-on, which handOn writes as MOVED once it knows where the branch landed.
-    requests.findByIdOptional(requestId).ifPresent(row -> deliveries.joined(row, branch));
+    requests.findByIdOptional(requestId).ifPresent(row -> deliveries.joined(row, branch, actor));
   }
 
   /**

@@ -55,6 +55,9 @@ import java.util.UUID;
  *       RELEASED} or {@code LIVE}. The agent configuration (qits-1736) and a WITHDRAWN row
  *       (qits-1737) never count; absent when no row does. A wait for "my branch is live
  *       everywhere" matches {@code everywhere = LIVE}.
+ *   <li>{@code addedBy} — {@code JOINED} by an add only (qits-3636): the principal that put the
+ *       branch on the request. qits-workspaces declares that agent's outcome wait on the branch
+ *       from it. Absent on a refold's JOINED, on every MOVED and on every other step.
  *   <li>{@code changedAt} — when the step was written, and the envelope's {@code occurredAt}; not
  *       spelled {@code occurredAt}, which the canonical mix-in drops from the payload.
  * </ul>
@@ -83,13 +86,54 @@ public record BranchDeliveryChanged(
     String runId,
     String version,
     String everywhere,
-    Instant changedAt)
+    Instant changedAt,
+    String addedBy)
     implements QitsEvent {
 
   public BranchDeliveryChanged {
     if (eventId == null) {
       eventId = Ids.newId();
     }
+  }
+
+  /** An event of a step nobody added: every step but an add's {@code JOINED}. */
+  public BranchDeliveryChanged(
+      UUID eventId,
+      String projectId,
+      String repoId,
+      String repository,
+      String branch,
+      String requestId,
+      String qualifiedId,
+      String foldSha,
+      String foldAttempt,
+      String step,
+      String previousRequestId,
+      String previousQualifiedId,
+      String failure,
+      String runId,
+      String version,
+      String everywhere,
+      Instant changedAt) {
+    this(
+        eventId,
+        projectId,
+        repoId,
+        repository,
+        branch,
+        requestId,
+        qualifiedId,
+        foldSha,
+        foldAttempt,
+        step,
+        previousRequestId,
+        previousQualifiedId,
+        failure,
+        runId,
+        version,
+        everywhere,
+        changedAt,
+        null);
   }
 
   @Override
