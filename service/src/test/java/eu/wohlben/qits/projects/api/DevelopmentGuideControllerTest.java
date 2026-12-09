@@ -137,9 +137,9 @@ public class DevelopmentGuideControllerTest {
     assertTrue(markdown.contains("qits wait list --work <id>"));
     assertTrue(markdown.contains("qits wait cancel <wait id>"));
     assertEquals(
-        null,
+        List.of(DevelopmentGuideDefaults.QITS_3428_PREVIOUS_PROJECT_AGENT_GUIDE),
         DevelopmentGuideDefaults.PREVIOUS.get(DevelopmentGuideDefaults.key("project-agent")),
-        "a new variant has no history");
+        "an unedited project-agent part rolls forward to the qits-3428 text");
   }
 
   /**
@@ -337,6 +337,34 @@ public class DevelopmentGuideControllerTest {
       String markdown = read(variant).getString("markdown");
       assertTrue(markdown.contains("the CI lease gives them"), variant);
       assertTrue(markdown.contains("`\"${QITS_MAVEN_CENTRAL_URL:-https://…}\"`"), variant);
+    }
+  }
+
+  /**
+   * qits-3428: unedited rows of the texts before the main agent kept every wait and started a fresh
+   * subagent for each piece of work roll forward.
+   */
+  @Test
+  public void uneditedPartsRollForwardFromQits3428() {
+    String agentKey = DevelopmentGuideDefaults.key("project-agent");
+    surfaces.save(
+        agentKey,
+        withText(
+            surfaces.get(agentKey), DevelopmentGuideDefaults.QITS_3428_PREVIOUS_PROJECT_AGENT_GUIDE),
+        null);
+    String stationKey = DevelopmentGuideDefaults.key("workstation");
+    surfaces.save(
+        stationKey,
+        withText(
+            surfaces.get(stationKey), DevelopmentGuideDefaults.QITS_3428_PREVIOUS_WORKSTATION_GUIDE),
+        null);
+
+    assertTrue(guide.rollForward() >= 2);
+
+    for (String variant : List.of("project-agent", "workstation")) {
+      String text = read(variant).getString("markdown").replaceAll("\\s+", " ");
+      assertTrue(text.contains("A subagent never runs `qits wait`"), variant);
+      assertTrue(text.contains("a subagent's prompt cache expires early"), variant);
     }
   }
 
@@ -825,7 +853,8 @@ public class DevelopmentGuideControllerTest {
             DevelopmentGuideDefaults.QITS_3118_PREVIOUS_WORKSTATION_GUIDE,
             DevelopmentGuideDefaults.QITS_3177_PREVIOUS_WORKSTATION_GUIDE,
             DevelopmentGuideDefaults.QITS_3298_PREVIOUS_WORKSTATION_GUIDE,
-            DevelopmentGuideDefaults.QITS_3462_PREVIOUS_WORKSTATION_GUIDE),
+            DevelopmentGuideDefaults.QITS_3462_PREVIOUS_WORKSTATION_GUIDE,
+            DevelopmentGuideDefaults.QITS_3428_PREVIOUS_WORKSTATION_GUIDE),
         DevelopmentGuideDefaults.PREVIOUS.get(DevelopmentGuideDefaults.key("workstation")),
         "an unedited workstation part rolls forward to the new text");
   }

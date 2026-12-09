@@ -3385,7 +3385,8 @@ Variants (`DevelopmentGuideDefaults.VARIANTS`): `workstation`, `agent`, `desk`, 
 `qits:admin-agent` → agent, else workstation. Every variant but `workstation` ends with the flow;
 only a variant in `HOLDER_SURFACE` gets a "## Your brief" part, and `project-agent` has none (its
 system prompt is its own). A new variant's row enters through `KEYS`/`SHIPPED`, so the boot seed
-writes it on a running database that lacks it; it has no `PREVIOUS` history until its text changes.
+writes it on a running database that lacks it; it has no `PREVIOUS` history until its text changes
+(`project-agent` got its first, `QITS_3428_PREVIOUS_PROJECT_AGENT_GUIDE`, with qits-3428).
 
 Contracts: the provider state `a project whose front desk is running` stands up
 `agenthost/FakeProjectDaemon` (a test-scope daemon that dials the control socket and serves the
