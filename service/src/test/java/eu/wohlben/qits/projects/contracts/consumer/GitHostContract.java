@@ -9,6 +9,7 @@ import eu.wohlben.qits.projects.control.GitHostRepositories;
 import eu.wohlben.qits.projects.control.ReleaseGitHost;
 import eu.wohlben.qits.projects.releasehost.HttpBackingBranchMerger;
 import eu.wohlben.qits.projects.releasehost.HttpReleaseGitHost;
+import eu.wohlben.qits.projects.releasehost.RecordingReleaseGitHost;
 import eu.wohlben.qits.projects.wiring.HttpGitHostRepositories;
 import java.util.List;
 import java.util.Map;
@@ -30,8 +31,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * id}, its {@code putRepositoryNames} operation — and stays pending until a golden-masters release
  * carrying them is pinned here.
  *
- * <p>{@code ReleaseGitHost.head} ({@code GET .../branches/{name}}) has no caller in the shipped
- * code, so it has no row.
+ * <p>The merges name the target head they read (qits-3587): each merge row's client reads it from
+ * a stand-in answering the state's {@code targetSha}, because one row is one interaction, and the
+ * read itself, {@code ReleaseGitHost.head} ({@code GET .../branches/{name}}), has rows of its own.
  */
 final class GitHostContract {
 
@@ -65,8 +67,42 @@ final class GitHostContract {
     return Fields.with(new HttpReleaseGitHost(RowClients.clients()), "githostUrl", Optional.of(base), "bearer", BEARER);
   }
 
-  private static HttpBackingBranchMerger merger(String base) {
-    return Fields.with(new HttpBackingBranchMerger(RowClients.clients()), "githostUrl", Optional.of(base), "bearer", BEARER);
+  /**
+   * The merger as a fold runs it, with the target's head read answered by {@code targetSha}: the
+   * state's main, where the recording expects the merge to find it.
+   */
+  private static HttpBackingBranchMerger merger(String base, Map<String, String> p) {
+    RecordingReleaseGitHost heads = new RecordingReleaseGitHost();
+    heads.headOf(
+        p.get("repositoryId"), p.get("target").substring("refs/heads/".length()), p.get("targetSha"));
+    return Fields.with(
+        new HttpBackingBranchMerger(RowClients.clients()),
+        "githostUrl", Optional.of(base),
+        "bearer", BEARER,
+        "gitHost", heads);
+  }
+
+  /** What every fold row sends; {@code expectedTargetSha} is the head the merger read (qits-3587). */
+  private static final String FOLD_BODY =
+      "{\"target\":\"{target}\",\"sources\":[\"{source}\"],"
+          + "\"message\":\"fold the branch\","
+          + "\"author\":{\"name\":\"qits-projects\",\"email\":\"qits-projects@qits.internal\"},"
+          + "\"projectId\":\"{projectId}\",\"repoName\":\"{repoName}\","
+          + "\"versionPins\":true,\"gitlinkPins\":true,\"expectedTargetSha\":\"{targetSha}\"}";
+
+  private static BackingBranchMerger.Outcome fold(String base, Map<String, String> p) {
+    return merger(base, p)
+        .merge(
+            p.get("repositoryId"),
+            p.get("projectId"),
+            p.get("repoName"),
+            p.get("target"),
+            List.of(p.get("source")),
+            "fold the branch",
+            List.of(),
+            true,
+            false,
+            true);
   }
 
   private static ConsumerRow row(
@@ -355,11 +391,7 @@ final class GitHostContract {
               "POST",
               "/githost/api/repositories/{repositoryId}/merges",
               Map.of(),
-              "{\"target\":\"{target}\",\"sources\":[\"{source}\"],"
-                  + "\"message\":\"fold the branch\","
-                  + "\"author\":{\"name\":\"qits-projects\",\"email\":\"qits-projects@qits.internal\"},"
-                  + "\"projectId\":\"{projectId}\",\"repoName\":\"{repoName}\","
-                  + "\"versionPins\":true,\"gitlinkPins\":true}",
+              FOLD_BODY,
               List.of(
                   "$.outcome",
                   "$.sha",
@@ -370,19 +402,7 @@ final class GitHostContract {
               200,
               Trigger.schedule("ReleaseRequests.fold"),
               (base, p) -> {
-                BackingBranchMerger.Outcome outcome =
-                    merger(base)
-                        .merge(
-                            p.get("repositoryId"),
-                            p.get("projectId"),
-                            p.get("repoName"),
-                            p.get("target"),
-                            List.of(p.get("source")),
-                            "fold the branch",
-                            List.of(),
-                            true,
-                            false,
-                            true);
+                BackingBranchMerger.Outcome outcome = fold(base, p);
                 assertTrue(outcome.folded(), outcome.detail());
               },
               "POST .../merges answering 200 with outcome merged or fast-forward, sha and parents[]"),
@@ -392,11 +412,7 @@ final class GitHostContract {
               "POST",
               "/githost/api/repositories/{repositoryId}/merges",
               Map.of(),
-              "{\"target\":\"{target}\",\"sources\":[\"{source}\"],"
-                  + "\"message\":\"fold the branch\","
-                  + "\"author\":{\"name\":\"qits-projects\",\"email\":\"qits-projects@qits.internal\"},"
-                  + "\"projectId\":\"{projectId}\",\"repoName\":\"{repoName}\","
-                  + "\"versionPins\":true,\"gitlinkPins\":true}",
+              FOLD_BODY,
               List.of(
                   "$.error",
                   "$.target",
@@ -408,21 +424,64 @@ final class GitHostContract {
               409,
               Trigger.schedule("ReleaseRequests.fold"),
               (base, p) -> {
-                BackingBranchMerger.Outcome outcome =
-                    merger(base)
-                        .merge(
-                            p.get("repositoryId"),
-                            p.get("projectId"),
-                            p.get("repoName"),
-                            p.get("target"),
-                            List.of(p.get("source")),
-                            "fold the branch",
-                            List.of(),
-                            true,
-                            false,
-                            true);
+                BackingBranchMerger.Outcome outcome = fold(base, p);
                 assertEquals(BackingBranchMerger.Result.CONFLICT, outcome.result(), outcome.detail());
                 assertFalse(outcome.conflicts().isEmpty());
               },
-              "POST .../merges answering 409 with error merge-conflict, target and conflicts[]"));
+              "POST .../merges answering 409 with error merge-conflict, target and conflicts[]"),
+          // qits-3587: the target moved off the head the merger read, on every read — the merge is
+          // asked again after each, and after the last the fold is the sweep's to ask again.
+          row(
+                  "mergeBranches",
+                  "a repository whose fold target moved on",
+                  "POST",
+                  "/githost/api/repositories/{repositoryId}/merges",
+                  Map.of(),
+                  FOLD_BODY,
+                  List.of("$.error"),
+                  409,
+                  Trigger.schedule("ReleaseRequests.fold"),
+                  (base, p) -> {
+                    BackingBranchMerger.Outcome outcome = fold(base, p);
+                    assertEquals(
+                        BackingBranchMerger.Result.UNREACHABLE, outcome.result(), outcome.detail());
+                    assertTrue(outcome.detail().contains("ref-moved"), outcome.detail());
+                  },
+                  "POST .../merges with a stale expectedTargetSha answering 409 with error ref-moved")
+              .withExact("$.error"),
+          // The read every merge makes first (qits-3587), and the releasable-branch read.
+          row(
+              "getBranch",
+              "a repository with a side branch",
+              "GET",
+              "/githost/api/repositories/{repositoryId}/branches/{branch}",
+              Map.of(),
+              null,
+              List.of("$.sha"),
+              200,
+              Trigger.schedule("ReleaseRequests.fold"),
+              (base, p) -> {
+                ReleaseGitHost.Answer<String> head =
+                    releaseHost(base).head(p.get("repositoryId"), p.get("branch"));
+                assertTrue(head.ok(), head.detail());
+                assertNotNull(head.value());
+              },
+              "GET .../branches/{branch} answering 200 with the branch's sha"),
+          row(
+                  "getBranch",
+                  "a repository without the given branch",
+                  "GET",
+                  "/githost/api/repositories/{repositoryId}/branches/{branch}",
+                  Map.of(),
+                  null,
+                  List.of("$.error"),
+                  404,
+                  Trigger.schedule("ReleaseRequests.fold"),
+                  (base, p) ->
+                      assertTrue(
+                          releaseHost(base)
+                              .head(p.get("repositoryId"), p.get("branch"))
+                              .noSuchBranch()),
+                  "GET .../branches/{branch} answering 404 with error no-such-branch")
+              .withExact("$.error"));
 }

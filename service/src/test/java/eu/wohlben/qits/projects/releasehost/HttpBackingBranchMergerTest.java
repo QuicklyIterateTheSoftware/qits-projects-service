@@ -5,13 +5,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import eu.wohlben.qits.http.QitsHttpClients;
 import eu.wohlben.qits.projects.control.BackingBranchMerger;
+import eu.wohlben.qits.projects.control.ReleaseGitHost;
 import io.opentelemetry.api.OpenTelemetry;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -45,6 +49,12 @@ class HttpBackingBranchMergerTest {
   private final AtomicReference<String> responseBody =
       new AtomicReference<>("{\"outcome\":\"merged\",\"sha\":\"fold-sha\",\"parents\":[]}");
 
+  /** Where the git host's branch read finds the targets (qits-3587); unstaged is no such branch. */
+  private final RecordingReleaseGitHost heads = new RecordingReleaseGitHost();
+
+  /** Answers queued ahead of {@link #status}/{@link #responseBody}, one per request, in order. */
+  private final Deque<Object[]> queued = new ConcurrentLinkedDeque<>();
+
   /** Every merger a test built, shut down after it so the fork keeps no idle client threads. */
   private final List<HttpBackingBranchMerger> mergers = new CopyOnWriteArrayList<>();
 
@@ -72,9 +82,12 @@ class HttpBackingBranchMergerTest {
                   exchange.getRequestURI().getPath(),
                   exchange.getRequestHeaders().getFirst("Authorization"),
                   body));
-          byte[] bytes = responseBody.get().getBytes(StandardCharsets.UTF_8);
+          Object[] next = queued.poll();
+          int code = next == null ? status.get() : (Integer) next[0];
+          byte[] bytes =
+              (next == null ? responseBody.get() : (String) next[1]).getBytes(StandardCharsets.UTF_8);
           exchange.getResponseHeaders().add("Content-Type", "application/json");
-          exchange.sendResponseHeaders(status.get(), bytes.length == 0 ? -1 : bytes.length);
+          exchange.sendResponseHeaders(code, bytes.length == 0 ? -1 : bytes.length);
           try (OutputStream out = exchange.getResponseBody()) {
             out.write(bytes);
           }
@@ -87,6 +100,7 @@ class HttpBackingBranchMergerTest {
     HttpBackingBranchMerger merger = new HttpBackingBranchMerger(QitsHttpClients.of(OpenTelemetry.noop(), null));
     merger.githostUrl = Optional.ofNullable(base);
     merger.bearer = () -> Optional.of("machine-token");
+    merger.gitHost = heads;
     mergers.add(merger);
     return merger;
   }
@@ -98,6 +112,91 @@ class HttpBackingBranchMergerTest {
 
   private static final List<String> SOURCES =
       List.of("refs/heads/main", "refs/heads/work", "refs/tags/2026.903.1");
+
+  private static final String SHA_1 = "1".repeat(40);
+  private static final String SHA_2 = "2".repeat(40);
+
+  private static final String REF_MOVED =
+      "{\"error\":\"ref-moved\",\"detail\":\"refs/heads/release/r1 is at x, not y\"}";
+
+  /** qits-3587: the merge names the target head the git host's branch read answered. */
+  @Test
+  void aMergeSendsTheTargetHeadItRead() throws Exception {
+    String base = startServer();
+    heads.headOf(REPO, "release/r1", SHA_1);
+
+    against(base).merge(REPO, PROJECT, NAME, TARGET, SOURCES, "a fold");
+
+    JsonNode body = MAPPER.readTree(received.get(0).body());
+    assertEquals(SHA_1, body.get("expectedTargetSha").asText(), body.toString());
+  }
+
+  /** A target that does not exist yet — the first fold of a request — is expected at 40 zeros. */
+  @Test
+  void aTargetThatDoesNotExistYetIsExpectedAtTheNullSha() throws Exception {
+    String base = startServer();
+
+    against(base).merge(REPO, PROJECT, NAME, TARGET, SOURCES, "a fold");
+
+    JsonNode body = MAPPER.readTree(received.get(0).body());
+    assertEquals("0".repeat(40), body.get("expectedTargetSha").asText(), body.toString());
+  }
+
+  /** A target whose head cannot be read is not merged blind: the sweep asks again. */
+  @Test
+  void aTargetThatCannotBeReadIsUnreachableAndNothingIsSent() throws Exception {
+    String base = startServer();
+    heads.headUnreadable(
+        REPO, "release/r1", ReleaseGitHost.Answer.failedRetryable("qits-githost answered 503"));
+
+    BackingBranchMerger.Outcome outcome =
+        against(base).merge(REPO, PROJECT, NAME, TARGET, SOURCES, "a fold");
+
+    assertEquals(BackingBranchMerger.Result.UNREACHABLE, outcome.result());
+    assertTrue(outcome.detail().contains("503"), outcome.detail());
+    assertTrue(received.isEmpty(), received.toString());
+  }
+
+  /** A ref-moved is read again and merged again, expecting the head read the second time. */
+  @Test
+  void aRefMovedIsReadAgainAndRetried() throws Exception {
+    String base = startServer();
+    queued.add(new Object[] {409, REF_MOVED});
+    // The target moves between the first read and the first merge: the second read sees it.
+    Deque<String> reads = new ArrayDeque<>(List.of(SHA_1, SHA_2));
+    HttpBackingBranchMerger merger = against(base);
+    merger.gitHost =
+        new RecordingReleaseGitHost() {
+          @Override
+          public Answer<String> head(String repoId, String branch) {
+            return Answer.of(reads.poll());
+          }
+        };
+
+    BackingBranchMerger.Outcome outcome =
+        merger.merge(REPO, PROJECT, NAME, TARGET, SOURCES, "a fold");
+
+    assertTrue(outcome.folded(), outcome.detail());
+    assertEquals(2, received.size());
+    assertEquals(SHA_1, MAPPER.readTree(received.get(0).body()).get("expectedTargetSha").asText());
+    assertEquals(SHA_2, MAPPER.readTree(received.get(1).body()).get("expectedTargetSha").asText());
+  }
+
+  /** Three moves in a row and the merge stops: unreachable, for the sweep to fold again. */
+  @Test
+  void aTargetThatKeepsMovingIsUnreachableAfterThreeAttempts() throws Exception {
+    String base = startServer();
+    heads.headOf(REPO, "release/r1", SHA_1);
+    status.set(409);
+    responseBody.set(REF_MOVED);
+
+    BackingBranchMerger.Outcome outcome =
+        against(base).merge(REPO, PROJECT, NAME, TARGET, SOURCES, "a fold");
+
+    assertEquals(BackingBranchMerger.Result.UNREACHABLE, outcome.result());
+    assertTrue(outcome.detail().contains("ref-moved"), outcome.detail());
+    assertEquals(3, received.size());
+  }
 
   @Test
   void aFoldWithNothingToDecideSendsNoResolutionsKeyAtAll() throws Exception {
