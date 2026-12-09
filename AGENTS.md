@@ -1011,7 +1011,9 @@ repository id to go on).
 resolution and for the same reason: its caller supplies a git-host STORAGE id, which only the
 machine that created the bare holds. That caller is qits-bootstrap-cli, which creates every platform
 repository on the git host before this service exists to be asked. A person has no storage id to
-supply and `POST /projects/{projectId}/repositories` is their route.
+supply and `POST /projects/{projectId}/repositories` is their route. Its `url` is the backup twin,
+so it is judged like a wrapper entry's (below, qits-3432): one `BackupTargets` refuses, or one that
+implies no target, is a 400 and writes nothing; a blank url is stored as none.
 
 **A method-level `@RolesAllowed` REPLACES the class-level one; it does not add to it.** That is the
 defect class to watch for here, and both of the routes above were live 403s found that way: the
@@ -1070,7 +1072,7 @@ names, with a relative url. Three rules follow, and every one of them is enforce
     2026-11-03, qits-1834): the repository states it in its own committed
     `.config/qits/repository.yml` (`repository.archetype`), read from its mirror at its main
     branch (`WrapperReconcileService.committedArchetype`). A row the reconcile mints takes that
-    value, or **null** when none can be read (an adopted row usually has no mirror yet); an existing
+    value, or **null** when none can be read; an existing
     row is brought in line with a committed value that differs on every pass (said in the line's
     `warning`), and keeps what it has when nothing is committed — a reconcile never nulls a stated
     kind, never applies `PROJECT` and never touches the wrapper row. Null is deliberate and is the
@@ -1117,6 +1119,22 @@ no backup twin (`url` null), no CI recipe and no main workspace. Only `POST
 the `RepositoryDto` — seeded from `agent-config-template/` as one commit on `main`; `POST
 …/repositories` refuses the archetype like `FORK`. The listing marks it `declared: true`, as it does
 every row that is not a component.
+
+**A wrapper entry's url decides where a repository's whole history is pushed, so one rule judges it
+(qits-3432).** `control/BackupTargets` ports qits-githost's `wrapper.BackupTarget`: the wrapper's own
+backup url must be a plain `https` url on a forge that is not qits' git host; an absolute entry is
+admitted only on that forge (same scheme and host), a relative one only folded inside the wrapper's
+organisation (its parent directory); every candidate is plain — letters, digits and `. _ ~ / : -`,
+no `.`/`..`/empty segment — so credentials, query, fragment, percent-encoding, `file:`, local paths
+and scp `host:path` never pass. No wrapper url: an absolute entry is refused, a relative one implies
+nothing. **One deviation:** a wrapper url that is a local path or `file:` url (the hermetic suite's
+fixtures) is a `file` origin whose organisation is its directory, and every candidate must lie in
+it. The reconcile reports a refused entry `SKIPPED` ("The entry's backup url was refused, so the
+entry was not read: …"): no row is matched by that url, retargeted to it or cloned from it, and a
+row the entry names by alias is not reported `UNDECLARED`. **The reconcile never adopts** a bare
+the git host serves under an entry's name — a storage id is opaque, and the row carrying it may be
+another project's; the bootstrap's adopt door is how such a repository gets its row.
+`Outcome.ADOPTED` stays in the enum only because the OpenAPI document names it.
 
 `WrapperSubmoduleWriter` is the only writer of that file and `WrapperGitmodules` the only editor —
 textual, one section at a time, every other byte where it was, because this is a file people review.

@@ -1254,13 +1254,6 @@ public class RepositoryService {
   private static final Pattern ADOPTABLE_ID =
       Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,63}");
 
-  /** Whether the git host already holds a repository under the storage id {@code repoId} — see {@link #adoptExistingOrigin}. */
-  public boolean hasExistingOrigin(String repoId) {
-    return repoId != null
-        && ADOPTABLE_ID.matcher(repoId).matches()
-        && gitHostRepositories.find(repoId).isPresent();
-  }
-
   /**
    * Registers a repository that the git host <b>already serves</b> as a repository of {@code
    * project}: the row takes the host's storage id, and {@code name} becomes its addressable name.
@@ -1291,7 +1284,12 @@ public class RepositoryService {
    *
    * <p>Idempotent, and matched on the storage id rather than the url: a row already carrying {@code
    * repoId} is returned untouched whatever its url, archetype or project. Re-running is the normal
-   * case — this is reconciled on every boot.
+   * case — the bootstrap makes this call again on every run.
+   *
+   * <p><b>{@code url} is not judged here</b>: its one door, {@code ProjectService.adoptRepository},
+   * runs it through {@link BackupTargets} against the project's wrapper first (qits-3432). The
+   * wrapper reconcile no longer calls this at all — it never adopts a bare it finds under an entry's
+   * name.
    *
    * @throws NotFoundException if the git host does not hold {@code repoId}; adoption registers what
    *     is there and never conjures a repository the git host cannot serve

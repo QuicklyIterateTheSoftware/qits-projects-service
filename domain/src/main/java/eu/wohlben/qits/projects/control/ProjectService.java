@@ -126,6 +126,8 @@ public class ProjectService {
 
   @Inject WrapperSubmoduleWriter wrapperSubmoduleWriter;
 
+  @Inject BackupTargets backupTargets;
+
   // The union of RESERVED_SLUGS and the configured environment names, and the reason a given word
   // is in it. Every reservation check below goes through this bean and none reads the constant.
   @Inject ReservedSlugs reservedSlugs;
@@ -852,12 +854,17 @@ public class ProjectService {
    * the row takes the host's storage id and {@code name} becomes its addressable name. The seam
    * behind {@code POST /projects/api/projects/{projectId}/repositories/adopt}.
    *
-   * <p><b>It is the third caller of {@link RepositoryService#adoptExistingOrigin}, beside the
-   * wrapper reconcile, and the one that does not have to guess.</b> The reconcile finds a bare by
-   * asking the host for the entry name used as a storage id, which only answers while the two
-   * coordinates coincide. A caller that <em>minted</em> the id — the bootstrap, which creates every
-   * platform bare before qits-projects exists to be asked — knows both, and this route is how it
-   * says so instead of leaving the reconcile to rediscover it.
+   * <p><b>It is the only caller of {@link RepositoryService#adoptExistingOrigin}</b> since the
+   * wrapper reconcile stopped adopting a bare it found under an entry's name (qits-3432). A caller
+   * that <em>minted</em> the id — the bootstrap, which creates every platform bare before
+   * qits-projects exists to be asked — knows both coordinates, and this route is how it says so.
+   *
+   * <p><b>The url is the backup twin, so it is judged</b> (qits-3432): a non-blank {@code url} must
+   * be one {@link BackupTargets} admits against the project's wrapper — on the wrapper's forge, a
+   * plain url — or the call is a 400 and nothing is written. A url the rule implies no target for (a
+   * relative one under a wrapper with no backup url, one folding onto qits' own git host) is a 400
+   * too. A relative url is stored as the target it folds to. A blank url stays allowed and is stored
+   * as none.
    *
    * <p>Nothing is cloned, no mirror is made, and <b>the wrapper is not written</b>: an adopted
    * repository is already a submodule of the project's wrapper, or it is not a component at all.
@@ -871,7 +878,23 @@ public class ProjectService {
   public Repository adoptRepository(
       String projectId, String repositoryId, String name, String url, RepositoryArchetype archetype) {
     Project project = get(projectId);
-    return repositoryService.adoptExistingOrigin(project, repositoryId, name, url, archetype);
+    String target = null;
+    if (url != null && !url.isBlank()) {
+      String wrapperUrl = findWrapper(projectId).map(wrapper -> wrapper.url).orElse(null);
+      BackupTargets.Result rule = backupTargets.of(wrapperUrl, url);
+      if (rule.isRefused()) {
+        throw new BadRequestException("Invalid backup url: " + rule.refusal());
+      }
+      if (rule.target() == null) {
+        throw new BadRequestException(
+            "Invalid backup url: '"
+                + url.trim()
+                + "' implies no backup target under this project's wrapper"
+                + (rule.warning() == null ? "." : ". " + rule.warning()));
+      }
+      target = rule.target();
+    }
+    return repositoryService.adoptExistingOrigin(project, repositoryId, name, target, archetype);
   }
 
   /** Creates the project's wrapper as the last step of project creation. */

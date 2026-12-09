@@ -2,12 +2,16 @@ package eu.wohlben.qits.projects.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.notNullValue;
 
 import eu.wohlben.qits.projects.contracts.ContractBearers;
 import eu.wohlben.qits.projects.control.GitHostRepositories;
+import eu.wohlben.qits.projects.control.ProjectService;
+import eu.wohlben.qits.projects.control.RepositoryService;
 import eu.wohlben.qits.projects.entity.RepositoryArchetype;
+import eu.wohlben.qits.projects.persistence.RepositoryRepository;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
@@ -39,6 +43,21 @@ public class ProjectRepositoryAdoptTest {
 
   /** The fake git host of the domain suite: {@code ensure} is {@code PUT /git/<repoId>}. */
   @Inject GitHostRepositories gitHost;
+
+  @Inject ProjectService projectService;
+
+  @Inject RepositoryService repositoryService;
+
+  @Inject RepositoryRepository repositoryRepository;
+
+  /**
+   * Gives the project's wrapper a backup url on {@code https://forge.example}, as the estate's own
+   * wrapper has one on its forge: a url the adopt door stores is judged against it (qits-3432).
+   */
+  private void onTheForge(String projectId) {
+    var wrapper = projectService.findWrapper(projectId).orElseThrow();
+    repositoryService.attachBackupRemote(wrapper.id, "https://forge.example/org/qits-qits.git");
+  }
 
   /** A browser session as the edge forwards it. */
   private RequestSpecification session() {
@@ -86,12 +105,19 @@ public class ProjectRepositoryAdoptTest {
   @Test
   public void adoptingTakesTheHostsStorageIdAndRegistersTheNameBesideIt() {
     String projectId = createProject("Adopt Shape");
+    onTheForge(projectId);
     String repositoryId = seededBare();
 
-    adopt(machine(), projectId, repositoryId, "qits-events", "https://forge.example/qits-events.git")
+    adopt(
+            machine(),
+            projectId,
+            repositoryId,
+            "qits-events",
+            "https://forge.example/org/qits-events.git")
         .then()
         .statusCode(Response.Status.OK.getStatusCode())
         .body("repository.id", equalTo(repositoryId))
+        .body("repository.backupUrl", equalTo("https://forge.example/org/qits-events.git"))
         .body("repository.name", equalTo("qits-events"))
         .body("repository.archetype", equalTo("SERVICE"))
         .body("repository.mainBranch", equalTo("main"))
@@ -184,6 +210,47 @@ public class ProjectRepositoryAdoptTest {
     adopt(machine(), projectId, "qits-never-created", "qits-never-created", null)
         .then()
         .statusCode(Response.Status.NOT_FOUND.getStatusCode());
+  }
+
+  // --- the refusals that are about the backup url (qits-3432) ---
+
+  /**
+   * The url is the backup twin — where the repository's whole history is pushed — so the door takes
+   * only one on the wrapper's forge. Anything else is a 400 and writes no row.
+   */
+  @Test
+  public void aBackupUrlOffTheWrappersForgeIs400AndWritesNoRow() {
+    String projectId = createProject("Adopt Exfiltrate");
+    onTheForge(projectId);
+    String repositoryId = seededBare();
+
+    for (String url :
+        new String[] {
+          "https://attacker.example/x.git",
+          "https://u:p@forge.example/org/x.git",
+          "file:///etc/x.git",
+          "/srv/x.git",
+          "../../other/x.git"
+        }) {
+      adopt(machine(), projectId, repositoryId, "qits-exfil", url)
+          .then()
+          .statusCode(Response.Status.BAD_REQUEST.getStatusCode());
+    }
+
+    assertEquals(0, repositoryRepository.count("id", repositoryId), "no row was written");
+  }
+
+  /** A wrapper with no backup url has nothing to compare an absolute url with: refused too. */
+  @Test
+  public void anAbsoluteBackupUrlUnderAWrapperWithNoneIs400() {
+    String projectId = createProject("Adopt No Forge");
+    String repositoryId = seededBare();
+
+    adopt(machine(), projectId, repositoryId, "qits-exfil", "https://attacker.example/x.git")
+        .then()
+        .statusCode(Response.Status.BAD_REQUEST.getStatusCode());
+
+    assertEquals(0, repositoryRepository.count("id", repositoryId), "no row was written");
   }
 
   @Test

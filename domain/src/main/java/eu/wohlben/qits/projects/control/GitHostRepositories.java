@@ -45,7 +45,8 @@ public interface GitHostRepositories {
   /**
    * {@code GET /git/<repoId>} — present means the host holds this repository, which is
    * what {@code adoptExistingOrigin} asks instead of a {@code Files.isDirectory} on the old shared
-   * volume.
+   * volume. Only for a storage id a caller states; the wrapper reconcile no longer asks it of an
+   * entry's name (qits-3432).
    *
    * @throws GitHostException the host answered with a status other than 200 or 404, or was
    *     unreachable

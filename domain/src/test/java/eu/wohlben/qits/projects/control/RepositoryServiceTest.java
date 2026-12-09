@@ -312,7 +312,7 @@ public class RepositoryServiceTest {
     var project = projectService.create("Adoption Guard Project", null);
 
     // Not on the git host: a row here would name a repository it answers 404 for.
-    assertFalse(repositoryService.hasExistingOrigin("qits-never-seeded"));
+    assertFalse(gitHostRepositories.find("qits-never-seeded").isPresent());
     assertThrows(
         NotFoundException.class,
         () ->

@@ -138,12 +138,12 @@ public class SelfSeedService {
    *
    * <p>The reason is an ordering one. On a seed boot the git host is empty and the bares the
    * bootstrap is about to create are keyed by <b>minted storage ids</b>, not by repository name. The
-   * reconcile's adopt arm asks {@code hasExistingOrigin(<entry name>)} — a {@code GET /git/<name>} —
-   * which on a UUID-keyed host can never match, so every {@code .gitmodules} entry falls through to
-   * the clone arm and the seed mirrors all of qits in from GitHub before the bootstrap has seeded a
+   * reconcile finds a row by its alias and otherwise clones — it never adopts a bare it finds under
+   * an entry's name (qits-3432) — so with no rows yet every {@code .gitmodules} entry reaches the
+   * clone arm and the seed mirrors all of qits in from GitHub before the bootstrap has seeded a
    * single bare. Held here, the bootstrap registers the repositories itself through the adopt
    * endpoint (which is given both coordinates), and the next reconcile matches every entry by its
-   * alias and never reaches the adopt arm at all.
+   * alias and never reaches the clone arm at all.
    *
    * <p>{@code false} holds the walk and nothing else: the {@code qits} project and its wrapper
    * origin are created exactly as always, so a held boot is a complete project with no components

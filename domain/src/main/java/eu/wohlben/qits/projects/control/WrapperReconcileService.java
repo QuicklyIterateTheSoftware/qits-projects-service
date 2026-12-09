@@ -59,11 +59,15 @@ import org.jboss.logging.Logger;
  *       taxonomy;
  *   <li>a matching row keeps its repository, its kind and its history, and takes the entry's
  *       component;
- *   <li>no row, but the git host already serves a repository under that name — <b>adopted</b>, id
- *       and history intact;
- *   <li>no row and nothing served, but the entry's url resolves to a reachable backend — <b>cloned
- *       </b>, one level, because the wrapper is the whole manifest and its children's own submodules
- *       are their own business;
+ *   <li>an entry whose url {@link BackupTargets} refuses — off the wrapper's forge, out of its
+ *       organisation, or not a plain url — is <b>skipped</b>: nothing is matched by url, retargeted
+ *       or cloned on its strength (qits-3432);
+ *   <li>no row, but the entry's url resolves to a reachable backend — <b>cloned</b>, one level,
+ *       because the wrapper is the whole manifest and its children's own submodules are their own
+ *       business. A bare the git host happens to serve under the entry's name is <b>never
+ *       adopted</b> (qits-3432): a storage id is opaque, a name matching one is a coincidence, and
+ *       the row behind it may belong to another project. A repository the host already serves gets
+ *       its row through the adopt door, which is told both coordinates, and is then found by alias;
  *   <li>anything else is skipped with a warning that says what was missing.
  * </ol>
  *
@@ -85,7 +89,12 @@ public class WrapperReconcileService {
   public enum Outcome {
     /** No row and nothing served: the entry's backend was cloned in. */
     CREATED,
-    /** The git host already served it; the existing repository was registered as it stands. */
+    /**
+     * The git host already served it; the existing repository was registered as it stands.
+     *
+     * <p><b>No longer produced</b> (qits-3432): the reconcile never adopts a bare it finds under an
+     * entry's name. Kept because the published OpenAPI document names it.
+     */
     ADOPTED,
     /** A row already matched and already agreed. */
     KEPT,
@@ -164,7 +173,7 @@ public class WrapperReconcileService {
 
   @Inject GitMirrorRegistry gitMirrors;
 
-  @Inject GitSubmoduleParser submoduleParser;
+  @Inject BackupTargets backupTargets;
 
   @Inject ProjectConfigParser projectConfigParser;
 
@@ -495,58 +504,41 @@ public class WrapperReconcileService {
               + " component of the project; the wrapper does not declare it as one.");
     }
 
-    SyncTarget syncTarget = syncTargetFor(project, entry);
-    Repository existing = match(project, entry, name);
+    BackupTargets.Result rule = backupTargetFor(project, entry);
+    if (rule.isRefused()) {
+      // Nothing is read off a refused url: no row is matched by it, retargeted to it or cloned from
+      // it. A row the entry names by alias is still the entry's, so it is not reported undeclared.
+      Repository named =
+          repositoryNameRepository.findRepositoryByProjectAndName(project.id, name).orElse(null);
+      if (named != null) {
+        matchedRepoIds.add(named.id);
+      }
+      LOG.warnf(
+          "Reconcile: the backup url of wrapper entry '%s' was refused: %s", path, rule.refusal());
+      return new EntryOutcome(
+          path,
+          name,
+          named == null ? null : named.id,
+          named == null ? null : named.archetype,
+          component,
+          Outcome.SKIPPED,
+          "The entry's backup url was refused, so the entry was not read: " + rule.refusal());
+    }
+    SyncTarget syncTarget = new SyncTarget(rule.target(), rule.warning());
+    Repository existing = match(project, name, rule.target());
     if (existing != null) {
       matchedRepoIds.add(existing.id);
       return adjustExisting(project, existing, parsed, syncTarget);
     }
 
-    // The host already serves it under the entry name as its storage id — a host seeded before this
-    // service existed, where the two coordinates happen to coincide (a name is a valid opaque id).
-    // Adoption is what gives such a repository a row without disturbing the storage key its bare
-    // already lives under; it registers the entry name as the addressable alias in the same
-    // transaction. A host that stores UUIDs is reached the other way round: the bootstrap registers
-    // the rows itself, so the reconcile finds them by alias in match() and never gets here.
-    if (repositoryService.hasExistingOrigin(name)) {
-      Repository adopted =
-          QuarkusTransaction.requiringNew()
-              .call(
-                  () -> {
-                    // Adoption is idempotent on the storage id and answers a pre-existing row
-                    // untouched, so whether the row is this call's to write has to be asked first —
-                    // otherwise the minted row's kind would be written over a real one.
-                    boolean minted = repositoryRepository.findByIdOptional(name).isEmpty();
-                    // With the derived backup target, not null: an adopted row that never learns
-                    // where its forge twin is is a repository nothing backs up, and the derivation
-                    // is the same one every other row's target comes from.
-                    Repository repo =
-                        repositoryService.adoptExistingOrigin(
-                            project, name, name, syncTarget.url(), null);
-                    repositoryNameRepository.ensureAlias(project, name, repo);
-                    repo.component = component;
-                    if (minted) {
-                      // The repository's own committed statement of its kind, or null when none
-                      // can be read — an adopted row usually has no mirror yet, and the next
-                      // reconcile that can read one applies it (applyCommittedArchetype).
-                      repo.archetype = committedArchetype(repo.id, repo.mainBranch);
-                    }
-                    return repo;
-                  });
-      matchedRepoIds.add(adopted.id);
-      return new EntryOutcome(
-          path,
-          name,
-          adopted.id,
-          adopted.archetype,
-          component,
-          Outcome.ADOPTED,
-          syncTarget.warning());
-    }
+    // There is deliberately no adopt arm here (qits-3432). A bare the git host serves under the
+    // entry's name as its storage id is not this entry's on that strength: the id is opaque, and
+    // the row already carrying it may be another project's. A repository the host already serves is
+    // registered by the adopt door, which is told both coordinates, and found by alias above.
 
     // Nothing here yet: clone the backend the entry names. This is the restore path — a wrapper url
     // imported into an empty deployment brings the whole project back one entry at a time.
-    Optional<String> backend = resolveBackendUrl(project, entry);
+    Optional<String> backend = Optional.ofNullable(rule.target());
     if (backend.isEmpty()) {
       return new EntryOutcome(
           path,
@@ -555,12 +547,14 @@ public class WrapperReconcileService {
           null,
           component,
           Outcome.SKIPPED,
-          "Nothing is served as '"
-              + name
-              + "' and '"
-              + entry.url()
-              + "' does not resolve to a backend this service can clone from"
-              + " (a relative url needs the wrapper's own backup remote to fold against).");
+          join(
+              "Nothing is served as '"
+                  + name
+                  + "' and '"
+                  + entry.url()
+                  + "' does not resolve to a backend this service can clone from"
+                  + " (a relative url needs the wrapper's own backup remote to fold against).",
+              rule.warning()));
     }
     Repository created =
         QuarkusTransaction.requiringNew()
@@ -585,21 +579,22 @@ public class WrapperReconcileService {
   }
 
   /**
-   * The row this entry is about: by the name it is addressable under first, then by the url the
-   * entry resolves to.
+   * The row this entry is about: by the name it is addressable under first, then by the backup
+   * url the entry resolves to — when {@link BackupTargets} admitted one.
    *
    * <p>There is no third arm reading the name as a repository id. An id is an opaque storage key
    * now, so a name matching one would be a coincidence rather than a resolution — and the alias
    * table is written by every creation path, adoption included, so an entry with a row always has
    * an alias to be found by.
    */
-  private Repository match(Project project, WrapperGitmodules.Entry entry, String name) {
+  private Repository match(Project project, String name, String admittedUrl) {
     Repository byName =
         repositoryNameRepository.findRepositoryByProjectAndName(project.id, name).orElse(null);
     if (byName != null) {
       return byName;
     }
-    return resolveBackendUrl(project, entry)
+    // Only a url the backup-target rule admitted is matched on: a refused one reads nothing.
+    return Optional.ofNullable(admittedUrl)
         .flatMap(url -> repositoryRepository.findByUrlInProject(url, project.id))
         .orElse(null);
   }
@@ -716,9 +711,9 @@ public class WrapperReconcileService {
    * at {@code branch}, read from its mirror — or null when there is nothing to read.
    *
    * <p>Best effort and read-only: a mirror that is not there yet, a file or key that is absent, and
-   * a file that will not parse all answer null, and nothing here fetches. The mint arms ask it right
-   * after the row exists (a clone leaves a mirror behind; an adoption usually does not), {@link
-   * #applyCommittedArchetype} on every pass over an existing row.
+   * a file that will not parse all answer null, and nothing here fetches. The clone arm asks it right
+   * after the row exists (a clone leaves a mirror behind), {@link #applyCommittedArchetype} on every
+   * pass over an existing row.
    */
   RepositoryArchetype committedArchetype(String repoId, String branch) {
     try {
@@ -749,68 +744,22 @@ public class WrapperReconcileService {
    * {@code ../<name>.git} resolves to at the forge. The same fold every clone of the superproject
    * performs, so the answer cannot disagree with what a person sees.
    *
+   * <p>Since qits-3432 the target is whatever {@link BackupTargets} admits, and nothing else: an
+   * absolute entry only on the wrapper's own forge, a relative one only inside its organisation,
+   * either one a plain url. The same admitted url is the clone source of the restore path and the
+   * only url an entry is matched to a row by.
+   *
    * @param url the target, or null when the wrapper names no forge to fold against (a project whose
    *     wrapper is greenfield has no twin for anything, and that is a normal state)
    * @param warning why there is no target when the reason is worth saying out loud
    */
-  private record SyncTarget(String url, String warning) {
-    static final SyncTarget NONE = new SyncTarget(null, null);
+  private record SyncTarget(String url, String warning) {}
 
-    static SyncTarget of(String url) {
-      return new SyncTarget(url, null);
-    }
-
-    static SyncTarget refused(String url) {
-      return new SyncTarget(
-          null,
-          "The backup target this entry implies ("
-              + url
-              + ") is qits' own git host, so it was not applied — a repository cannot be its own"
-              + " backup. Commit the entry's url as a relative one and give the wrapper a forge"
-              + " remote.");
-    }
-  }
-
-  /** See {@link SyncTarget}. */
-  private SyncTarget syncTargetFor(Project project, WrapperGitmodules.Entry entry) {
-    String raw = entry.url() == null ? "" : entry.url().trim();
-    if (raw.isBlank()) {
-      return SyncTarget.NONE;
-    }
-    if (!raw.startsWith("./") && !raw.startsWith("../")) {
-      // An absolute entry names its backend outright; there is nothing to fold.
-      return submoduleParser.isQitsHostUrl(raw) ? SyncTarget.refused(raw) : SyncTarget.of(raw);
-    }
+  /** The backup-target rule applied to one entry under the project's wrapper. See {@link SyncTarget}. */
+  private BackupTargets.Result backupTargetFor(Project project, WrapperGitmodules.Entry entry) {
     String wrapperUrl =
         projectService.findWrapper(project.id).map(wrapper -> wrapper.url).orElse(null);
-    if (wrapperUrl == null || wrapperUrl.isBlank()) {
-      return SyncTarget.NONE;
-    }
-    String folded = submoduleParser.resolveSubmoduleUrl(wrapperUrl, raw);
-    return submoduleParser.isQitsHostUrl(folded) ? SyncTarget.refused(folded) : SyncTarget.of(folded);
-  }
-
-  /**
-   * The absolute backend url an entry names, folded against the wrapper's own backup remote for a
-   * relative one. Empty when there is nothing to fold against, or when the result would point back
-   * at qits' own git host (which would make the clone mirror this platform's cache instead of the
-   * real backend).
-   */
-  private Optional<String> resolveBackendUrl(Project project, WrapperGitmodules.Entry entry) {
-    String raw = entry.url();
-    if (raw == null || raw.isBlank()) {
-      return Optional.empty();
-    }
-    String trimmed = raw.trim();
-    if (!trimmed.startsWith("./") && !trimmed.startsWith("../")) {
-      return Optional.of(trimmed).filter(url -> !submoduleParser.isQitsHostUrl(url));
-    }
-    return projectService
-        .findWrapper(project.id)
-        .map(wrapper -> wrapper.url)
-        .filter(url -> url != null && !url.isBlank())
-        .map(url -> submoduleParser.resolveSubmoduleUrl(url, trimmed))
-        .filter(url -> !submoduleParser.isQitsHostUrl(url));
+    return backupTargets.of(wrapperUrl, entry.url());
   }
 
   // -------------------------------------------------------------------------------------------

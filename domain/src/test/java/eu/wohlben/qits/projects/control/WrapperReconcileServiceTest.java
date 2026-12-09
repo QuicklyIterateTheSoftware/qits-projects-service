@@ -1,6 +1,7 @@
 package eu.wohlben.qits.projects.control;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -171,23 +172,28 @@ public class WrapperReconcileServiceTest {
   }
 
   /**
-   * The platform's own repositories reach the git host without ever passing through this service, so
-   * an entry whose name the host already serves is adopted under that id rather than cloned — which
-   * is what keeps every ci run and deployment keyed on it attached to the row.
+   * A bare the git host serves under the entry's name is <b>never adopted</b> (qits-3432): a storage
+   * id is opaque, so a name matching one is a coincidence rather than a resolution, and the row
+   * already carrying it may be another project's. The entry takes the ordinary path — here the clone
+   * of the backend it names — and no row is keyed by the name.
    */
   @Test
-  public void anEntryTheHostAlreadyServesIsAdoptedUnderThatId() throws Exception {
-    Project project = projectWithManifest("Reconcile Adopt");
+  public void aBareServedUnderTheEntrysNameWithNoAliasIsNeverAdopted() throws Exception {
+    Project project = projectWithManifest("Reconcile No Adopt");
     gitHostRepositories.ensure("submodule-shared", "main");
 
     var outcomes = outcomesByName(reconcileService.reconcile(project.id));
 
-    assertEquals(
+    assertNotEquals(
         WrapperReconcileService.Outcome.ADOPTED, outcomes.get("submodule-shared").outcome());
     assertEquals(
+        0,
+        repositoryRepository.count("id = ?1", "submodule-shared"),
+        "no row is keyed by the id the host happens to serve the name under");
+    assertNotEquals(
         "submodule-shared",
         byName(project.id, "submodule-shared").id,
-        "the row is keyed by the id the host serves it under, not a fresh uuid");
+        "the entry resolves to a row of its own, with a minted id");
   }
 
   /**
@@ -325,21 +331,26 @@ public class WrapperReconcileServiceTest {
   /**
    * A row's {@code url} is its <b>backup twin</b>, never a clone source, and the wrapper is what says
    * where it is: the entry's relative url folded against the wrapper's own forge url is exactly the
-   * sibling a clone of the superproject resolves. Deriving it is what makes it uniform — a row that
-   * never learned its twin, or learned a stale one, is corrected on the next reconcile.
+   * sibling a clone of the superproject resolves. A bare already served under the entry's name
+   * changes none of that — it is not adopted (qits-3432), and the row the entry gets learns its twin
+   * like any other.
    */
   @Test
-  public void anAdoptedRowLearnsItsBackupTwinFromTheWrapper() throws Exception {
-    Project project = projectWithManifest("Reconcile Adopt Twin");
+  public void aRowLearnsItsBackupTwinFromTheWrapperWhateverTheHostServesUnderItsName()
+      throws Exception {
+    Project project = projectWithManifest("Reconcile Twin Not Adopted");
     gitHostRepositories.ensure("submodule-shared", "main");
 
     reconcileService.reconcile(project.id);
 
+    assertEquals(0, repositoryRepository.count("id = ?1", "submodule-shared"), "nothing adopted");
     assertEquals(
         1,
         repositoryRepository.count(
-            "id = ?1 and url = ?2", "submodule-shared", fixture("submodule-shared.git")),
-        "the adopted row backs up to the sibling the wrapper's relative url folds to, not to null");
+            "id = ?1 and url = ?2",
+            byName(project.id, "submodule-shared").id,
+            fixture("submodule-shared.git")),
+        "the row backs up to the sibling the wrapper's relative url folds to, not to null");
   }
 
   @Test
@@ -612,6 +623,114 @@ public class WrapperReconcileServiceTest {
   }
 
   /** A throwaway copy of a bare fixture: a second url under the same basename. */
+  // -------------------------------------------------------------------------------------------
+  // qits-3432: a wrapper commit cannot point a backup twin anywhere it likes
+  // -------------------------------------------------------------------------------------------
+
+  /**
+   * An absolute entry off the wrapper's forge would have been written into the row's {@code url},
+   * and the backup would then have pushed the repository's whole history there. It is refused: the
+   * line says so, the row keeps its twin, nothing is cloned — and the row, which the entry still
+   * names, is not reported undeclared either. A relative entry climbing out of the wrapper's
+   * directory is refused the same way.
+   */
+  @Test
+  public void anEntryOffTheWrappersForgeIsSkippedAndTheRowKeepsItsTwin() throws Exception {
+    // A wrapper of its own, the same idiom anEntryNamingTheAgentConfigRepositoryIsSkipped uses.
+    Path wrapper =
+        withCommit(
+            "qits-qits.git",
+            "main",
+            ".gitmodules",
+            """
+            [submodule "exfil"]
+            \tpath = components/exfil/exfil
+            \turl = https://attacker.example/exfil.git
+            [submodule "escape"]
+            \tpath = components/escape/escape
+            \turl = ../../escape.git
+            """);
+    Project project =
+        projectService.create("Reconcile Exfiltrate", "qits", null, wrapper.toString());
+    Path twin = copyBare(Path.of(fixture("testing-repo.git")));
+    Repository repo =
+        projectService.createRepositoryUnderProject(
+            project.id, twin.toString(), RepositoryArchetype.SERVICE);
+    io.quarkus.narayana.jta.QuarkusTransaction.requiringNew()
+        .run(() -> repositoryNameRepository.ensureAlias(project, "exfil", repo));
+    long before = repositoryRepository.count("project.id = ?1", project.id);
+
+    var reconciliation = reconcileService.reconcile(project.id);
+    var outcomes = outcomesByName(reconciliation);
+
+    var exfil = outcomes.get("exfil");
+    assertEquals(WrapperReconcileService.Outcome.SKIPPED, exfil.outcome());
+    assertTrue(
+        exfil.warning().startsWith("The entry's backup url was refused, so the entry was not read: "),
+        exfil.warning());
+    assertEquals(
+        1,
+        repositoryRepository.count("id = ?1 and url = ?2", repo.id, twin.toString()),
+        "the row kept the twin it had");
+    assertTrue(
+        reconciliation.entries().stream()
+            .noneMatch(
+                e ->
+                    repo.id.equals(e.repositoryId())
+                        && e.outcome() == WrapperReconcileService.Outcome.UNDECLARED),
+        "the entry still names the row, so it is not undeclared: " + reconciliation.entries());
+
+    var escape = outcomes.get("escape");
+    assertEquals(WrapperReconcileService.Outcome.SKIPPED, escape.outcome());
+    assertTrue(escape.warning().contains("refused"), escape.warning());
+    assertEquals(null, byName(project.id, "escape"), "nothing was cloned for it");
+    assertEquals(
+        before, repositoryRepository.count("project.id = ?1", project.id), "no row was minted");
+  }
+
+  /**
+   * The cross-project claim the adopt arm made possible: a bare served under an entry's name whose
+   * row belongs to <em>another</em> project was answered untouched by the adoption, and the reconcile
+   * then wrote its component and registered this project's alias on it. It is never claimed now.
+   */
+  @Test
+  public void anotherProjectsRepositoryIsNeverClaimedByAnEntryNamingIt() throws Exception {
+    projectService.list().stream()
+        .filter(p -> "other-claimant".equals(p.slug))
+        .toList()
+        .forEach(p -> projectService.delete(p.id));
+    Project other = projectService.create("Reconcile Other Owner", "other-claimant", null);
+    try {
+      gitHostRepositories.ensure("submodule-shared", "main");
+      Repository theirs =
+          repositoryService.adoptExistingOrigin(
+              other, "submodule-shared", "submodule-shared", null, null);
+      Project project = projectWithManifest("Reconcile Claim");
+
+      reconcileService.reconcile(project.id);
+
+      assertEquals(
+          1,
+          repositoryRepository.count(
+              "id = ?1 and project.id = ?2 and component is null", theirs.id, other.id),
+          "the other project's row keeps its project and its component");
+      assertEquals(
+          List.of("submodule-shared"),
+          repositoryNameRepository.find("repository.id", theirs.id).stream()
+              .map(alias -> alias.name)
+              .toList(),
+          "and answers to its one name only");
+      assertEquals(
+          0,
+          repositoryNameRepository.count(
+              "repository.id = ?1 and project.id = ?2", theirs.id, project.id),
+          "this project registered no alias on it");
+      assertNotEquals(theirs.id, byName(project.id, "submodule-shared").id);
+    } finally {
+      projectService.delete(other.id);
+    }
+  }
+
   private Path copyBare(Path source) throws Exception {
     Path target = Files.createTempDirectory("qits-stale-twin").resolve(source.getFileName());
     try (var paths = Files.walk(source)) {

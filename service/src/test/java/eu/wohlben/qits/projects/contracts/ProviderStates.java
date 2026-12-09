@@ -729,6 +729,9 @@ public class ProviderStates {
   /** The fake git host's lifecycle port: a bare the bootstrap made, waiting to be adopted. */
   @Inject eu.wohlben.qits.projects.control.GitHostRepositories gitHostRepositories;
 
+  /** Gives a state's wrapper the forge backup url an adopted repository's url is judged against. */
+  @Inject eu.wohlben.qits.projects.control.RepositoryService repositoryService;
+
   /** What a launch would pull: the pins route reads these two and nothing else. */
   @Inject eu.wohlben.qits.projects.deskhost.FrontDeskSpecs agentContainers;
 
@@ -4412,6 +4415,11 @@ public class ProviderStates {
   private Setup aProjectAndAnUnadoptedRepositoryOnTheGitHost() {
     String token = token();
     Project project = project(token, A_PROJECT_AND_AN_UNADOPTED_REPOSITORY_ON_THE_GIT_HOST);
+    // The estate's wrapper is backed up to a forge, and the url the bootstrap hands over is judged
+    // against it (qits-3432): a twin on that forge, in the wrapper's organisation.
+    repositoryService.attachBackupRemote(
+        projectService.findWrapper(project.id).orElseThrow().id,
+        "https://forge.example.test/contract/" + project.slug + "-" + project.slug + ".git");
     String storageId = "contract-" + token + "-events-service";
     gitHostRepositories.ensure(storageId, "main");
     return new Setup(
