@@ -163,7 +163,10 @@ public class HttpSystemLeases implements SystemLeases {
                 t.path("maximums").path("workspace").isIntegralNumber()
                     ? t.path("maximums").path("workspace").asInt()
                     : null,
-                t.path("slotsTotal").asInt(0)));
+                t.path("slotsTotal").asInt(0),
+                blankless(text(t, "connectionState")),
+                blankless(text(t, "upgradingFrom")),
+                blankless(text(t, "upgradingTo"))));
       }
     }
     return List.copyOf(targets);
