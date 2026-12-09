@@ -93,7 +93,14 @@ class ConsumerCallCoverageTest {
           "eu.wohlben.qits.projects.releasehost.HttpReleaseGitHost#tip",
           "qits-githost names no operation for GET …/branches/{name}, so it records no golden"
               + " master a row could stand on; the read only runs when a release retries over its"
-              + " own earlier bump commit (qits-1647)");
+              + " own earlier bump commit (qits-1647)",
+          "eu.wohlben.qits.projects.releasehost.HttpPipelinePhaseReruns#askMissingPublish",
+          "the finalization sweep's onlyIfMissing ask (qits-3655): the pinned qits-ci golden masters"
+              + " record rerunReleaseRequestPhase only in 'a release request whose QA run failed'"
+              + " (RELEASE_REQUEST, 202), and in that state the onlyIfMissing body answers 409,"
+              + " so a row would be invented data (qits-3241). Its row waits on qits-ci recording '"
+              + CiContract.MISSING_PUBLISH_RUN
+              + "' and goes in with the golden-masters bump that brings it");
 
   /**
    * Rows whose call stands in for a client the test cannot run itself: row description to the

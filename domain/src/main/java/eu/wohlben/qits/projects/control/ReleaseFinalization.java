@@ -1,8 +1,10 @@
 package eu.wohlben.qits.projects.control;
 
+import eu.wohlben.qits.projects.entity.ReleasePipelineRun;
 import eu.wohlben.qits.projects.entity.ReleaseRequest;
 import eu.wohlben.qits.projects.entity.ReleasedTagPendingMerge;
 import eu.wohlben.qits.projects.entity.Repository;
+import eu.wohlben.qits.projects.error.DomainException;
 import eu.wohlben.qits.projects.persistence.ReleaseRequestRepository;
 import eu.wohlben.qits.projects.persistence.ReleasedTagPendingMergeRepository;
 import eu.wohlben.qits.projects.persistence.RepositoryNameRepository;
@@ -15,7 +17,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
@@ -40,7 +45,8 @@ import org.jboss.logging.Logger;
  *       {@code qits ci retry}; it never moves the request out of RELEASED, because the tag is cut
  *       and cannot be taken back. One that never reports at all holds {@code main} for as long as it
  *       takes — there is deliberately no timeout that passes a gate — and is said out loud once a
- *       window instead ({@link PublishGatePatience}).
+ *       window instead ({@link PublishGatePatience}). One that was never even <em>started</em> is
+ *       asked for, once per grace window, by the sweep ({@link MissingPublishRun}, qits-3655).
  *   <li><b>The deployment gate</b>, where the tree declares {@code .config/qits/deployments.yml}.
  *       qits-deployments announces {@code DeploymentActive} for an application and a version, and
  *       that version is a released tag of some repository — see {@link #onDeploymentActive}. The
@@ -182,6 +188,36 @@ public class ReleaseFinalization {
       name = "qits.projects.release-requests.publish-gate-patience",
       defaultValue = "PT1H")
   Duration publishGatePatience;
+
+  /**
+   * How long a publish-gated release may go without any publish run in the mirror before the sweep
+   * asks qits-ci for the missing one (qits-3655) — see {@link MissingPublishRun}. A non-positive
+   * value turns asking off. It changes nothing about any gate.
+   */
+  @ConfigProperty(
+      name = "qits.projects.release-requests.publish-run-grace",
+      defaultValue = "PT5M")
+  Duration publishRunGrace;
+
+  /**
+   * The rerun door, for the sweep's missing-publish ask only (qits-3655): asked with {@code
+   * onlyIfMissing}, so it can start a run the release never got and can never retry one. Absent is
+   * supported and asks nothing.
+   */
+  @Inject Instance<PipelinePhaseReruns> phaseReruns;
+
+  /**
+   * The grace window each pending row (by row id) was last asked about in (qits-3655). In memory on
+   * purpose: a restart may ask once more, which qits-ci's idempotent replay makes harmless. Pruned
+   * by {@link #sweep()} to the rows still ungated.
+   */
+  private final Map<String, Long> publishRunAskedWindow = new ConcurrentHashMap<>();
+
+  /** The last missing-publish ask per row and what qits-ci answered, for the overdue line to quote. */
+  private final Map<String, PublishRunAsk> lastPublishRunAsk = new ConcurrentHashMap<>();
+
+  /** One missing-publish ask: when it was made and qits-ci's answer (the run id or the refusal). */
+  record PublishRunAsk(Instant at, String answer) {}
 
   /**
    * The platform's declaration that a repository is deployed, at the path every service and every
@@ -1037,6 +1073,15 @@ public class ReleaseFinalization {
    * with the answer is what would have named the cause.
    */
   private void advance(Owed owed) {
+    advance(owed, false);
+  }
+
+  /**
+   * {@link #advance(Owed)}, and from the sweep ({@code fromSweep}) also allowed to ask qits-ci for a
+   * publish run the release never got (qits-3655). Only the sweep asks: every other arrival may run
+   * under a bus listener's claim transaction, and the ask is an HTTP call that must not.
+   */
+  private void advance(Owed owed, boolean fromSweep) {
     ReleasedTree declared = releasedTree(owed.repoId(), owed.tagName());
     if (declared.read()) {
       unreadWarned.remove(owed.id());
@@ -1069,9 +1114,11 @@ public class ReleaseFinalization {
           "%s of %s declares a release pipeline whose run is %s; main waits for it",
           owed.tagName(), owed.repoId(), owing.publishState());
       if (owing.publishState() == ReleasedTagPendingMerge.PublishState.PENDING) {
-        // A verdict that never comes is a stall nothing else would ever mention — and a red one is
-        // already loud, so only the waiting state is worth a window.
-        sayIfOverdue(owed);
+        // A run that was never started is asked for (qits-3655), outside any transaction; a verdict
+        // that never comes is a stall nothing else would ever mention — and a red one is already
+        // loud, so only the waiting state is worth a window.
+        String asked = askForMissingPublishRun(owed, declared.publishes(), fromSweep);
+        sayIfOverdue(owed, asked);
       }
       return;
     }
@@ -1223,10 +1270,18 @@ public class ReleaseFinalization {
    * there also puts it on {@code GET …/release-requests}, where the person who can act on it is
    * already looking.
    *
+   * <p><b>It is an ERROR</b> (qits-3655), so qits-observability opens an issue for it: the hourly
+   * WARN it used to be was the only signal of qits-deployments-service-rr-311's missing publish run
+   * for ninety minutes, and nobody saw it. The line names the release request's qualified id and
+   * what the sweep did about a missing run ({@code askNote}); the row's {@code publish_detail}
+   * keeps the bare sentence, which is what the once-per-window comparison reads.
+   *
    * <p><b>It passes nothing.</b> A slow publish keeps {@code main} waiting for as long as it takes;
    * this only changes who knows.
    */
-  private void sayIfOverdue(Owed owed) {
+  private void sayIfOverdue(Owed owed, String askNote) {
+    java.util.concurrent.atomic.AtomicReference<String> requestName =
+        new java.util.concurrent.atomic.AtomicReference<>();
     String said =
         QuarkusTransaction.requiringNew()
             .call(
@@ -1251,11 +1306,170 @@ public class ReleaseFinalization {
                                     .map(
                                         sentence -> {
                                           row.publishDetail = sentence;
+                                          requestName.set(requestNameOf(row.releaseRequestId));
                                           return sentence;
                                         }))
                         .orElse(null));
     if (said != null) {
-      LOG.warn(said);
+      LOG.errorf(
+          "%s (release request %s); %s",
+          said,
+          requestName.get(),
+          askNote == null ? "no publish run was asked for" : askNote);
+    }
+  }
+
+  /** A request's qualified id, its bare id where it has none, or a phrase where the row names none. */
+  private String requestNameOf(String releaseRequestId) {
+    if (releaseRequestId == null) {
+      return "unknown: the row names none";
+    }
+    return requests
+        .findByIdOptional(releaseRequestId)
+        .map(request -> request.qualifiedId)
+        .filter(name -> !name.isBlank())
+        .orElse(releaseRequestId);
+  }
+
+  /**
+   * <b>Ask qits-ci for the publish run a release never got</b> (qits-3655), and answer a clause
+   * saying what was done about it for {@link #sayIfOverdue}'s line.
+   *
+   * <p>{@link MissingPublishRun} decides from the row (PENDING, still owed), {@code publishGated}
+   * (qits-ci's {@code PublishRuns} answer that stamped the gate) and the run mirror holding no
+   * publish-phase run of the request in any status; this method adds the memory — the grace window
+   * last asked in, claimed atomically so two arrivals never both ask — and the call. The call is
+   * {@link PipelinePhaseReruns#askMissingPublish}, i.e. {@code onlyIfMissing}: qits-ci replays the
+   * recorded release where there is no publish run and refuses where there is one, so it can never
+   * retry a red run.
+   *
+   * <p><b>Outside every transaction, never throwing, changing no row.</b> The facts are read in a
+   * short transaction of their own and the HTTP call is made after it has closed; any failure — a
+   * 409, a 5xx, an unreachable qits-ci, a port bug — is logged and kept as the ask's answer. The gate
+   * stays PENDING whatever qits-ci says: a run it starts reports on the bus like any other.
+   *
+   * @param mayAsk whether this arrival may make the call (the sweep); otherwise only the clause is
+   *     composed
+   */
+  private String askForMissingPublishRun(Owed owed, boolean publishGated, boolean mayAsk) {
+    try {
+      AskFacts facts =
+          QuarkusTransaction.requiringNew()
+              .call(
+                  () ->
+                      pendingTags
+                          .findByIdOptional(owed.id())
+                          .map(
+                              row -> {
+                                boolean pending =
+                                    row.mergedAt == null
+                                        && row.abandonedAt == null
+                                        && row.declinedAt == null
+                                        && row.publishState
+                                            == ReleasedTagPendingMerge.PublishState.PENDING;
+                                String mirrored =
+                                    row.releaseRequestId == null
+                                        ? null
+                                        : pipelineRuns.runsOf(row.releaseRequestId).stream()
+                                            .filter(
+                                                run ->
+                                                    ReleasePipelineRuns.PHASE_RELEASE.equals(
+                                                        run.phase))
+                                            .findFirst()
+                                            .map(ReleaseFinalization::describe)
+                                            .orElse(null);
+                                return new AskFacts(
+                                    pending,
+                                    row.releaseRequestId,
+                                    mirrored,
+                                    row.releasedAt,
+                                    pending ? requestNameOf(row.releaseRequestId) : null);
+                              })
+                          .orElse(null));
+      if (facts == null) {
+        return null;
+      }
+      Instant now = Instant.now();
+      MissingPublishRun.Decision decision =
+          MissingPublishRun.decide(
+              facts.pending(),
+              publishGated,
+              facts.releaseRequestId(),
+              facts.mirroredPublishRun(),
+              facts.releasedAt(),
+              now,
+              publishRunGrace,
+              publishRunAskedWindow.get(owed.id()));
+      if (decision.asks() && mayAsk && claim(owed.id(), decision.window())) {
+        String answer = ask(owed, facts.releaseRequestId());
+        lastPublishRunAsk.put(owed.id(), new PublishRunAsk(now, answer));
+        LOG.infof(
+            "Release request %s: %s of %s is publish-gated and no publish run is mirrored %s after"
+                + " its release; asked qits-ci for the missing publish run (onlyIfMissing): %s",
+            facts.requestName(),
+            owed.tagName(),
+            owed.repoId(),
+            PublishGatePatience.humanize(Duration.between(facts.releasedAt(), now)),
+            answer);
+      }
+      PublishRunAsk last = lastPublishRunAsk.get(owed.id());
+      if (last != null) {
+        return "asked qits-ci for the missing publish run at " + last.at() + ": " + last.answer();
+      }
+      if (decision.asks()) {
+        return "no publish run was asked for: no publish run is mirrored, and only the sweep asks";
+      }
+      return "no publish run was asked for: " + decision.whyNot();
+    } catch (RuntimeException e) {
+      // The ask is a convenience on top of a gate that stays exactly where it is; it must never
+      // stop the sweep or the arrival that reached it.
+      LOG.warnf(
+          e, "Could not decide whether to ask for the missing publish run of %s of %s",
+          owed.tagName(), owed.repoId());
+      return "no publish run was asked for: deciding failed (" + e + ")";
+    }
+  }
+
+  /** The facts the missing-publish ask is decided on, carried out of their transaction. */
+  private record AskFacts(
+      boolean pending,
+      String releaseRequestId,
+      String mirroredPublishRun,
+      Instant releasedAt,
+      String requestName) {}
+
+  /** A mirrored run as the decision's reason names it. */
+  private static String describe(ReleasePipelineRun run) {
+    return run.runId + " (" + run.status + ")";
+  }
+
+  /** Claim {@code window} for the row: true for exactly one caller per window. */
+  private boolean claim(String rowId, long window) {
+    boolean[] won = {false};
+    publishRunAskedWindow.compute(
+        rowId,
+        (id, previous) -> {
+          if (previous == null || previous < window) {
+            won[0] = true;
+            return window;
+          }
+          return previous;
+        });
+    return won[0];
+  }
+
+  /** The call itself: qits-ci's run id, or its refusal or the failure, as one clause. Never throws. */
+  private String ask(Owed owed, String releaseRequestId) {
+    if (!phaseReruns.isResolvable()) {
+      return "not sent, no qits-ci rerun port is configured";
+    }
+    try {
+      return "qits-ci started publish run "
+          + phaseReruns.get().askMissingPublish(owed.repoId(), releaseRequestId);
+    } catch (DomainException e) {
+      return "qits-ci answered " + e.statusCode() + ": " + e.getMessage();
+    } catch (RuntimeException e) {
+      return "the ask failed: " + e;
     }
   }
 
@@ -1285,7 +1499,12 @@ public class ReleaseFinalization {
     List<Owed> ungated =
         QuarkusTransaction.requiringNew()
             .call(() -> pendingTags.listUngated().stream().map(ReleaseFinalization::owedOf).toList());
-    ungated.forEach(this::advance);
+    // The missing-publish memory (qits-3655) is about rows still waiting; a row that is gated, merged
+    // or gone has nothing more to ask.
+    Set<String> waiting = ungated.stream().map(Owed::id).collect(Collectors.toSet());
+    publishRunAskedWindow.keySet().retainAll(waiting);
+    lastPublishRunAsk.keySet().retainAll(waiting);
+    ungated.forEach(row -> advance(row, true));
   }
 
   // -----------------------------------------------------------------------------------------------

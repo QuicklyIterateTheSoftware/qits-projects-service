@@ -18,8 +18,10 @@ import java.util.Optional;
  * <p><b>It says it once per window, never once per sweep.</b> The waiting time is <b>quantized down
  * to a multiple of the patience</b>, and the caller only speaks when the sentence it produces
  * differs from the one already on the row — the idiom {@code ReleaseFinalization.failed} uses for a
- * merge that will not apply. With the shipped hour that is one WARN per hour per stuck release: loud
- * enough to be found, quiet enough to stay readable.
+ * merge that will not apply. With the shipped hour that is one ERROR per hour per stuck release
+ * (a WARN until qits-3655, which nobody saw: an ERROR is what makes qits-observability open an
+ * issue): loud enough to be found, quiet enough to stay readable. The logged line also names the
+ * release request and what the sweep did about a missing publish run ({@link MissingPublishRun}).
  *
  * <p><b>It is a signal and never a verdict.</b> Nothing here passes a gate, and nothing anywhere
  * else may grow a timeout that does: a publish that is merely slow must keep {@code main} waiting,
