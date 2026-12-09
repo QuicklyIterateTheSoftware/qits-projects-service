@@ -131,7 +131,10 @@ final class UpgradePipe {
      * WebSocket client that would re-frame everything it forwarded.
      *
      * <p>The backpressure is the point. A write into a full queue is buffered on the heap without
-     * complaint, so the reader on the other side has to be paused until it drains. Every close, end
+     * complaint, so the reader on the other side has to be paused until it drains. And the two
+     * sockets sit on different loops, so {@code writeQueueFull()} alone does not see the writes
+     * still waiting as tasks on the other loop (qits-3605): {@link BoundedPump} holds each
+     * direction to {@link BoundedPump#IN_FLIGHT} written and not yet sent. Every close, end
      * and exception path closes the other side, so neither socket outlives its peer — the
      * browser's here, the daemon's in {@link UpgradePipe#marry}, registered at {@code netSocket()} time
      * because a close is not queued by {@code pause()}. A daemon that went before this ran gets
@@ -139,22 +142,8 @@ final class UpgradePipe {
      * frame reaches the browser ahead of the TCP close.
      */
     void pipe(NetSocket browser) {
-      browser.handler(
-          buffer -> {
-            daemon.write(buffer);
-            if (daemon.writeQueueFull()) {
-              browser.pause();
-              daemon.drainHandler(drained -> browser.resume());
-            }
-          });
-      daemon.handler(
-          buffer -> {
-            browser.write(buffer);
-            if (browser.writeQueueFull()) {
-              daemon.pause();
-              browser.drainHandler(drained -> daemon.resume());
-            }
-          });
+      BoundedPump.start(browser, daemon, daemon::write);
+      BoundedPump.start(daemon, browser, browser::write);
       browser.endHandler(end -> daemon.close());
       browser.closeHandler(closed -> daemon.close());
       browser.exceptionHandler(failure -> daemon.close());
