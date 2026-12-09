@@ -145,6 +145,11 @@ public interface SystemLeases {
    * @param workspaceUsed {@code used.workspace}: its GRANTED, RUNNING and ENDING WORKSPACE leases
    * @param workspaceMaximum {@code maximums.workspace}; null when the type has no ceiling
    * @param slotsTotal the effective slots total placement grants against
+   * @param connectionState {@code CONNECTED}, {@code UPGRADING} or {@code DISCONNECTED}
+   *     (qits-3630); null from a qits-system that does not report it. {@code connected} stays
+   *     "takes new leases", so it is false while the runner upgrades.
+   * @param upgradingFrom the draining runner's version; null unless {@code UPGRADING}
+   * @param upgradingTo the pinned version its successor starts at; null unless {@code UPGRADING}
    */
   record Target(
       UUID id,
@@ -158,11 +163,57 @@ public interface SystemLeases {
       String claudeLogin,
       int workspaceUsed,
       Integer workspaceMaximum,
-      int slotsTotal) {
+      int slotsTotal,
+      String connectionState,
+      String upgradingFrom,
+      String upgradingTo) {
+
+    public static final String CONNECTED = "CONNECTED";
+
+    public static final String UPGRADING = "UPGRADING";
+
+    public static final String DISCONNECTED = "DISCONNECTED";
+
+    /** A target from a qits-system that does not report the connection state. */
+    public Target(
+        UUID id,
+        String name,
+        String engineId,
+        String hostname,
+        int deskReservation,
+        boolean connected,
+        Instant connectedSince,
+        Instant lastSeenAt,
+        String claudeLogin,
+        int workspaceUsed,
+        Integer workspaceMaximum,
+        int slotsTotal) {
+      this(
+          id, name, engineId, hostname, deskReservation, connected, connectedSince, lastSeenAt,
+          claudeLogin, workspaceUsed, workspaceMaximum, slotsTotal, null, null, null);
+    }
 
     /** A target as a reader that needs only the desk pin's fields sees it. */
     public Target(UUID id, String name, String engineId, String hostname, int deskReservation) {
       this(id, name, engineId, hostname, deskReservation, false, null, null, null, 0, null, 0);
+    }
+
+    /**
+     * {@code connectionState}, or, when qits-system does not report it (or reports a word not
+     * known here), {@code CONNECTED} or {@code DISCONNECTED} read off {@code connected}.
+     */
+    public String state() {
+      if (CONNECTED.equals(connectionState)
+          || UPGRADING.equals(connectionState)
+          || DISCONNECTED.equals(connectionState)) {
+        return connectionState;
+      }
+      return connected ? CONNECTED : DISCONNECTED;
+    }
+
+    /** Whether a runner is there: connected, or upgrading (draining toward its successor). */
+    public boolean reachable() {
+      return !DISCONNECTED.equals(state());
     }
   }
 
