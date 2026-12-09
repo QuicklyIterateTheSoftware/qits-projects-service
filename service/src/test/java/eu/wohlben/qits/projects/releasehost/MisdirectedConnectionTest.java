@@ -53,6 +53,9 @@ class MisdirectedConnectionTest {
 
   private final List<Runnable> closers = new CopyOnWriteArrayList<>();
 
+  /** Where main stands when the finalizing merge reads it. */
+  private static final String MAIN_HEAD = "1111111111111111111111111111111111111111";
+
   @AfterEach
   void tearDown() {
     closers.forEach(Runnable::run);
@@ -105,6 +108,16 @@ class MisdirectedConnectionTest {
         new HttpBackingBranchMerger(QitsHttpClients.of(OpenTelemetry.noop(), null));
     merger.githostUrl = Optional.of(base);
     merger.bearer = () -> Optional.of("machine-token");
+    // The head read before the merge (qits-3587) is HttpReleaseGitHost's, whose own 421 handling
+    // the tree reads above cover; stubbed here so that the merge is the first request the edge
+    // sees, and so the one its misdirected connection answers.
+    merger.gitHost =
+        new RecordingReleaseGitHost() {
+          @Override
+          public Answer<String> head(String repoId, String branch) {
+            return Answer.of(MAIN_HEAD);
+          }
+        };
     closers.add(merger::close);
     return merger;
   }
