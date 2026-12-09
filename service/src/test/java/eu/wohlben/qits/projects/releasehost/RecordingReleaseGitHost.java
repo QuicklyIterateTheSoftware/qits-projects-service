@@ -175,6 +175,22 @@ public class RecordingReleaseGitHost implements ReleaseGitHost {
    */
   private final Map<String, String> pushed = Collections.synchronizedMap(new LinkedHashMap<>());
 
+  /** Every {@link #containment} read, in order (qits-3606): {@code repoId|commit|in}. */
+  private final List<String> containmentAsks = Collections.synchronizedList(new ArrayList<>());
+
+  /** The containment reads made so far, as {@code repoId|commit|in}. */
+  public List<String> containmentAsks() {
+    return List.copyOf(containmentAsks);
+  }
+
+  /**
+   * {@code branch} was pushed to {@code sha} (qits-3606): a containment read of its ref resolves to
+   * {@code sha}, which no fold contains unless a test or a later fold says so.
+   */
+  public void pushed(String repoId, String branch, String sha) {
+    pushed.put(repoId + "@" + refOf(branch), sha);
+  }
+
   /** A push that lands just before the next delete of that branch (qits-1647). */
   private final Map<String, String> pushBeforeDelete =
       Collections.synchronizedMap(new LinkedHashMap<>());
@@ -499,6 +515,7 @@ public class RecordingReleaseGitHost implements ReleaseGitHost {
     branchTips.clear();
     pushed.clear();
     pushBeforeDelete.clear();
+    containmentAsks.clear();
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -740,6 +757,7 @@ public class RecordingReleaseGitHost implements ReleaseGitHost {
 
   @Override
   public Answer<Containment> containment(String repoId, String commit, String in) {
+    containmentAsks.add(repoId + "|" + commit + "|" + in);
     String resolved = pushed.getOrDefault(repoId + "@" + commit, commit);
     Answer<Boolean> contained = contains(repoId, resolved, in);
     return contained.ok()

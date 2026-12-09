@@ -121,13 +121,19 @@ import org.jboss.logging.Logger;
  * <p>{@link #remerge} folds them into {@code refs/heads/release/<id>} through {@link
  * BackingBranchMerger} and stores the tip as {@code mergedSha}. <b>That fold is the re-arm</b>:
  * a new tip invalidates the gates and puts the request back to PENDING, exactly as a new branch head
- * used to. Four things trigger it, and each is per-request — a shared trigger is never a shared
+ * used to. Five things trigger it, and each is per-request — a shared trigger is never a shared
  * merge, and one request's fold never touches a sibling's backing branch:
  *
  * <ol>
  *   <li>the request being created, and a source being added to it;
  *   <li>a push touching any of its named branches ({@link #onBranchMoved}, off {@code
  *       SCMPublishCommit});
+ *   <li><b>an automation branch found ahead of the fold</b> (qits-3606): the sweep, for a fold
+ *       holding on its automations, and a join naming the branch again ask the git host whether the
+ *       fold contains the branch's head, and re-fold when it does not ({@link
+ *       #refoldUnfoldedAutomationHeads}). The backstop under a lost {@code SCMPublishCommit}, which
+ *       left qits-deployments-service-rr-308 three hours on a fold its dependency bump had moved
+ *       past (2026-12-09);
  *   <li>a sibling release JOINING the implicit set — every open request of that repository re-folds,
  *       and it is a real change;
  *   <li>pending tags LEAVING the set once {@code main} is found to contain them ({@link
@@ -644,6 +650,34 @@ public class ReleaseRequests {
       name = "qits.projects.release-requests.qa-reannounce-after",
       defaultValue = "PT10M")
   java.time.Duration qaReannounceAfter;
+
+  /**
+   * <b>How old a fold holding on its automations must be before the sweep asks whether its
+   * automation branches moved past it, and how often it asks again</b> (qits-3606). A push onto a
+   * request's {@code maintenance/automations/<kind>/<request>} branch re-folds the request only
+   * through {@link #onBranchMoved}, fed by {@code SCMPublishCommit}; on 2026-12-09 that event was
+   * lost and qits-deployments-service-rr-308 stood three hours on fold 4b75ec2a while its
+   * dependency-bump branch was at 509a4b1e — this service waiting for the automations, and
+   * qits-maintenance waiting for the re-fold. The sweep's head check ({@link
+   * #refoldUnfoldedAutomationHeads}) is the backstop: a fold at least this old ({@code armedAt}) and
+   * not head-checked within this interval asks the git host once per automation branch. The
+   * interval keeps the check off a fold whose push event is merely still on its way, and keeps it
+   * to one read per branch per interval rather than per thirty-second tick. Configuration so a
+   * deployment can tune it; the suite backdates {@code armed_at} instead. A zero or negative value
+   * turns both guards off.
+   */
+  @ConfigProperty(
+      name = "qits.projects.release-requests.head-check-interval",
+      defaultValue = "PT2M")
+  java.time.Duration headCheckInterval;
+
+  /**
+   * When the sweep last asked the git host about each request's automation heads (qits-3606), by
+   * request id. In memory on purpose: a restart forgets it and costs one extra round of reads, which
+   * is cheaper than a column. Pruned to the open requests on every sweep.
+   */
+  private final Map<String, Instant> headCheckedAt =
+      new java.util.concurrent.ConcurrentHashMap<>();
 
   /**
    * The {@link ReleaseRequest#refoldOwedReason} prefix of a re-fold owed because the git host could
@@ -1785,7 +1819,10 @@ public class ReleaseRequests {
    * @param priority how urgently this branch wants to be released, or null/blank for {@code
    *     MEDIUM}. On the idempotent arm — the branch is already a source — a stated priority updates
    *     the row it names and an absent one leaves it exactly where it was, so a retried add never
-   *     downgrades an escalation. Neither re-folds: a priority is not content.
+   *     downgrades an escalation. Neither re-folds: a priority is not content. <b>Except for an
+   *     automation's own branch</b> (qits-3606): naming it again asks the git host whether the
+   *     fold contains its head, and re-folds when it does not — the heal for a push whose {@code
+   *     SCMPublishCommit} was lost. The answer is PRESENT either way.
    */
   public ReleaseRequestDto addSource(
       String requestId, String branch, String actor, String priority) {
@@ -1804,7 +1841,8 @@ public class ReleaseRequests {
    * #joinLocked}) refuses a new branch with a 409 naming the request queued behind it, or the create
    * door that opens one, because the join would re-fold it and lapse the approval — the gate's own
    * invalidation, spent on a branch that could as well have waited. A branch already a source still
-   * answers PRESENT with nothing re-folded, and two branches are admitted all the same: {@code main},
+   * answers PRESENT with nothing re-folded (an automation branch whose head the fold lacks aside,
+   * qits-3606: see {@link #addSource}), and two branches are admitted all the same: {@code main},
    * and the request's own {@code maintenance/automations/<kind>/<request>} branches, whose commits
    * regenerate what the approved request releases. A re-fold, or a decline, lifts the refusal.
    *
@@ -1926,6 +1964,15 @@ public class ReleaseRequests {
     if (joined.added()) {
       // A queued request returns at once: nothing is folded for it until it is active.
       remerge(requestId, "a source was added: " + named);
+    } else if (isAutomationBranch(named)) {
+      // THE JOIN AS A HEAL (qits-3606): qits-maintenance joins its own branch again after every
+      // committed run, so a push whose SCMPublishCommit was lost is folded here if the fold lacks
+      // the branch's head. Never throws; the join's answer stays PRESENT whatever it finds.
+      try {
+        refoldUnfoldedAutomationHeads(requestId, named);
+      } catch (RuntimeException e) {
+        LOG.warnf(e, "Could not check the head of %s joined again to %s", named, requestId);
+      }
     }
     activated.forEach(activation -> remerge(activation.id(), activation.why()));
     return new Asked(get(requestId), joined.placement());
@@ -4420,6 +4467,13 @@ public class ReleaseRequests {
    * makes the fold succeed. Called from the {@code SCMPublishCommit} consumption; a branch no open
    * request names is a no-op.
    *
+   * <p><b>It is not the only path that folds a push any more</b> (qits-3606). For an automation's
+   * own branch it was, and when the event was lost (qits-deployments-service-rr-308, 2026-12-09, a
+   * lost {@code SCMPublishCommit}) the request waited on its automations while qits-maintenance
+   * waited on the re-fold. The sweep's head check and a join naming the branch again now ask the git
+   * host whether the fold contains the branch's head ({@link #refoldUnfoldedAutomationHeads}); this
+   * remains the prompt path, and the only one for a person's branch.
+   *
    * <p><b>Per request, never per branch.</b> A push to {@code main} participates in every open
    * request of the repository and each gets its own fold onto its own backing branch.
    *
@@ -4788,6 +4842,136 @@ public class ReleaseRequests {
     LOG.infof("Release request %s pays its owed re-fold: %s", id, owed);
     remerge(id, "an owed re-fold: " + owed);
     return true;
+  }
+
+  /**
+   * <b>Re-fold a request whose automation branch has a head its fold lacks</b> (qits-3606) — and
+   * answer whether it did. A push onto {@code maintenance/automations/<kind>/<request>} re-folds the
+   * request only through {@link #onBranchMoved}, off {@code SCMPublishCommit}; when that event is
+   * lost nothing else re-folds it. On 2026-12-09 it was, and qits-deployments-service-rr-308 stood
+   * three hours on fold 4b75ec2a with its dependency-bump branch at 509a4b1e: this service said
+   * "Waiting for automations" (the note's dependency-bump entry COMMITTED), and qits-maintenance held
+   * its run for the re-fold that never came. So the git host is asked, per automation branch,
+   * whether the fold contains the branch's head as it stands — by <b>ref</b>, as {@link
+   * #movedPastTheTag} asks it: {@link ReleaseGitHost#containment} with {@code refs/heads/<branch>}
+   * as the commit resolves the head at the git host and answers it beside the verdict, so no head
+   * recorded here is needed.
+   *
+   * <p>Two callers. <b>The sweep</b> ({@code joined} null) asks only for an active PENDING request
+   * with a fold, no owed re-fold and no fold in flight, that <b>holds on its automations</b> — they
+   * apply and have not passed at the fold, which is the one state in which the far side waits on
+   * this side's re-fold — and only once the fold is {@link #headCheckInterval} old and was not asked
+   * about within it. The fold's age is {@code armedAt}, not {@code updatedAt}: {@code armedAt} is
+   * stamped by every move onto a new {@code mergedSha} ({@link #rearm}) and otherwise only by a
+   * reopen at the same fold, so it is never older than the fold, while {@code updatedAt} moves with
+   * every new detail sentence and would keep a waiting request forever young. <b>A join</b> of an
+   * automation branch that is already a source ({@code joined} the branch) asks about that branch
+   * alone, past both guards and whatever the automations say: qits-maintenance joins after every
+   * committed run of its own branch, so the join is an explicit ask and the natural place to heal.
+   *
+   * <p>The git host is asked outside any transaction. <b>Nothing here throws, and an answer that
+   * cannot be read changes nothing</b>: no git host, a failed or empty answer and an exception are a
+   * debug line, and the next interval (or the next join) asks again. Only a plain "not contained"
+   * re-folds, through {@link #remerge}, whose fold reads every source's head.
+   *
+   * @param joined the automation branch a join named again, or null for the sweep's check
+   */
+  private boolean refoldUnfoldedAutomationHeads(String id, String joined) {
+    record Check(String repoId, String qualifiedId, String mergedSha, List<String> branches) {}
+    Instant now = Instant.now();
+    boolean guarded = joined == null;
+    boolean timed = guarded && headCheckInterval != null && headCheckInterval.isPositive();
+    if (timed) {
+      Instant last = headCheckedAt.get(id);
+      if (last != null && now.isBefore(last.plus(headCheckInterval))) {
+        return false;
+      }
+    }
+    Check check;
+    try {
+      check =
+          QuarkusTransaction.requiringNew()
+              .call(
+                  () -> {
+                    ReleaseRequest row = requests.findByIdOptional(id).orElse(null);
+                    if (row == null
+                        || row.state != ReleaseRequest.State.PENDING
+                        || row.queuedBehind != null
+                        || row.mergedSha == null
+                        || row.refoldOwedAt != null
+                        || foldInFlight(row)) {
+                      return null;
+                    }
+                    if (guarded
+                        && (!automationsApply(row.repoId)
+                            || automationsPassed(row)
+                            || (timed
+                                && row.armedAt != null
+                                && now.isBefore(row.armedAt.plus(headCheckInterval))))) {
+                      return null;
+                    }
+                    List<String> branches =
+                        sources.listByRequest(row.id).stream()
+                            .filter(source -> source.kind == ReleaseRequestSource.Kind.BRANCH)
+                            .map(source -> source.name)
+                            .filter(ReleaseRequests::isAutomationBranch)
+                            .filter(name -> joined == null || name.equals(joined))
+                            .toList();
+                    return branches.isEmpty()
+                        ? null
+                        : new Check(row.repoId, row.qualifiedId, row.mergedSha, branches);
+                  });
+    } catch (RuntimeException e) {
+      LOG.debugf(e, "Could not read whether release request %s needs its heads checked", id);
+      return false;
+    }
+    if (check == null) {
+      return false;
+    }
+    if (timed) {
+      headCheckedAt.put(id, now);
+    }
+    if (!gitHosts.isResolvable()) {
+      LOG.debugf(
+          "Release request %s: no git host to ask about its automation heads", check.qualifiedId());
+      return false;
+    }
+    ReleaseGitHost gitHost = gitHosts.get();
+    for (String branch : check.branches()) {
+      ReleaseGitHost.Answer<ReleaseGitHost.Containment> answer;
+      try {
+        answer = gitHost.containment(check.repoId(), "refs/heads/" + branch, check.mergedSha());
+      } catch (RuntimeException e) {
+        answer = ReleaseGitHost.Answer.failedRetryable("git host error: " + e);
+      }
+      if (answer == null || !answer.ok() || answer.value() == null) {
+        LOG.debugf(
+            "Release request %s: whether fold %s carries the head of %s could not be read: %s",
+            check.qualifiedId(),
+            shortSha(check.mergedSha()),
+            branch,
+            answer == null ? "no answer" : answer.detail());
+        continue;
+      }
+      if (answer.value().contained()) {
+        continue;
+      }
+      String why =
+          branch
+              + " is at "
+              + shortSha(answer.value().commit())
+              + ", which fold "
+              + shortSha(check.mergedSha())
+              + " lacks; its push was not folded";
+      LOG.infof("Release request %s re-folds: %s", check.qualifiedId(), why);
+      try {
+        remerge(id, why);
+      } catch (RuntimeException e) {
+        LOG.warnf(e, "Release request %s: the re-fold for %s failed", check.qualifiedId(), branch);
+      }
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -5632,6 +5816,15 @@ public class ReleaseRequests {
    * could not make is owed the same way (qits-1850, {@link #FOLD_UNREACHABLE}) and paid here once
    * {@link #unreachableRefoldBackoff} has passed since the failed attempt.
    *
+   * <p><b>It is the backstop under a lost push of an automation branch</b> (qits-3606). A PENDING
+   * fold holding on its automations — they apply and have not passed at it — that is at least
+   * {@link #headCheckInterval} old and was not head-checked within it asks the git host whether it
+   * contains each automation branch's head, and re-folds when one is missing ({@link
+   * #refoldUnfoldedAutomationHeads}). Before it a request re-folded here only with no fold or a
+   * re-fold owed, so qits-deployments-service-rr-308 stood three hours on fold 4b75ec2a, its
+   * dependency-bump branch at 509a4b1e, after the push's {@code SCMPublishCommit} was lost
+   * (2026-12-09).
+   *
    * <p>A CONFLICTED request is deliberately <b>not</b> re-folded here. A conflict is a fact about
    * content that answers the same on every knock, and knocking anyway is the unbounded-loop defect
    * this file already paid for once (measured 2026-09-01). Something has to change first, and the
@@ -5654,6 +5847,9 @@ public class ReleaseRequests {
     activateStaleQueues();
     List<ReleaseRequest> open =
         QuarkusTransaction.requiringNew().call(() -> List.copyOf(requests.listUnreleased()));
+    // The head check's throttle remembers only requests still open (qits-3606).
+    Set<String> openIds = open.stream().map(row -> row.id).collect(Collectors.toSet());
+    headCheckedAt.keySet().retainAll(openIds);
     for (ReleaseRequest row : open) {
       if (row.queuedBehind != null) {
         // A queued request is neither folded nor evaluated: it waits (epic qits-1580).
@@ -5673,6 +5869,16 @@ public class ReleaseRequests {
       // (a restart forgot the pre-run's note, a fold that could not be made, a verdict path that
       // never ran). The fold that pays it evaluates the request itself.
       if (row.refoldOwedAt != null && payOwedRefold(row.id)) {
+        continue;
+      }
+      // THE BACKSTOP UNDER A LOST PUSH (qits-3606). A fold holding on its automations whose
+      // automation branch has a head the fold lacks was re-folded by nothing once the push's
+      // SCMPublishCommit went missing; the git host is asked here, throttled, and the fold that
+      // carries the head evaluates the request itself.
+      if (row.state == ReleaseRequest.State.PENDING
+          && row.mergedSha != null
+          && row.refoldOwedAt == null
+          && refoldUnfoldedAutomationHeads(row.id, null)) {
         continue;
       }
       switch (row.state) {
