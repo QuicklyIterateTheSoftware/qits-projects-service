@@ -116,6 +116,44 @@ class HttpPipelinePhaseRerunsTest {
   }
 
   /**
+   * The sweep's ask (qits-3655) is the publish phase with {@code onlyIfMissing}, and a person's rerun
+   * carries no such key at all — the flag is what stops qits-ci retrying a red run for a machine.
+   */
+  @Test
+  void theMissingPublishAskCarriesOnlyIfMissingAndAPersonsRerunDoesNot() throws Exception {
+    String base = startServer();
+
+    assertEquals("run-99", against(base).askMissingPublish("repo-1", "req-1"));
+    against(base).rerun("repo-1", "req-1", PipelinePhaseReruns.CI_PHASE_PUBLISH);
+
+    String ask = received.get(0).body();
+    assertEquals("/ci/api/runs/rerun", received.get(0).path());
+    assertTrue(ask.contains("\"onlyIfMissing\":true"), ask);
+    assertTrue(ask.contains("\"phase\":\"RELEASE\""), ask);
+    assertTrue(ask.contains("\"releaseRequestId\":\"req-1\""), ask);
+    assertEquals(TestCiBearers.TOKEN, received.get(0).auth());
+    String rerun = received.get(1).body();
+    assertTrue(!rerun.contains("onlyIfMissing"), rerun);
+  }
+
+  /** The refusal of an existing publish run reaches the sweep as qits-ci said it, like any other. */
+  @Test
+  void theMissingPublishAsksRefusalKeepsItsStatusAndItsMessage() throws Exception {
+    String base = startServer();
+    String message =
+        "Release request req-1 already has a publish run run-7 (FAILED); onlyIfMissing starts only"
+            + " a missing one";
+    status.set(409);
+    responseBody.set("{\"message\":\"" + message + "\"}");
+
+    DomainException refused =
+        assertThrows(DomainException.class, () -> against(base).askMissingPublish("repo-1", "req-1"));
+
+    assertEquals(409, refused.statusCode());
+    assertEquals(message, refused.getMessage());
+  }
+
+  /**
    * The load-bearing one. A spent phase is a 409 whose sentence names the run and says what the
    * verdict was spent on — and that is what the caller has to read, not a paraphrase.
    */

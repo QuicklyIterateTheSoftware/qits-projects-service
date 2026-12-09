@@ -35,6 +35,15 @@ final class CiContract {
   /** qits-ci's state for the stale-outputs read (qits-1920), pending its recording. */
   static final String STALE_OUTPUTS = "a failed qa run with stale outputs";
 
+  /**
+   * The qits-ci state the finalization sweep's missing-publish ask needs (qits-3655), not recorded
+   * yet: a released request with a recorded release and a publish run (any status), so {@code POST
+   * /ci/api/runs/rerun} with {@code phase RELEASE} and {@code onlyIfMissing: true} answers 409. Until
+   * a golden-masters bump brings it in, {@code HttpPipelinePhaseReruns#askMissingPublish} is named in
+   * {@code ConsumerCallCoverageTest.EXCLUDED} rather than given a row on invented data.
+   */
+  static final String MISSING_PUBLISH_RUN = "a released request that already has a publish run";
+
   private CiContract() {}
 
   private static <T> T ci(T client, String base) {

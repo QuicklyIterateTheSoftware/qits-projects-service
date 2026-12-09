@@ -56,4 +56,20 @@ public interface PipelinePhaseReruns {
    *     and no credential, 502 for the exchange itself
    */
   String rerun(String repoId, String releaseRequestId, String ciPhase);
+
+  /**
+   * Ask for the publish run a released request never got — the same door with {@code phase}
+   * {@link #CI_PHASE_PUBLISH} and {@code "onlyIfMissing": true} (qits-3655), for the finalization
+   * sweep and never for a person's button.
+   *
+   * <p>With the flag qits-ci starts a run only where the request has <b>no</b> publish run at all
+   * (replaying the release's recorded {@code SCMRelease} under its original id, so asking twice
+   * starts one run), and answers 409 where any publish run exists — it never retries a red one,
+   * which is a person's decision — 409 where it recorded no release, and 503 where it cannot tell.
+   *
+   * @return the id of the run qits-ci started
+   * @throws eu.wohlben.qits.projects.error.DomainException on {@link #rerun}'s terms: the far side's
+   *     own status and message, 503 with no address or credential, 502 for the exchange
+   */
+  String askMissingPublish(String repoId, String releaseRequestId);
 }

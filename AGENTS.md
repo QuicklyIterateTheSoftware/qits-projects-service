@@ -1656,8 +1656,24 @@ tag UNGATED for the next sweep, because a wrong `main` cannot be taken back); **
 `publish_state` is cleared** when the answer is "no run", which is what heals the stuck rows without
 database surgery, since `gateReport` reads the gate's very existence off that column; and **no
 timeout ever passes the gate** — a publish that never reports holds `main` for ever and is made
-*audible* instead, one WARN and a sentence on `publish_detail` per
-`qits.projects.release-requests.publish-gate-patience` (1h) window.
+*audible* instead, one ERROR and a sentence on `publish_detail` per
+`qits.projects.release-requests.publish-gate-patience` (1h) window — an ERROR since qits-3655, so
+qits-observability opens an issue, and the logged line names the request's qualified id and what
+the sweep did about a missing publish run.
+
+**A publish run that was never started is asked for** (qits-3655). qits-deployments-service-rr-311
+released while qits-ci missed its `SCMRelease`, so no publish run existed and the gate sat PENDING
+for 90 minutes until a person ran `qits release-request rerun --phase PUBLISH`. Now the finalization
+sweep — the sweep only, outside every transaction — asks that door itself where the gate is PENDING,
+the release is publish-gated (the same `PublishRuns` answer that stamped the gate), the run mirror
+holds **no** `RELEASE` run of the request in any status, and `released_at` is older than
+`qits.projects.release-requests.publish-run-grace` (PT5M; non-positive turns it off). The ask is
+`PipelinePhaseReruns.askMissingPublish` — the rerun body plus `"onlyIfMissing": true`, on which
+qits-ci replays the recorded release (idempotent) and answers 409 wherever any publish run exists,
+so an automatic caller can never retry a red run. `MissingPublishRun` is the pure decision; the
+window last asked (elapsed quantized by the grace) and the last answer are in memory per row, so a
+restart may ask once more. It never throws out of the sweep and changes no row or gate; one INFO
+per ask names the request, the tag and qits-ci's answer, and the overdue ERROR quotes it.
 
 `ReleaseFinalization.advance` is the whole state machine and the only writer of `merge_requested_at`:
 one tree listing, both gates, and the merge to `main` when every configured one has passed.
