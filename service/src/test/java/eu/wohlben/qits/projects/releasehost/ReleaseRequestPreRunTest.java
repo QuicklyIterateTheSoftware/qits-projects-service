@@ -80,6 +80,8 @@ public class ReleaseRequestPreRunTest {
 
   @Inject ReleaseRequests releaseRequests;
 
+  @Inject eu.wohlben.qits.projects.control.ReleasePipelineRuns pipelineRuns;
+
   @Inject eu.wohlben.qits.entities.control.WorkEntityService entities;
 
   @Inject eu.wohlben.qits.entities.control.EntityCommentService comments;
@@ -295,6 +297,72 @@ public class ReleaseRequestPreRunTest {
     activeBuilds.answer(Optional.of(0));
     releaseRequests.sweep();
     assertEquals(List.of("DONE", "DONE"), preRuns(id));
+  }
+
+  // -----------------------------------------------------------------------------------------
+  // A QA verdict the ledger never heard is recovered from the run mirror (qits-3609)
+  // -----------------------------------------------------------------------------------------
+
+  /**
+   * qits-ci-daemon-rr-41 at 7b06714: its QA run finished SUCCESS, the run mirror heard it on
+   * BuildStatusChanged, and the BuildSuccessful frame never reached the ledger. qits-ci would build
+   * the fold no more (the run already succeeded) and refused a QA rerun as "spent on cutting the
+   * tag", so the request read "Waiting for a CI verdict" until a person pushed. The sweep records
+   * the verdict from the mirror, and the request releases without a push or a re-fold.
+   */
+  @Test
+  public void aGreenQaRunWhoseVerdictWasLostStillReleasesOnTheSweep() {
+    automations.answer(repoName, BUMP, "FRESH");
+    String id = create("work");
+    String merged = mergedShaOf(id);
+    String runId = "run-" + UUID.randomUUID();
+
+    mirror(runId, id, merged, "SUCCESS", Instant.now().minus(java.time.Duration.ofMinutes(5)));
+    // ...and no BuildSuccessful: that is the frame that was lost.
+    assertEquals("PENDING", request(id).getString("state"));
+
+    releaseRequests.sweep();
+
+    awaitState(id, "RELEASED");
+    assertEquals(1, executor.calls().size(), "released once");
+    assertEquals(merged, mergedShaOf(id), "at the gated fold, not a re-fold");
+  }
+
+  /**
+   * A run that finished moments ago has its own verdict frame on the way, so the mirror does not
+   * answer for it yet; a cancelled run publishes no verdict at all, and one at another fold is not
+   * this fold's answer. None of them moves the request.
+   */
+  @Test
+  public void aFreshlyFinishedCancelledOrOtherFoldRunIsNotRecovered() {
+    automations.answer(repoName, BUMP, "FRESH");
+    String id = create("work");
+    String merged = mergedShaOf(id);
+    Instant longAgo = Instant.now().minus(java.time.Duration.ofMinutes(5));
+
+    mirror("run-" + UUID.randomUUID(), id, merged, "SUCCESS", Instant.now());
+    mirror("run-" + UUID.randomUUID(), id, merged, "CANCELLED", longAgo);
+    mirror("run-" + UUID.randomUUID(), id, "0".repeat(40), "SUCCESS", longAgo);
+
+    releaseRequests.sweep();
+
+    assertEquals("PENDING", request(id).getString("state"));
+    assertEquals(0, executor.calls().size(), "nothing released");
+  }
+
+  /** One phase-run transition into the mirror, as BuildStatusChanged would write it. */
+  private void mirror(String runId, String requestId, String sha, String status, Instant at) {
+    pipelineRuns.record(
+        new eu.wohlben.qits.projects.control.ReleasePipelineRuns.Transition(
+            runId,
+            repoId,
+            requestId,
+            eu.wohlben.qits.projects.control.ReleasePipelineRuns.PHASE_RELEASE_REQUEST,
+            status,
+            BackingBranches.atFold(repoId, sha),
+            sha,
+            at,
+            null));
   }
 
   /** A fold announced before {@code qa_announced_at} existed counts from the first sweep. */

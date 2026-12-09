@@ -451,6 +451,9 @@ public class ReleaseRequests {
 
   @Inject BuildStatusLedger ledger;
 
+  /** Recovers a QA verdict whose frame never reached the ledger (qits-3609). */
+  @Inject LostVerdicts lostVerdicts;
+
   /**
    * What a red run's reports found (qits-1920, qits-1940), asked of qits-ci once per red verdict
    * before the gate transaction opens — see {@link #findingsOf}. Absent is "nothing more to say".
@@ -6728,6 +6731,11 @@ public class ReleaseRequests {
    * release that follows supersedes it ({@link #supersedeRedSiblings}).
    */
   void evaluate(String id, String verdictSha) {
+    // A QA VERDICT THE LEDGER NEVER HEARD (qits-3609): a QA run of this request's own that the run
+    // mirror holds as finished at the current fold, with no ledger row, is recorded from the mirror
+    // before the gate reads the ledger. Its own transactions, outside the row lock, never throws;
+    // nearly always two indexed reads and nothing recorded. See LostVerdicts.
+    lostVerdicts.recover(id);
     // A FRESH NOTE IS CONFIRMED BEFORE IT ANNOUNCES QA (qits-1249) — one status read, here and not
     // under the row lock below, because it is an HTTP round trip into qits-maintenance. Only for a
     // fold whose QA has not been announced yet; see confirmAutomationsBeforeQa.
