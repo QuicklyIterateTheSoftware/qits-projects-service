@@ -239,8 +239,10 @@ import org.jboss.logging.Logger;
  * at it with no verdict yet, or green and waiting on its approval) such a move only stamps {@link
  * ReleaseRequest#refoldOwedAt}; the owed re-fold is made once the fold is no longer in flight — a red
  * verdict, a decline, QA un-announced, the sweep as the backstop ({@link #payOwedRefold}) — and never
- * for a request that went READY, whose release ships the fold that was gated. Every other move, and
- * every other re-fold cause, re-folds at once exactly as before and pays what was owed with it.
+ * for a request that went READY, whose release ships the fold that was gated. The commit the move
+ * brought is not lost then: the release finds the branch's head outside the tagged fold and hands
+ * the branch on to the next request (qits-3592). Every other move, and every other re-fold cause,
+ * re-folds at once exactly as before and pays what was owed with it.
  *
  * <p><b>A re-fold owed because it could not be made is not forgiven</b> (qits-1852). One the git
  * host could not make ({@link #FOLD_UNREACHABLE}, qits-1850) or one waiting for a fresh source's
@@ -2489,11 +2491,29 @@ public class ReleaseRequests {
    *
    * <p>A push that rewrote a person's source (qits-1971) drops too, but only the automation
    * branches whose heads carry the rewritten-away tip: {@code which} narrows the drop by branch
-   * name ({@link #dropAutomationSourcesCarrying}). A source that left, or was deleted, drops them
-   * all.
+   * name ({@link #dropAutomationSourcesCarrying}). A source that left, or was deleted, drops every
+   * automation branch of the request's own ({@link #ownAutomationBranch}); one handed on from a
+   * released request (qits-3592) stays.
    */
   private List<String> dropAutomationSources(ReleaseRequest row) {
-    return dropAutomationSources(row, name -> true);
+    return dropAutomationSources(row, name -> ownAutomationBranch(row, name));
+  }
+
+  /**
+   * Whether {@code branch} is one of {@code row}'s <b>own</b> automation branches — {@code
+   * maintenance/automations/<kind>/<request>}, the last segment naming this request by uuid or
+   * qualified id ({@link #exemptFromApprovalLock}'s reading). Only those were made on this request's
+   * fold, so only those carry its sources and are dropped with a source that left (qits-1764).
+   * Another request's automation branch here was handed on by a release that did not carry it
+   * (qits-3592): it sits on that release's tagged fold, carries nothing of this request's sources,
+   * and holds a commit nothing else releases, so it stays.
+   */
+  private static boolean ownAutomationBranch(ReleaseRequest row, String branch) {
+    if (!isAutomationBranch(branch)) {
+      return false;
+    }
+    String last = branch.substring(branch.lastIndexOf('/') + 1);
+    return last.equals(row.id) || last.equals(row.qualifiedId);
   }
 
   /**
@@ -4571,7 +4591,10 @@ public class ReleaseRequests {
    * commits onto a request's automation branch once per member release, so in a release wave every
    * green fold was re-folded before anybody could approve it — qits-qits-rr-190 went green five
    * times, qits-projects-service-rr-342 had 8 of 12 gate runs cancelled. What the commit carries is
-   * not lost: the branch is a source, so the owed re-fold — or any other fold first — reads its head.
+   * not lost: the branch is a source, so the owed re-fold — or any other fold first — reads its head;
+   * and where the request goes READY and its owed re-fold is forgiven, the release finds the
+   * branch's head outside the tagged fold and hands the branch on to the next request rather than
+   * deleting it (qits-3592), because a dependency bump is a one-shot commit nothing regenerates.
    *
    * <p><b>Several moves during one run coalesce</b>: the first one's instant stays and the newest
    * one's sentence replaces the reason, so one re-fold pays them all. A request that is not in flight
@@ -4717,7 +4740,8 @@ public class ReleaseRequests {
    * it on the spot) and by {@link #sweep} as the backstop for everything else.
    *
    * <p>A request that went READY, or left the unreleased states, owes nothing: its release ships the
-   * fold that was gated, and the next request's automations re-plan whatever the branch carried. A
+   * fold that was gated, and the automation branch that moved past it is handed on to the next
+   * request by the release ({@link #movedPastTheTag}, qits-3592) rather than re-planned. A
    * READY request can only owe an automation's re-fold (qits-1852): one the git host could not make,
    * or one awaiting a fresh source's push, holds a request PENDING in {@link #evaluate}, and a READY
    * request that comes to owe one is moved back to PENDING by {@link #apply}, where this pays it.
@@ -7185,9 +7209,11 @@ public class ReleaseRequests {
                     // it, or because a fresh source's push is awaited, held the request just above.
                     // What is left is the automation branch that moved while the fold was in
                     // flight: the release ships the fold that was gated and approved, and whatever
-                    // the automation branch moved to after it is re-planned by the next request's
-                    // automations against the new main. Re-folding now would throw away exactly
-                    // what this request waited for.
+                    // the automation branch moved to after it is not lost — the release finds its
+                    // head outside the tagged fold and hands the branch on to the next request
+                    // (movedPastTheTag, qits-3592), since a dependency bump is a one-shot commit
+                    // nothing re-plans. Re-folding now would throw away exactly what this request
+                    // waited for.
                     LOG.infof(
                         "Release request %s goes READY at %s; the re-fold it owed (%s) is dropped",
                         row.qualifiedId, shortSha(row.mergedSha), row.refoldOwedReason);
@@ -8028,11 +8054,16 @@ public class ReleaseRequests {
    *
    * <p>Only a snapshot source that is <b>still a source</b> is asked: one dropped since (its branch
    * deleted) is gone from the git host, and a 404 must not read as "moved" and hand on a branch that
-   * no longer exists. The default branch is never asked — it is never consumed — and neither is an
-   * automation's own branch ({@link #isAutomationBranch}): a commit there is an automation
-   * regenerating something, never a person's work, and the doctrine {@link #payOwedRefold} states
-   * holds for it — the release ships the fold that was gated and the next request's automations
-   * re-plan whatever the branch carried.
+   * no longer exists. The default branch is never asked — it is never consumed.
+   *
+   * <p><b>An automation's own branch ({@link #isAutomationBranch}) is asked like any other</b>
+   * (qits-3592). It used to be skipped, on the doctrine that the next request's automations re-plan
+   * whatever the branch carried — which is false for a dependency bump: qits-maintenance commits it
+   * once and nothing regenerates it. A bump pushed onto a green fold awaiting approval was owed
+   * rather than folded (qits-1570), forgiven at READY, and then deleted unpinned with the release,
+   * losing a commit nothing released (qits-system-service-rr-425). Now a moved automation branch is
+   * handed on exactly as a person's branch that moved (qits-1615, qits-1647), and one the tag carries
+   * is deleted pinned to its checked head, so no consumed source is deleted unguarded.
    *
    * <p><b>A read that fails counts as moved.</b> "Could not ask" must never be read as "yes" here,
    * because yes deletes the branch: a branch wrongly handed on costs a request that folds nothing
@@ -8055,7 +8086,6 @@ public class ReleaseRequests {
                           .map(source -> source.name)
                           .filter(ask.namedSources()::contains)
                           .filter(name -> !name.equals(ask.defaultBranch()))
-                          .filter(name -> !isAutomationBranch(name))
                           .toList());
     } catch (RuntimeException e) {
       // The tag is cut and the settle below must still happen: read as before qits-1615 — every

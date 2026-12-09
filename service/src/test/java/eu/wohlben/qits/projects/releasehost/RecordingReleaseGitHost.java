@@ -52,6 +52,12 @@ public class RecordingReleaseGitHost implements ReleaseGitHost {
    */
   public record Addressed(String write, String projectId, String repoName) {}
 
+  /**
+   * One delete as it was asked for (qits-3592): the branch and the head it was pinned to, null where
+   * the caller pinned it to nothing — whether it landed or was refused.
+   */
+  public record Deletion(String branch, String expectedSha) {}
+
   /** The tree, keyed by the sha it belongs to. */
   private final Map<String, Map<String, String>> trees =
       Collections.synchronizedMap(new LinkedHashMap<>());
@@ -59,6 +65,7 @@ public class RecordingReleaseGitHost implements ReleaseGitHost {
   private final List<Commit> commits = Collections.synchronizedList(new ArrayList<>());
   private final List<Tag> tags = Collections.synchronizedList(new ArrayList<>());
   private final List<String> deletedBranches = Collections.synchronizedList(new ArrayList<>());
+  private final List<Deletion> deletions = Collections.synchronizedList(new ArrayList<>());
   private final List<Addressed> addressed = Collections.synchronizedList(new ArrayList<>());
 
   /**
@@ -467,6 +474,7 @@ public class RecordingReleaseGitHost implements ReleaseGitHost {
     commits.clear();
     tags.clear();
     deletedBranches.clear();
+    deletions.clear();
     addressed.clear();
     onDelete.set(null);
     taken.clear();
@@ -515,6 +523,11 @@ public class RecordingReleaseGitHost implements ReleaseGitHost {
 
   public List<String> deletedBranches() {
     return List.copyOf(deletedBranches);
+  }
+
+  /** Every delete asked for, with the head it was pinned to — landed or refused (qits-3592). */
+  public List<Deletion> deletions() {
+    return List.copyOf(deletions);
   }
 
   public List<Addressed> addressed() {
@@ -766,6 +779,7 @@ public class RecordingReleaseGitHost implements ReleaseGitHost {
   public boolean deleteBranch(
       String repoId, String projectId, String repoName, String name, String expectedSha) {
     addressed.add(new Addressed("delete", projectId, repoName));
+    deletions.add(new Deletion(name, expectedSha));
     String key = repoId + "@" + refOf(name);
     String late = pushBeforeDelete.remove(key);
     if (late != null) {
