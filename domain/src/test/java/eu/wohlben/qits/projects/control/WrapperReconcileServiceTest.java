@@ -689,6 +689,68 @@ public class WrapperReconcileServiceTest {
   }
 
   /**
+   * The rest of the refusals, through the reconcile itself: a url carrying credentials, a query or a
+   * fragment never retargets the row it names, and an entry naming no row whose url is a {@code
+   * file:} url or a local path outside the wrapper's directory is never cloned.
+   */
+  @Test
+  public void entriesWithCredentialsQueriesOrLocalPathsAreSkippedAndNothingIsCloned()
+      throws Exception {
+    Path wrapper =
+        withCommit(
+            "qits-qits.git",
+            "main",
+            ".gitmodules",
+            """
+            [submodule "creds"]
+            \tpath = components/creds/creds
+            \turl = https://u:p@forge.example/org/creds.git
+            [submodule "query"]
+            \tpath = components/query/query
+            \turl = ../query.git?ref=x
+            [submodule "fragment"]
+            \tpath = components/fragment/fragment
+            \turl = ../fragment.git#x
+            [submodule "fileurl"]
+            \tpath = components/fileurl/fileurl
+            \turl = file:///etc/fileurl.git
+            [submodule "localpath"]
+            \tpath = components/localpath/localpath
+            \turl = /srv/localpath.git
+            """);
+    Project project =
+        projectService.create("Reconcile Refusals", "qits", null, wrapper.toString());
+    Path twin = copyBare(Path.of(fixture("testing-repo.git")));
+    Repository repo =
+        projectService.createRepositoryUnderProject(
+            project.id, twin.toString(), RepositoryArchetype.SERVICE);
+    io.quarkus.narayana.jta.QuarkusTransaction.requiringNew()
+        .run(() -> repositoryNameRepository.ensureAlias(project, "creds", repo));
+    long before = repositoryRepository.count("project.id = ?1", project.id);
+
+    var outcomes = outcomesByName(reconcileService.reconcile(project.id));
+
+    for (String name : List.of("creds", "query", "fragment", "fileurl", "localpath")) {
+      var line = outcomes.get(name);
+      assertNotNull(line, name + " has a line");
+      assertEquals(WrapperReconcileService.Outcome.SKIPPED, line.outcome(), name);
+      assertTrue(
+          line.warning()
+              .startsWith("The entry's backup url was refused, so the entry was not read: "),
+          name + ": " + line.warning());
+    }
+    assertEquals(
+        1,
+        repositoryRepository.count("id = ?1 and url = ?2", repo.id, twin.toString()),
+        "the credentialed entry did not retarget the row");
+    for (String name : List.of("query", "fragment", "fileurl", "localpath")) {
+      assertEquals(null, byName(project.id, name), name + " was not cloned");
+    }
+    assertEquals(
+        before, repositoryRepository.count("project.id = ?1", project.id), "no row was minted");
+  }
+
+  /**
    * The cross-project claim the adopt arm made possible: a bare served under an entry's name whose
    * row belongs to <em>another</em> project was answered untouched by the adoption, and the reconcile
    * then wrote its component and registered this project's alias on it. It is never claimed now.
