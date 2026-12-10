@@ -319,11 +319,6 @@
         </dependency>
         <dependency>
             <groupId>eu.wohlben.qits</groupId>
-            <artifactId>qits-artifacts-service-pacts-qits-projects-service</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>eu.wohlben.qits</groupId>
             <artifactId>qits-bootstrap-cli-pacts-qits-projects-service</artifactId>
             <scope>test</scope>
         </dependency>

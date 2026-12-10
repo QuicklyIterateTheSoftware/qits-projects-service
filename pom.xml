@@ -228,7 +228,6 @@
         <qits.landing-app-pacts-qits-projects-service.version>2026.1208.225953</qits.landing-app-pacts-qits-projects-service.version>
         <qits.platform-access-monorepo-pacts-qits-projects-service.version>2026.1209.215533</qits.platform-access-monorepo-pacts-qits-projects-service.version>
         <qits.maintenance-service-pacts-qits-projects-service.version>2026.1208.115504</qits.maintenance-service-pacts-qits-projects-service.version>
-        <qits.artifacts-service-pacts-qits-projects-service.version>2026.1018.153037</qits.artifacts-service-pacts-qits-projects-service.version>
         <qits.bootstrap-cli-pacts-qits-projects-service.version>2026.1103.103841</qits.bootstrap-cli-pacts-qits-projects-service.version>
         <qits.ci-service-pacts-qits-projects-service.version>2026.1208.122225</qits.ci-service-pacts-qits-projects-service.version>
         <qits.orchestrator-service-pacts-qits-projects-service.version>2026.1208.112105</qits.orchestrator-service-pacts-qits-projects-service.version>
@@ -459,13 +458,6 @@
                 <groupId>eu.wohlben.qits</groupId>
                 <artifactId>qits-maintenance-service-pacts-qits-projects-service</artifactId>
                 <version>${qits.maintenance-service-pacts-qits-projects-service.version}</version>
-            </dependency>
-            <dependency>
-                <!-- Test scope at every declaration site: a consumer's pact, verified by
-                     ConsumerPactVerificationTest. -->
-                <groupId>eu.wohlben.qits</groupId>
-                <artifactId>qits-artifacts-service-pacts-qits-projects-service</artifactId>
-                <version>${qits.artifacts-service-pacts-qits-projects-service.version}</version>
             </dependency>
             <dependency>
                 <!-- Test scope at every declaration site: a consumer's pact, verified by
