@@ -80,7 +80,7 @@ volumes: private:data:/data
 # root, which sits under the primary route above.
 api-docs: /projects/q/swagger-ui
 
-# Direct ingress, release A (qits-3260): the deployer hands the service the platform certificate
+# Direct ingress (qits-3260): the deployer hands the service the platform certificate
 # (QITS_TLS_CERT_FILE, QITS_TLS_KEY_FILE, QITS_SERVED_HOSTS), and qits-ingress-core turns on TLS on
 # 443 and the gate on 8080 and 443. Callers reach 443 directly (`ingress: direct`, below). Revert:
 # delete these two lines, or set QITS_INGRESS_TLS_ENABLED=false with `qits deployments settings set`.
