@@ -840,19 +840,28 @@ call is a genuine ordering precondition — `createMainWorkspace` before a clone
 
 ## Authentication
 
-User authentication happens at `qits-gateway`. This service resolves the trusted forwarded user
-and roles through the shared `qits-auth-core`; machine callers present validated OIDC credentials.
+Every caller presents a bearer, and the identity is that token and nothing else:
 
-There is no auth variant to select in this service. The shared `qits-auth-core` resolves both
-`X-Qits-User` and `X-Qits-Roles`, and this service's own ingress gate drops every inbound `X-Qits-*`
-header unless the caller holds a `qits:system` JWT, which is the entire reason a header can be
-trusted as an identity here.
+- A person signs in at qits-idp. The `qits` CLI and the browser pages (PKCE, idp's SPA clients) get
+  the same token: `credential_type=cli`, `sub` the user id, the person's roles in `groups`.
+- A service presents its own idp client's JWT (`client_credentials`).
+- An agent, a desk or a CI run presents its commissioned `qits_tok_`.
+
+The ingress gate (qits-ingress-core) checks the credential and hands the routes `Authorization:
+Bearer <JWT>`: a `qits_tok_` or a Basic client id and secret is exchanged at idp first.
+`quarkus-oidc` validates the JWT, and its `groups` become the roles. No header carries an identity:
+qits-auth-core has no forward-auth since qits-543, and the gate drops every inbound `X-Qits-*`
+header except the call-chain attribution (`X-Qits-Caller`, `-Causation-Id`, `-Environment`,
+`-Origin-Trace-Id`, `-On-Behalf-Of`) of a caller that presents a `qits:system` JWT itself.
+
+The `qits-session` cookie is not an identity either. The gate lets it open only the session paths
+(swagger-ui and the API document); every API route needs the bearer.
 
 **Nothing on this surface is open, and the role names a kind of caller rather than a level.**
 
 | role | how a caller holds it | what it opens |
 | --- | --- | --- |
-| `qits:admin` | a person's JWT that carries it in `groups`; a forwarded `X-Qits-Roles` header counts only from a `qits:system` caller, because the ingress gate drops it from anyone else | every REST controller here (class-level), the events stream and the remote-login socket |
+| `qits:admin` | a person's JWT that carries it in `groups` (the CLI's and the browser's token are the same kind); no header can carry it, because the ingress gate drops `X-Qits-Roles` from every caller | every REST controller here (class-level), the events stream and the remote-login socket |
 | `qits:admin-agent` | an admin workspace's agent — the coding agent running inside a workspace that holds the host's docker socket; qits-idp issues it beside `qits:agent` | wherever `qits:admin` opens, for now (qits-628 follow-up, owner's rule): every check naming `qits:admin` names this role too, explicitly rather than by an augmentor or a prefix match, so an endpoint that must stay human-only can have it removed one at a time later |
 | `qits:desk-admin` | the project's delivery desk — qits-idp grants it to the `desk-delivery` commission beside `qits:agent` and `qits:desk` (epic qits-1621) | wherever `qits:admin-agent` opens, except the desk's own rights and every written ref (see "The delivery desk" below); `DeskAdminParityTest` pins the parity, read off the annotations |
 | `qits:system` | a machine bearer alone — qits-idp copies a client's `roles` into the token's `groups` claim, and quarkus-oidc reads that claim as roles with no configuration at all | `GET /projects/{projectId}/repositories/by-name/{repoName}` (qits-githost), `POST /projects/{projectId}/repositories/adopt` (the bootstrap) and the agent control socket `/projects/daemon/{projectId}` |
@@ -1267,20 +1276,20 @@ derived one suffixes like any other collision, so "Docs" still creates, as `docs
 "Dev".
 
 - **Routing segments** — `ProjectService.RESERVED_SLUGS`, static: the six repository categories,
-  `components`, `api`, `q`, `main-navigation`, and every application segment the platform routes. A
-  slug is the first path segment of every address on every application host, and those hosts
-  path-route every application's segment too — so a project called `projects` would be shadowed by
-  this service's own API with nothing to say so. **A new service segment belongs in that list on the
-  day it is routed.**
+  `components`, `api`, `q`, `main-navigation`, and every application segment the platform routes.
+  The reason was the retired edge: it path-routed every application's segment on a shared host,
+  where a slug was also the first path segment, so a project called `projects` would have been
+  shadowed by this service's own API. Since 2026-12-10 nothing path-routes: each service serves its
+  own host, `<app>.qits.<domain>`, and the landing app addresses a project as `/projects/<slug>`.
+  The list still refuses the same words, but no collision it guards against can happen now.
 - **Platform environment names** — `qits.projects.reserved-slugs` (comma-separated, unset shipped,
   arriving as `QITS_PROJECTS_RESERVED_SLUGS`), seeded by the bootstrap. Configured rather than
   compiled in, because environments are created and removed on a running platform. The reason is a
-  **host** reading and not a path one: the web editor is served at `editor.<project>.<domain>` while
-  every application is served at `<app>.<environment>.<domain>`, and the edge tells the two apart by
-  reading the first two host labels — so a project slugged `dev` makes `editor.dev.<domain>` parse
-  as the application `editor` in the environment `dev`, and the project label does not survive the
-  reading. An **application** name colliding with a slug is harmless (the first label is `editor`,
-  never the slug) and is deliberately not guarded.
+  **host** reading and not a path one: the retired edge served the web editor at
+  `editor.<project>.<domain>` and every application at `<app>.<environment>.<domain>`, and told the
+  two apart by the first two host labels, so a project slugged `dev` made `editor.dev.<domain>`
+  parse as the application `editor` in the environment `dev`. No edge reads host labels now: every
+  service is `<app>.qits.<domain>`. The configured list still refuses the names.
 
 The configured list can grow past a project that already exists, and a slug is immutable, so
 `startup/ReservedSlugAudit` reports at boot — one `ERROR` per colliding project, never failing or
@@ -3187,7 +3196,8 @@ agent-container doors keep their paths:
   `qits:system` caller, and never lets another identity replace a live admitted socket (409,
   qits-3454); `DaemonStreamRoute` requires a `tok-` subject to be the desk's `token_subject`; the dial-back requires an authenticated caller (the nonce stays the
   second factor). `SocketBearerLifetime` keeps `/projects/daemon/*` and `/projects/daemon/stream/*`
-  open past the short-lived JWT a `qits_tok_` arrives as, for `tok-` subjects.
+  open past the five-minute JWT a `qits_tok_` arrives as (idp's
+  `qits.idp.token-introspection-jwt-ttl-seconds=300`), for `tok-` subjects.
 
 **The desk's environment, exactly** — and nothing else: no `QITS_COMMISSIONED_*`, no
 `*_AUTH_TOKEN_URL`, no `*.internal`, `-qits-` or `.localhost` value (the golden test asserts the
