@@ -149,6 +149,8 @@ COPY . .
 # second — an exact id match, which is what gets past Maven's external:http:* blocker without
 # weakening it. The CI recipe passes QITS_DOMAIN; the default is the live platform's.
 ARG QITS_DOMAIN=wohlben.eu
+ARG QITS_MAVEN_REPOSITORY_URL
+ARG QITS_MAVEN_CENTRAL_URL
 #
 # --- and how Maven authenticates, once that repository stops answering anonymously ----------------
 # The two secret mounts put the CI run's commissioned client into THIS `RUN`'s environment and
@@ -177,8 +179,17 @@ RUN --mount=type=secret,id=qits-client-id \
     --mount=type=cache,id=qits-maven-cached,target=/root/.m2/repository/cached \
     export QITS_MAVEN_AUTH_USR="$(cat /run/secrets/qits-client-id 2>/dev/null || true)"; \
     export QITS_MAVEN_AUTH_PSW="$(cat /run/secrets/qits-client-secret 2>/dev/null || true)"; \
-    export QITS_MAVEN_REPOSITORY_URL="https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven"; \
-    export QITS_MAVEN_CENTRAL_URL="https://mirror.qits.$QITS_DOMAIN/mirror/maven/central"; \
+    export QITS_MAVEN_REPOSITORY_URL="${QITS_MAVEN_REPOSITORY_URL:-https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven}"; \
+    export QITS_MAVEN_CENTRAL_URL="${QITS_MAVEN_CENTRAL_URL:-https://mirror.qits.$QITS_DOMAIN/mirror/maven/central}"; \
+    for url in "$QITS_MAVEN_REPOSITORY_URL" "$QITS_MAVEN_CENTRAL_URL"; do \
+      host=; \
+      case "$url" in https://*) host=${url#https://}; host=${host%%/*}; host=${host%:[0-9]*} ;; esac; \
+      case "$host" in \
+        *[!A-Za-z0-9.-]* | "") QITS_MAVEN_AUTH_USR=; QITS_MAVEN_AUTH_PSW= ;; \
+        *.qits."$QITS_DOMAIN") ;; \
+        *) QITS_MAVEN_AUTH_USR=; QITS_MAVEN_AUTH_PSW= ;; \
+      esac; \
+    done; \
     ./mvnw -B -ntp -s .qits-maven-settings.xml -pl service -am package -Dnative -DskipTests \
       -Dqits.maven.repository.url="$QITS_MAVEN_REPOSITORY_URL" \
       -Daether.enhancedLocalRepository.split=true \
