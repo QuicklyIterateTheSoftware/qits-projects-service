@@ -1938,27 +1938,19 @@ reasonably assume was covered.
 
 ### How to run it against live data
 
-It is a `GET`, it issues `select` and only `select`, and it stores nothing — so it may be pressed as
-often as anybody likes. From inside the platform network, against the service's own alias, with the
-forward-auth pair the edge strips from every inbound request (which is what makes it trustworthy
-there and unusable from outside):
+**This route is gone.** It was removed with the old entities (`b2e1ae7f`, "delete the old entities
+and drop their tables"), and the projects host now answers it 404. The recipe that stood here sent
+`X-Qits-User`/`X-Qits-Roles` to the wire alias; no header carries an identity any more (the ingress
+gate drops them from every caller), so a route like it is called with a person's bearer on the
+service's own host:
 
 ```sh
-curl -sS -H 'X-Qits-User: <you>' -H 'X-Qits-Roles: qits:admin' \
-     http://dev-qits-projects:8080/projects/api/entities/migration-verification | jq .
-
-# the one-line answer, and the categories that found something
-curl -sS -H 'X-Qits-User: <you>' -H 'X-Qits-Roles: qits:admin' \
-     http://dev-qits-projects:8080/projects/api/entities/migration-verification \
-  | jq '{verdict, discrepancies,
-         failing: [.categories[] | select(.kind=="DISCREPANCY" and .findings>0)
-                                 | {name, findings, compared, comparedRows}]}'
+curl -sS -H "Authorization: Bearer <a person's qits CLI token>" \
+     https://projects.qits.<domain>/projects/api/<route>
 ```
 
-An administrator in a browser reaches the same route on the projects host under their own session.
-**Do not forge a role you do not hold** — it is privilege escalation, not a workaround, and this
-door is `qits:admin` precisely because it is an operator's gate. A machine bearer does not open it:
-it carries `qits:system` or `qits:agent` and answers 403.
+It was `qits:admin` only: a machine bearer carries `qits:system` or `qits:agent` and was answered
+403.
 
 **Read `scope` before `verdict`.** A clean verdict is a statement about the copy and about nothing
 else.
