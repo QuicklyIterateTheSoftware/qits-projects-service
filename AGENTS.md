@@ -566,13 +566,13 @@ merely its only occupant. Six things about it are rules:
   builders keep their shape for the contract tests, with `ProjectSlugs.NONE`; the recording doubles
   match a project by its id or its slug.
   - **`ProjectCreated`/`ProjectChanged`/`ProjectDeleted` keep the id.** They are where a consumer
-    learns which slug an id has (qits-edge `EdgeProjects`, qits-events `ProjectNames`), and they
+    learns which slug an id has (qits-events `ProjectNames`), and they
     carry `slug` beside it already.
 - **`ProjectCreated` / `ProjectDeleted` are the project's own lifecycle, and the slug is the whole
   point of them.** `bus/ProjectLifecycleAnnouncer` over the `control/ProjectAnnouncer` port, from
   `ProjectService.create` and `.delete`. Payloads are `{projectId, slug, projectName, createdAt}`
-  and `{projectId, slug, deletedAt}` — pinned by `ProjectLifecycleContractTest`, because the platform
-  edge derives a project's TLS SANs (`*.<slug>.<domain>`) from those literals and no vocabulary jar
+  and `{projectId, slug, deletedAt}` — pinned by `ProjectLifecycleContractTest`, because qits-certificates
+  derives a project's certificate names (`*.<slug>.<domain>`) from those literals and no vocabulary jar
   carries the type. Four rules ride with them, and the first is not about projects at all:
   - **A payload field may not spell one of the envelope's words** — `signature`, `name`, `eventId`,
     `occurredAt`. `QitsEvent.name()` is a default method the `CanonicalJson` mix-in `@JsonIgnore`s,
@@ -792,7 +792,7 @@ merely its only occupant. Six things about it are rules:
   The main's `DeploymentActive` stamps nothing while a variant is pending, and nothing when the
   listing cannot be read (the reconcile decides); the variant's `DeploymentActive`/`DeploymentFailed`
   are no longer dropped (qits-1985's skip is gone) and finish or fail the release. A variant failure
-  is recorded as `<variant application> <status>: <first line>` (`qits-edge-private FAILED: …`).
+  is recorded as `<variant application> <status>: <first line>`.
   The reconcile reads the with-variants listing only for a main row declaring variants. The single
   read's rollback gate adds one check per declared variant, and the DEPLOY phase reads FAILED with
   the recorded sentence (or RUNNING while a variant is pending) beside an ACTIVE main. Every
@@ -844,15 +844,15 @@ User authentication happens at `qits-gateway`. This service resolves the trusted
 and roles through the shared `qits-auth-core`; machine callers present validated OIDC credentials.
 
 There is no auth variant to select in this service. The shared `qits-auth-core` resolves both
-`X-Qits-User` and `X-Qits-Roles`, and the edge strips every client-supplied `X-Qits-*` header from
-every inbound request unconditionally, which is the entire reason a header can be trusted as an
-identity here.
+`X-Qits-User` and `X-Qits-Roles`, and this service's own ingress gate drops every inbound `X-Qits-*`
+header unless the caller holds a `qits:system` JWT, which is the entire reason a header can be
+trusted as an identity here.
 
 **Nothing on this surface is open, and the role names a kind of caller rather than a level.**
 
 | role | how a caller holds it | what it opens |
 | --- | --- | --- |
-| `qits:admin` | the forwarded `X-Qits-Roles` header alone — the edge asserts it for an authenticated admin session | every REST controller here (class-level), the events stream and the remote-login socket |
+| `qits:admin` | a person's JWT that carries it in `groups`; a forwarded `X-Qits-Roles` header counts only from a `qits:system` caller, because the ingress gate drops it from anyone else | every REST controller here (class-level), the events stream and the remote-login socket |
 | `qits:admin-agent` | an admin workspace's agent — the coding agent running inside a workspace that holds the host's docker socket; qits-idp issues it beside `qits:agent` | wherever `qits:admin` opens, for now (qits-628 follow-up, owner's rule): every check naming `qits:admin` names this role too, explicitly rather than by an augmentor or a prefix match, so an endpoint that must stay human-only can have it removed one at a time later |
 | `qits:desk-admin` | the project's delivery desk — qits-idp grants it to the `desk-delivery` commission beside `qits:agent` and `qits:desk` (epic qits-1621) | wherever `qits:admin-agent` opens, except the desk's own rights and every written ref (see "The delivery desk" below); `DeskAdminParityTest` pins the parity, read off the annotations |
 | `qits:system` | a machine bearer alone — qits-idp copies a client's `roles` into the token's `groups` claim, and quarkus-oidc reads that claim as roles with no configuration at all | `GET /projects/{projectId}/repositories/by-name/{repoName}` (qits-githost), `POST /projects/{projectId}/repositories/adopt` (the bootstrap) and the agent control socket `/projects/daemon/{projectId}` |
@@ -2920,8 +2920,8 @@ Three things travel with it:
   it buried the one fact a person scanning the list wants. **With this and the refinement's own
   removal (V22), no stored render of a row is left on the platform.** qits-workspaces carries the id
   as a field (`workspace.ticket_id`, its `V5`) and resolves it with nothing; the workspaces SPA
-  composes the link, because that needs the platform's public origin, which a browser is told by
-  `/main-navigation` and no service here holds a key for.
+  composes the link, because that needs the platform's public origin, which the browser has and no
+  service here holds a key for.
 - **The agent's first turn is `api/PhasePrompts` and the ticket's STATUS picks it.** Three
   ticket templates (an epic has its own three, over the same status→phase rule), one per phase — REPORTED starts refine, READY_FOR_DEV starts implement, IMPLEMENTED starts
   verify — and REFINED (a person schedules it, qits-887), VERIFIED, DONE and DROPPED render
@@ -3134,7 +3134,7 @@ agent-container doors keep their paths:
   and FAILS a spec naming one (`FrontDeskSpecs.POLICY_OWNED_ENV`). A blank, dotless or `localhost`
   `qits.domain` refuses to compose: FAILED `EDGE_PLANE_UNCONFIGURED`.
 - **Stale resolvers** (qits-2091, qits-2230). The runner decides a lease container's DNS resolvers
-  only at create, so a desk leased before its node's private edge or tunnel answered keeps public
+  only at create, so a desk leased before its node's qits-dns or tunnel answered keeps public
   DNS for life; qits-system says so as the lease's `resolversStale` (with its refresh counter
   `generation`). The reconcile's `listLeases` (and its `getLease` fallback) keeps what it read per
   lease in `DeskLeases` — in memory, no column; a `TargetLeaseChanged` says nothing of it and
@@ -3143,7 +3143,7 @@ agent-container doors keep their paths:
   /system/api/leases/{id}/refresh`: the container recreated on the same work volume, every
   process in it restarted) **between turns, under the requested roll's rule** (`turnRunning`: only
   a BUSY turn holds it back; WAITING and recent use do not, qits-2230) — a desk behind a dead
-  private-edge resolver is broken now, no MCP and no private names, which is as urgent as a
+  resolver is broken now, no MCP and no private names, which is as urgent as a
   settings change. One pass decides both, so a refresh and a roll never race: a desk that rolls is
   not refreshed (the roll recreates the container too), and a listing read within
   `DeskLeases.ROLL_SETTLE` (2 min) of a roll is not believed. A refresh is one INFO line (project,
@@ -3187,7 +3187,7 @@ agent-container doors keep their paths:
   `qits:system` caller, and never lets another identity replace a live admitted socket (409,
   qits-3454); `DaemonStreamRoute` requires a `tok-` subject to be the desk's `token_subject`; the dial-back requires an authenticated caller (the nonce stays the
   second factor). `SocketBearerLifetime` keeps `/projects/daemon/*` and `/projects/daemon/stream/*`
-  open past the edge's 300 s JWT for `tok-` subjects.
+  open past the short-lived JWT a `qits_tok_` arrives as, for `tok-` subjects.
 
 **The desk's environment, exactly** — and nothing else: no `QITS_COMMISSIONED_*`, no
 `*_AUTH_TOKEN_URL`, no `*.internal`, `-qits-` or `.localhost` value (the golden test asserts the
@@ -3777,15 +3777,15 @@ reach any project; `qits:desk-admin` reaches only its token's `project`; anonymo
 `ContainerProxyAuthorizationTest` pins each row. An agent that needs another agent's transcript reads
 it through qits-workspaces, never through this proxy.
 
-**The env contract is the front desk's**, in the table under "Front desks": a desk dials home through
-the edge (`wss://projects.qits.<d>/…`) with its own `qits_tok_`, and git reads go through the image's
+**The env contract is the front desk's**, in the table under "Front desks": a desk dials home at
+this service's own host (`wss://projects.qits.<d>/…`) with its own `qits_tok_`, and git reads go through the image's
 credential helper against `githost.qits.<d>` (`GIT_CONFIG_GLOBAL`, `QITS_GIT_AUTH_HOST`). It grants
 reads and no writes: a desk token is commissioned `"gitRefs": []`. The direct path's commissioned
 client pair (`QITS_COMMISSIONED_*`, `*_AUTH_TOKEN_URL`) is gone with it.
 
 **The harness gets exactly one MCP server: the central `qits` server** (qits-630, qits-1174).
 `QITS_PLATFORM_MCP_URL` names the qits CLI served over MCP — application
-`qits-platform-access-mcp-service`, at its edge host `https://mcp.qits.<d>/mcp`, which the front
+`qits-platform-access-mcp-service`, at its own host `https://mcp.qits.<d>/mcp`, which the front
 desk's spec composes from `qits.domain` (a refinement room is a session in the same desk). There is
 no `qits.projects.platform-mcp-url` or `qits.projects.own-host` any more (qits-1415): nothing read
 them once front desks replaced the container factories. This service serves no MCP
