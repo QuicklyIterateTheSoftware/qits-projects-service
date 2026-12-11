@@ -31,6 +31,7 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import java.util.List;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 
@@ -118,6 +119,9 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 public class ReleaseRequestController {
 
   @Inject ReleaseRequests releaseRequests;
+
+  @ConfigProperty(name = "qits.projects.release-requests.accept-new", defaultValue = "true")
+  boolean acceptNew = true;
 
   @Inject RepositoryService repositories;
 
@@ -250,6 +254,11 @@ public class ReleaseRequestController {
               + " opens or joins a release request.")
   public CreateReleaseRequest.Response create(
       @PathParam("repoId") String repoId, CreateReleaseRequest body) {
+    if (!acceptNew) {
+      throw new DomainException(
+          409,
+          "Release requests have moved to qits-release; the Java release flow is draining.");
+    }
     refuseDesk("open a release request");
     requireAgentProject(repoId);
     requireAgentBranch(body == null ? null : body.branch());
@@ -304,6 +313,11 @@ public class ReleaseRequestController {
       @PathParam("repoId") String repoId,
       @PathParam("requestId") String requestId,
       AddReleaseRequestSource body) {
+    if (!acceptNew) {
+      throw new DomainException(
+          409,
+          "Release requests have moved to qits-release; the Java release flow is draining.");
+    }
     refuseDesk("add a branch to a release request");
     requestId = releaseRequests.resolveId(repoId, requestId);
     requireAgentRequest(repoId, requestId);
